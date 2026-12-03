@@ -3,20 +3,27 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
-const EXT_FILES = ["manifest.json", "background.js", "content.js", "inject.js"];
+// Every file of the extension counts, so splitting the code into modules (src/...) still reloads it.
+async function walk(dir, base = "") {
+  const out = [];
+  for (const e of await readdir(join(dir, base), { withFileTypes: true })) {
+    if (e.name.startsWith(".") || e.name === "node_modules" || e.name === "tests") continue;
+    const rel = base ? base + "/" + e.name : e.name;
+    if (e.isDirectory()) out.push(...await walk(dir, rel));
+    else out.push(rel);
+  }
+  return out;
+}
 
 // Build number: a hash of the extension's files. When it changes, the extension reloads itself.
 export async function extensionBuild(extDir) {
+  const files = (await walk(extDir)).sort();
   const h = createHash("sha256");
-  for (const name of EXT_FILES) {
-    try {
-      const s = await stat(join(extDir, name));
-      const text = await readFile(join(extDir, name));
-      h.update(name).update(String(s.size)).update(text);
-    } catch { /* file missing: skipped, the build still changes when it returns */ }
+  for (const name of files) {
+    try { h.update(name).update(await readFile(join(extDir, name))); } catch { /* file removed meanwhile */ }
   }
   const manifest = JSON.parse(await readFile(join(extDir, "manifest.json"), "utf8"));
-  return { version: manifest.version, build: h.digest("hex").slice(0, 16), files: EXT_FILES };
+  return { version: manifest.version, build: h.digest("hex").slice(0, 16), files };
 }
 
 // Saves one page capture: its HTML, the network calls the page made, and the scripts and styles it loaded.

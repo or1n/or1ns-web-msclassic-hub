@@ -1,43 +1,47 @@
-// MSClassic hub: one local server (127.0.0.1 only, no dependencies) for the MapleStory apps.
-//   /sin-funding/...  the sin funding apps (planner, workbook)
+// MSClassic hub: one local server (127.0.0.1 only, no dependencies) for the MapleStory apps and the extension.
+//   /sin-builder/...  the Sin Builder app (also at /sin-funding/..., the old name)
 //   /shared/...       the shared UI and design layer (web-apps/shared)
-//   /data/...         read-only data (msclassic/data)
-//   POST /api/ingest  the Chrome extension sends a scan here; it is saved under data/cozy-markets/
-//   GET  /health      status
-// Run:  node server.mjs   (or double-click "Start MSClassic Hub.cmd")
+//   /data/...         read-only data (msclassic/data): icons, knowledge, raw scans
+//   /api/...          database API: items, prices, price lists, jobs, icons, scans, rules, cards
+//   /__build          build token (pages refresh themselves when code changes)
+// Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
+import { join, extname, normalize, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
+import { routeMarket } from "./routes-market.mjs";
 import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
-import { join, extname, normalize, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { categoryFor } from "./lib/categories.mjs";
+import { createBuildToken } from "../../../shared/node/build-token.mjs";
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
-const APPS = resolve(HERE, "..");                 // msclassic/apps
-const MSCLASSIC = resolve(APPS, "..");            // msclassic
-const DATA = join(MSCLASSIC, "data");             // msclassic/data
+const APPS = resolve(HERE, "..");                  // msclassic/apps
+const MSCLASSIC = resolve(APPS, "..");             // msclassic
+const DATA = join(MSCLASSIC, "data");              // msclassic/data
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-funding");
-const db = openDb(join(MSCLASSIC, "data", "msclassic.db"));
-const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
+const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
+const db = openDb(join(DATA, "msclassic.db"));
+const buildToken = createBuildToken([SIN, SHARED, HERE]);
 const PORT = Number(process.env.PORT) || 8770;
 const HOST = "127.0.0.1";
-const MAX_BODY = 8 * 1024 * 1024;
+const MAX_BODY = 16 * 1024 * 1024;
 
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
-  ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp", ".ico": "image/x-icon",
+  ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif",
+  ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webp": "image/webp", ".ico": "image/x-icon", ".md": "text/markdown; charset=utf-8",
 };
 
-// Only these pages may call the hub from a browser (the Chrome extension, cozy.markets, and this PC's apps).
+// Only these pages may call the hub from a browser: the sites the extension runs on, the extension itself, and apps on this PC.
 function allowedOrigin(origin) {
   if (!origin) return null;
-  if (origin === "https://cozy.markets" || origin === "https://meso.watch") return origin;
+  if (["https://cozy.markets", "https://meso.watch", "https://meowdb.com"].includes(origin)) return origin;
   if (origin.startsWith("chrome-extension://")) return origin;
   if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return origin;
   return null;
@@ -114,7 +118,7 @@ async function ingest(req, res) {
     const record = { format: "msclassic-market-v3", source: "cozy.markets", window: body.window || "24 hours", captured_at: body.captured_at || stamp, item };
     await writeFile(file, JSON.stringify(record, null, 2) + "\n", "utf8");
     try {
-      upsertItems(db, [{ id, name: item.item_name, category: item.category, last_scanned: record.captured_at, listings: (item.listings || []).length, source: body.source || null }]);
+      upsertItems(db, [{ id, name: item.item_name, level: item.level ?? null, site_sub: item.site_sub ?? null, category: item.category || categoryFor({ siteCategory: item.site_category, siteSub: item.site_sub, name: item.item_name }), site_category: item.site_category ?? null, last_scanned: record.captured_at, listings: (item.listings || []).length, source: body.source || null }]);
       insertScan(db, { itemId: id, windowLabel: body.window || "24 hours", windowSeconds: body.window_seconds || 86400, capturedAt: body.captured_at || stamp, source: body.source || null, rawFile: file.slice(DATA.length + 1).split(sep).join("/"), filter: body.filter || null, listings: item.listings || [] });
     } catch (dbErr) { console.error("db", dbErr.message); }
     saved.push(file.slice(MSCLASSIC.length + 1));
@@ -122,7 +126,7 @@ async function ingest(req, res) {
   return send(req, res, 200, { ok: true, saved });
 }
 
-// Latest 24-hour scan of every item, for the planner and workbook pages.
+// Latest 24-hour scan of every item, for the pages that still read the raw archive.
 async function latestScans(req, res) {
   const root = join(DATA, "cozy-markets", "items");
   let ids = [];
@@ -138,6 +142,17 @@ async function latestScans(req, res) {
   return send(req, res, 200, { items });
 }
 
+const ROOT_PAGE = `<!doctype html><meta charset="utf-8"><title>MSClassic hub</title>
+<body style="font:16px system-ui;background:#14171d;color:#eef1f6;padding:28px;max-width:720px;margin:auto">
+<h1>MSClassic hub</h1>
+<p>The local server behind your MapleStory apps and the Chrome extension.</p>
+<ul>
+  <li><a style="color:#8ab8ff" href="/sin-builder/">Sin Builder</a> (this server)</li>
+  <li><a style="color:#8ab8ff" href="http://127.0.0.1:8765/">Potion Market</a> (needs it switched on in the tray)</li>
+  <li><a style="color:#8ab8ff" href="http://127.0.0.1:8766/">NX Portfolio</a> (needs it switched on in the tray)</li>
+  <li><a style="color:#8ab8ff" href="/api/overview">Data overview</a> · <a style="color:#8ab8ff" href="/health">Health</a></li>
+</ul></body>`;
+
 const server = createServer(async (req, res) => {
   try {
     const host = (req.headers.host || "").replace(/:\d+$/, "");
@@ -147,16 +162,23 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true, port: PORT, data: DATA });
+    if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
     if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
     if (req.method === "POST" && p === "/api/research/capture") {
       let body;
-      try { body = JSON.parse(await readBody(req)); } catch (err) { return send(req, res, 400, { error: "bad JSON" }); }
+      try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       const dir = await saveCapture(body, DATA);
+      try {
+        db.prepare("INSERT INTO captures (site, url, title, reason, path, net_calls, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .run(String(body.site || "unknown"), body.url ?? null, body.title ?? null, body.reason ?? null, dir.slice(MSCLASSIC.length + 1).split(sep).join("/"), Array.isArray(body.net) ? body.net.length : 0, new Date().toISOString());
+      } catch (e) { console.error("db capture", e.message); }
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1) });
     }
-    const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch {} process.exit(0); } });
+    const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
-    const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody });
+    const market = await routeMarket(req, res, p, url, { db, DATA, send: (...a) => send(...a), readBody });
+    if (market !== null) return;
+    const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody, db });
     if (handled !== null) return;
     if (req.method === "GET" && p === "/api/db/summary") return send(req, res, 200, itemsSummary(db));
     if (req.method === "GET" && p === "/api/db/latest") return send(req, res, 200, { scans: dbLatest(db) });
@@ -173,15 +195,11 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
     if (req.method !== "GET") return send(req, res, 405, { error: "method not allowed" });
 
-    if (p === "/") {
-      return send(req, res, 200,
-        `<!doctype html><meta charset="utf-8"><title>MSClassic hub</title><body style="font:16px system-ui;background:#111;color:#eee;padding:24px">
-        <h1>MSClassic hub</h1><ul>
-        <li><a href="/sin-funding/planner.html">Thief planner</a></li>
-        <li><a href="/sin-funding/workbook.html">Assassin workbook</a></li>
-        <li><a href="/health">Health</a></li></ul></body>`, "text/html; charset=utf-8");
+    if (p === "/") return send(req, res, 200, ROOT_PAGE, "text/html; charset=utf-8");
+    for (const prefix of ["/sin-builder/", "/sin-funding/"]) {
+      if (p === prefix.slice(0, -1)) { res.writeHead(302, { Location: prefix }); return res.end(); }
+      if (p.startsWith(prefix)) return await serveFile(req, res, SIN, p.slice(prefix.length) || "index.html");
     }
-    if (p.startsWith("/sin-funding/")) return await serveFile(req, res, SIN, p.slice("/sin-funding/".length) || "index.html");
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) return await serveFile(req, res, DATA, p.slice("/data/".length));
     return send(req, res, 404, { error: "not found" });

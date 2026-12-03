@@ -1,0 +1,156 @@
+// Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
+import { writeFile, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey } from "./lib/db.mjs";
+import { categoryFor } from "./lib/categories.mjs";
+
+const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload"]);
+const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com"]);
+
+// The page an app should open for a job. Only the sites we read are allowed, and only https.
+export function jobOpenUrl(job) {
+  const p = job.params || {};
+  let base = null;
+  if (job.kind === "list-prices" || job.kind === "page") base = p.url;
+  if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
+  if (!base) return null;
+  const u = new URL(base);
+  if (u.protocol !== "https:" || !SOURCE_HOSTS.has(u.hostname)) return null;
+  u.hash = `msc-job=${job.id}`;
+  return u.toString();
+}
+
+const PNG = [0x89, 0x50, 0x4e, 0x47], GIF = [0x47, 0x49, 0x46, 0x38];
+function imageExt(buf) {
+  if (PNG.every((b, i) => buf[i] === b)) return "png";
+  if (GIF.every((b, i) => buf[i] === b)) return "gif";
+  if (buf.length > 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "webp";
+  return null;
+}
+
+export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
+  const json = async () => { try { return JSON.parse(await readBody(req)); } catch { return null; } };
+
+  // Price points from a list page (usual price, listed, sold, trend, last seen). Partial reads are fine.
+  if (req.method === "POST" && p === "/api/price-points") {
+    const body = await json();
+    if (!body || !Array.isArray(body.points) || !body.source) return send(req, res, 400, { error: "expected { source, points: [...] }" });
+    const ctx = body.context || {};
+    const capturedAt = body.captured_at || new Date().toISOString();
+    upsertItems(db, body.points.filter((x) => Number.isInteger(Number(x.id))).map((x) => ({
+      id: Number(x.id), name: x.name, site_category: ctx.category ?? null, site_sub: ctx.sub ?? null, crate: ctx.crate ?? null,
+      category: categoryFor({ siteCategory: ctx.category, siteSub: ctx.sub, name: x.name }),
+      usual: x.usual ?? null, icon_source: x.icon ?? null, source: body.source,
+    })));
+    const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
+    return send(req, res, 200, { ok: true, saved: n });
+  }
+  if (req.method === "GET" && p === "/api/prices/list") {
+    const q = url.searchParams;
+    return send(req, res, 200, latestPriceList(db, { source: q.get("source") || "cozy.markets", category: q.get("category"), crate: q.get("crate"), sub: q.get("sub") }));
+  }
+
+  // Jobs
+  if (req.method === "POST" && p === "/api/jobs") {
+    const body = await json();
+    if (!body || !body.kind) return send(req, res, 400, { error: "kind required" });
+    // Check the page first: a job nobody may open is never stored.
+    let allowed = null;
+    try { allowed = jobOpenUrl({ id: "0000000000", kind: body.kind, params: body.params }); } catch { allowed = null; }
+    if (!allowed) return send(req, res, 400, { error: "this job has no allowed page to open (only https cozy.markets, meso.watch, meowdb.com)" });
+    const job = createJob(db, { kind: body.kind, params: body.params, returnUrl: body.return_url, createdBy: body.created_by });
+    return send(req, res, 200, { job, open_url: jobOpenUrl(job) });
+  }
+  if (req.method === "GET" && p === "/api/jobs") {
+    return send(req, res, 200, { jobs: listJobs(db, { status: url.searchParams.get("status"), limit: Math.min(Number(url.searchParams.get("limit")) || 30, 200) }) });
+  }
+  let m = /^\/api\/jobs\/([0-9a-f]{10})$/.exec(p);
+  if (m && req.method === "GET") {
+    const job = getJob(db, m[1]);
+    return job ? send(req, res, 200, { job }) : send(req, res, 404, { error: "unknown job" });
+  }
+  if (m && req.method === "POST") {
+    const body = await json();
+    if (!body) return send(req, res, 400, { error: "bad JSON" });
+    const job = updateJob(db, m[1], { status: ["running", "done", "failed"].includes(body.status) ? body.status : undefined, progress: body.progress, result: body.result });
+    return job ? send(req, res, 200, { job }) : send(req, res, 404, { error: "unknown job" });
+  }
+
+  // Icons: the extension reads the site's icon in the page and sends the bytes once; apps then show it from the hub.
+  if (req.method === "POST" && (m = /^\/api\/icons\/(\d+)$/.exec(p))) {
+    const body = await json();
+    if (!body || !body.data_base64) return send(req, res, 400, { error: "data_base64 required" });
+    const buf = Buffer.from(String(body.data_base64), "base64");
+    if (buf.length < 50 || buf.length > 200 * 1024) return send(req, res, 400, { error: "icon must be 50 bytes to 200 KB" });
+    const ext = imageExt(buf);
+    if (!ext) return send(req, res, 400, { error: "not a PNG, GIF or WebP image" });
+    const id = Number(m[1]);
+    const dir = join(DATA, "icons", "cozy");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${id}.${ext}`), buf);
+    upsertItems(db, [{ id, name: null, icon_url: `/data/icons/cozy/${id}.${ext}`, icon_source: body.source_url ?? null }]);
+    return send(req, res, 200, { ok: true, icon_url: `/data/icons/cozy/${id}.${ext}` });
+  }
+  if (req.method === "GET" && p === "/api/icons/missing") {
+    const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));
+    return send(req, res, 200, { ids: rows.map((r) => r.id) });
+  }
+
+  // Item stats by name
+  if (req.method === "GET" && p === "/api/item-stats") {
+    const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 300);
+    return send(req, res, 200, { stats: itemStatsFor(db, names) });
+  }
+  if (req.method === "POST" && p === "/api/item-stats") {
+    const body = await json();
+    if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [{ name, source, stats }] }" });
+    for (const it of body.items) if (it.name && it.stats) upsertItemStats(db, { name: it.name, source: it.source || "manual", status: it.status, capturedAt: it.captured_at, stats: it.stats });
+    return send(req, res, 200, { ok: true, count: body.items.length });
+  }
+
+  // Equipment for a slot: items in the database with their stats, price and icon, ready for a picker.
+  if (req.method === "GET" && p === "/api/equip") {
+    const category = url.searchParams.get("category");
+    const rows = category
+      ? db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE category = ? ORDER BY name").all(category)
+      : db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
+    const stats = itemStatsFor(db, rows.map((r) => r.name));
+    return send(req, res, 200, { items: rows.map((r) => ({ ...r, stats: stats[nameKey(r.name)] || {} })) });
+  }
+
+  // Settings that follow you across apps. Only a fixed list of keys is accepted.
+  if (req.method === "GET" && p === "/api/prefs") {
+    const keys = (url.searchParams.get("keys") || "").split(",").filter((k) => PREF_KEYS.has(k));
+    return send(req, res, 200, { prefs: getPrefs(db, keys) });
+  }
+  if (req.method === "POST" && p === "/api/prefs") {
+    const body = await json();
+    if (!body || !PREF_KEYS.has(body.key)) return send(req, res, 400, { error: "unknown preference" });
+    setPref(db, body.key, body.value);
+    return send(req, res, 200, { ok: true });
+  }
+
+  // Re-filter saved scans without scanning again: cheapest listings with at least +min of a stat.
+  if (req.method === "GET" && p === "/api/hunt") {
+    const q = url.searchParams;
+    if (!q.get("category") || !q.get("stat")) return send(req, res, 400, { error: "category and stat required" });
+    return send(req, res, 200, hunt(db, { category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), within: q.get("within") ? Number(q.get("within")) : null, maxLevel: q.get("maxlevel") ? Number(q.get("maxlevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 500), sort: q.get("sort") || "price" }));
+  }
+  // Base stats, level, stat ranges and the game's item id for one item (from the site's item data).
+  if (req.method === "POST" && p === "/api/item-detail") {
+    const body = await json();
+    if (!body || !Number.isInteger(Number(body.id))) return send(req, res, 400, { error: "id required" });
+    const id = Number(body.id);
+    upsertItems(db, [{ id, name: body.name, level: body.level ?? null, site_category: body.type ?? null, site_sub: body.subtype ?? null }]);
+    if (body.game_id) db.prepare("UPDATE items SET game_id = ? WHERE id = ?").run(Number(body.game_id), id);
+    const stats = {};
+    for (const [k, v] of Object.entries(body.base_stats || {})) if (Number.isFinite(v)) stats[k === "price" ? "npc_price" : k] = v;
+    if (body.level != null) stats.req_level = body.level;
+    for (const [k, v] of Object.entries(body.stat_ranges || {})) if (Array.isArray(v)) { stats["range_" + k + "_min"] = v[0]; stats["range_" + k + "_max"] = v[1]; }
+    if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats });
+    return send(req, res, 200, { ok: true });
+  }
+
+  if (req.method === "GET" && p === "/api/overview") return send(req, res, 200, overview(db));
+  return null;
+}

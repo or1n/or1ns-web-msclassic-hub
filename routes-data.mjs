@@ -4,6 +4,7 @@ import { join, dirname } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
 import { evaluateRules, dataGaps } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
+import { upsertItemStats } from "./lib/db.mjs";
 
 async function json(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }
@@ -39,7 +40,7 @@ async function loadCards(dataRoot) {
   return map;
 }
 
-export async function routeData(req, res, p, { DATA, send, readBody }) {
+export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   const rulesFile = join(DATA, "rules", "rules.json");
   if (req.method === "GET" && p === "/api/rules") return send(req, res, 200, await json(rulesFile, { rules: [] }));
   if (req.method === "POST" && p === "/api/rules") {
@@ -67,6 +68,17 @@ export async function routeData(req, res, p, { DATA, send, readBody }) {
     // meowdb asks for permission and credit before its data is used. Stored with that status until you confirm.
     card.permission_status = "unconfirmed: email meowdb.com before use, and credit meowdb";
     await writeJson(join(DATA, "reference", "meowdb", `item-${card.item_id}.json`), card);
+    if (db) {
+      db.prepare("INSERT OR REPLACE INTO cards (item_id, name, json, source_url, captured_at, permission_status) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(card.item_id, card.name, JSON.stringify(card), card.source_url, card.captured_at, card.permission_status);
+      // Requirements and stats by name: the same item has a different id on every site.
+      const stats = {};
+      for (const [k, v] of Object.entries(card.requirements || {})) if (v !== null && v !== undefined) stats[`req_${k}`] = typeof v === "number" ? v : { value: null, raw: String(v) };
+      for (const [k, v] of Object.entries(card.stats || {})) stats[k] = { value: v.value, raw: v.raw };
+      if (card.category) stats.category_meowdb = { value: null, raw: [card.category, card.subtype].filter(Boolean).join(" / ") };
+      if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats });
+      if (card.name) db.prepare("UPDATE items SET meowdb_id = ?, icon_source = COALESCE(icon_source, ?) WHERE LOWER(name) = LOWER(?)").run(card.item_id, card.icon_url, card.name);
+    }
     return send(req, res, 200, { ok: true, item_id: card.item_id, name: card.name, missing: card.missing });
   }
   return null;
