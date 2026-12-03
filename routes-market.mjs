@@ -178,6 +178,24 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { item_id: id, stat, scan, rows });
   }
 
+  // Newest scan's listings of one item, with stats: what Scroll Lab prices states from.
+  if (req.method === "GET" && p === "/api/listings") {
+    const id = Number(url.searchParams.get("item_id"));
+    if (!id) return send(req, res, 400, { error: "item_id required" });
+    const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
+    const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub FROM items WHERE id = ?").get(id);
+    if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
+    const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
+      .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
+    return send(req, res, 200, { item, scan, listings });
+  }
+  // Equips that have a saved scan (so Scroll Lab can offer them).
+  if (req.method === "GET" && p === "/api/scanned-items") {
+    const rows = db.prepare(`SELECT i.id, i.name, i.level, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
+      FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE i.site_category = 'Equip' OR i.site_sub IS NOT NULL ORDER BY i.name`).all();
+    return send(req, res, 200, { items: rows });
+  }
+
   if (req.method === "GET" && p === "/api/overview") return send(req, res, 200, overview(db));
   return null;
 }

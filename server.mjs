@@ -24,9 +24,10 @@ const MSCLASSIC = resolve(APPS, "..");             // msclassic
 const DATA = join(MSCLASSIC, "data");              // msclassic/data
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-funding");
+const LAB = join(APPS, "scroll-lab");
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 const db = openDb(join(DATA, "msclassic.db"));
-const buildToken = createBuildToken([SIN, SHARED, HERE]);
+const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
 const PORT = Number(process.env.PORT) || 8770;
 const HOST = "127.0.0.1";
 const MAX_BODY = 16 * 1024 * 1024;
@@ -200,6 +201,8 @@ const server = createServer(async (req, res) => {
       if (p === prefix.slice(0, -1)) { res.writeHead(302, { Location: prefix }); return res.end(); }
       if (p.startsWith(prefix)) return await serveFile(req, res, SIN, p.slice(prefix.length) || "index.html");
     }
+    if (p === "/scroll-lab") { res.writeHead(302, { Location: "/scroll-lab/" }); return res.end(); }
+    if (p.startsWith("/scroll-lab/")) return await serveFile(req, res, LAB, p.slice("/scroll-lab/".length) || "index.html");
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) return await serveFile(req, res, DATA, p.slice("/data/".length));
     return send(req, res, 404, { error: "not found" });
