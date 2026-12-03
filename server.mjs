@@ -6,7 +6,7 @@
 //   GET  /health      status
 // Run:  node server.mjs   (or double-click "Start MSClassic Hub.cmd")
 import { createServer } from "node:http";
-import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
+import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -111,6 +111,22 @@ async function ingest(req, res) {
   return send(req, res, 200, { ok: true, saved });
 }
 
+// Latest 24-hour scan of every item, for the planner and workbook pages.
+async function latestScans(req, res) {
+  const root = join(DATA, "cozy-markets", "items");
+  let ids = [];
+  try { ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name); } catch { /* no scans yet */ }
+  const items = [];
+  for (const id of ids) {
+    const dir = join(root, id);
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".json")).sort();
+    if (!files.length) continue;
+    const latest = JSON.parse(await readFile(join(dir, files[files.length - 1]), "utf8"));
+    items.push({ item_id: Number(id), file: files[files.length - 1], scans: files.length, record: latest });
+  }
+  return send(req, res, 200, { items });
+}
+
 const server = createServer(async (req, res) => {
   try {
     const host = (req.headers.host || "").replace(/:\d+$/, "");
@@ -120,6 +136,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true, port: PORT, data: DATA });
+    if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res);
     if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
     if (req.method !== "GET") return send(req, res, 405, { error: "method not allowed" });
 
