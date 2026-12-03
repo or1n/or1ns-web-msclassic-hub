@@ -40,7 +40,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     upsertItems(db, body.points.filter((x) => Number.isInteger(Number(x.id))).map((x) => ({
       id: Number(x.id), name: x.name, site_category: ctx.category ?? null, site_sub: ctx.sub ?? null, crate: ctx.crate ?? null,
       category: categoryFor({ siteCategory: ctx.category, siteSub: ctx.sub, name: x.name }),
-      usual: x.usual ?? null, icon_source: x.icon ?? null, source: body.source,
+      usual: x.usual ?? null, icon_source: x.icon ?? null, source: body.source, crate: x.crate ?? ctx.crate ?? null,
     })));
     const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
     return send(req, res, 200, { ok: true, saved: n });
