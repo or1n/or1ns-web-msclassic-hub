@@ -5,13 +5,13 @@ import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceLis
 import { categoryFor } from "./lib/categories.mjs";
 
 const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale"]);
-const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com"]);
+const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com", "www.g2g.com"]);
 
 // The page an app should open for a job. Only the sites we read are allowed, and only https.
 export function jobOpenUrl(job) {
   const p = job.params || {};
   let base = null;
-  if (["list-prices", "page", "equip-db"].includes(job.kind)) base = p.url;
+  if (["list-prices", "page", "equip-db", "meso-price"].includes(job.kind)) base = p.url;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
   if (!base) return null;
   const u = new URL(base);
@@ -197,6 +197,16 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { items: rows });
   }
 
+  // Real-money price of 1000 mesos (g2g.com), newest per currency.
+  if (req.method === "POST" && p === "/api/meso-prices") {
+    const b = await json();
+    if (!b || !Number.isFinite(Number(b.per_1k)) || !/^[A-Z]{3}$/.test(b.currency || "")) return send(req, res, 400, { error: "per_1k and currency required" });
+    db.prepare("INSERT INTO meso_prices (source, server, currency, per_1k, sort, url, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(String(b.source || "g2g.com").slice(0, 40), String(b.server || "").slice(0, 40), b.currency, Number(b.per_1k), String(b.sort || "").slice(0, 30), String(b.url || "").slice(0, 300), b.captured_at || new Date().toISOString());
+    return send(req, res, 200, { ok: true });
+  }
+  if (req.method === "GET" && p === "/api/meso-prices") {
+    return send(req, res, 200, { latest: db.prepare("SELECT m.* FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency").all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
+  }
   // Sites that told us to slow down (HTTP 429): kept so the apps can show a notice.
   if (req.method === "POST" && p === "/api/rate-limits") {
     const b = await json();

@@ -42,7 +42,7 @@ const TYPES = {
 // Only these pages may call the hub from a browser: the sites the extension runs on, the extension itself, and apps on this PC.
 function allowedOrigin(origin) {
   if (!origin) return null;
-  if (["https://cozy.markets", "https://meso.watch", "https://meowdb.com", "https://kerning.gg", "https://msclassicfashion.com", "https://henesys.gg"].includes(origin)) return origin;
+  if (["https://cozy.markets", "https://meso.watch", "https://meowdb.com", "https://kerning.gg", "https://msclassicfashion.com", "https://henesys.gg", "https://www.g2g.com"].includes(origin)) return origin;
   if (origin.startsWith("chrome-extension://")) return origin;
   if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return origin;
   return null;
