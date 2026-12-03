@@ -1,7 +1,7 @@
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey } from "./lib/db.mjs";
+import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 
 const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale"]);
@@ -195,6 +195,26 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE i.site_category = 'Equip' OR i.site_sub IS NOT NULL ORDER BY i.name`).all();
     return send(req, res, 200, { items: rows });
   }
+
+  // Sites that told us to slow down (HTTP 429): kept so the apps can show a notice.
+  if (req.method === "POST" && p === "/api/rate-limits") {
+    const b = await json();
+    if (!b || typeof b.host !== "string") return send(req, res, 400, { error: "host required" });
+    db.prepare("INSERT INTO rate_limits (host, path, wait_ms, at) VALUES (?, ?, ?, ?)").run(b.host.slice(0, 80), String(b.path || "").slice(0, 200), Number(b.wait_ms) || null, b.at || new Date().toISOString());
+    return send(req, res, 200, { ok: true });
+  }
+  if (req.method === "GET" && p === "/api/rate-limits") {
+    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    return send(req, res, 200, { last24h: db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: db.prepare("SELECT host, path, wait_ms, at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
+  }
+  // Ids from other sites, per source (game ids from kerning.gg / msclassicfashion.com ...).
+  if (req.method === "POST" && p === "/api/external-ids") {
+    const body = await json();
+    if (!body || !/^[a-z0-9.-]{3,40}$/.test(body.source || "") || !Array.isArray(body.rows)) return send(req, res, 400, { error: "source and rows[] required" });
+    const rows = body.rows.filter((x) => x && x.id != null).slice(0, 100000);
+    return send(req, res, 200, { ok: true, saved: saveExternalIds(db, body.source, rows) });
+  }
+  if (req.method === "GET" && p === "/api/external-ids") return send(req, res, 200, { rows: externalIds(db, { source: url.searchParams.get("source") || undefined, q: url.searchParams.get("q") || undefined, limit: Math.min(5000, Number(url.searchParams.get("limit")) || 500) }) });
 
   if (req.method === "GET" && p === "/api/overview") return send(req, res, 200, overview(db));
   return null;
