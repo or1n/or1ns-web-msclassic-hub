@@ -8,6 +8,7 @@
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
+import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -144,6 +145,14 @@ const server = createServer(async (req, res) => {
       try { body = JSON.parse(await readBody(req)); } catch (err) { return send(req, res, 400, { error: "bad JSON" }); }
       const dir = await saveCapture(body, DATA);
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1) });
+    }
+    if (req.method === "GET" && p === "/api/catalog") return send(req, res, 200, await readCatalog(DATA));
+    if (req.method === "POST" && p === "/api/catalog") {
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
+      if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [...] }" });
+      const cat = await mergeCatalog(DATA, body.items);
+      return send(req, res, 200, { ok: true, count: cat.items.length });
     }
     if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res);
     if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
