@@ -7,6 +7,8 @@
 // Run:  node server.mjs   (or double-click "Start MSClassic Hub.cmd")
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
+import { extensionBuild, saveCapture } from "./routes-extension.mjs";
+const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,7 +32,7 @@ const TYPES = {
 // Only these pages may call the hub from a browser (the Chrome extension, cozy.markets, and this PC's apps).
 function allowedOrigin(origin) {
   if (!origin) return null;
-  if (origin === "https://cozy.markets") return origin;
+  if (origin === "https://cozy.markets" || origin === "https://meso.watch") return origin;
   if (origin.startsWith("chrome-extension://")) return origin;
   if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return origin;
   return null;
@@ -136,6 +138,13 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true, port: PORT, data: DATA });
+    if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
+    if (req.method === "POST" && p === "/api/research/capture") {
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch (err) { return send(req, res, 400, { error: "bad JSON" }); }
+      const dir = await saveCapture(body, DATA);
+      return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1) });
+    }
     if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res);
     if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
     if (req.method !== "GET") return send(req, res, 405, { error: "method not allowed" });
