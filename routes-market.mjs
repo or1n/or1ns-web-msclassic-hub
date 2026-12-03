@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 
-const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload"]);
+const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale"]);
 const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com"]);
 
 // The page an app should open for a job. Only the sites we read are allowed, and only https.
