@@ -186,8 +186,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
     const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub FROM items WHERE id = ?").get(id);
     if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
-    const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
-      .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
+    const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
+      .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
     return send(req, res, 200, { item, scan, listings });
   }
   // Equips that have a saved scan (so Scroll Lab can offer them).
