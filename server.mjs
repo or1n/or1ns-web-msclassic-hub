@@ -10,6 +10,8 @@ import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
+import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
+const db = openDb(join(MSCLASSIC, "data", "msclassic.db"));
 const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,6 +112,10 @@ async function ingest(req, res) {
     const file = join(dir, `${stamp}-${slug(item.item_name)}.json`);
     const record = { format: "msclassic-market-v3", source: "cozy.markets", window: body.window || "24 hours", captured_at: body.captured_at || stamp, item };
     await writeFile(file, JSON.stringify(record, null, 2) + "\n", "utf8");
+    try {
+      upsertItems(db, [{ id, name: item.item_name, category: item.category, last_scanned: record.captured_at, listings: (item.listings || []).length, source: body.source || null }]);
+      insertScan(db, { itemId: id, windowLabel: body.window || "24 hours", windowSeconds: body.window_seconds || 86400, capturedAt: body.captured_at || stamp, source: body.source || null, rawFile: file.slice(DATA.length + 1).split(sep).join("/"), filter: body.filter || null, listings: item.listings || [] });
+    } catch (dbErr) { console.error("db", dbErr.message); }
     saved.push(file.slice(MSCLASSIC.length + 1));
   }
   return send(req, res, 200, { ok: true, saved });
@@ -149,6 +155,8 @@ const server = createServer(async (req, res) => {
     }
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody });
     if (handled !== null) return;
+    if (req.method === "GET" && p === "/api/db/summary") return send(req, res, 200, itemsSummary(db));
+    if (req.method === "GET" && p === "/api/db/latest") return send(req, res, 200, { scans: dbLatest(db) });
     if (req.method === "GET" && p === "/api/catalog") return send(req, res, 200, await readCatalog(DATA));
     if (req.method === "POST" && p === "/api/catalog") {
       let body;
