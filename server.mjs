@@ -9,6 +9,7 @@ import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
+import { routeData } from "./routes-data.mjs";
 const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -146,6 +147,8 @@ const server = createServer(async (req, res) => {
       const dir = await saveCapture(body, DATA);
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1) });
     }
+    const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody });
+    if (handled !== null) return;
     if (req.method === "GET" && p === "/api/catalog") return send(req, res, 200, await readCatalog(DATA));
     if (req.method === "POST" && p === "/api/catalog") {
       let body;

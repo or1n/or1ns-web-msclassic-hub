@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { parseItemCard } from "../lib/item-card.mjs";
+
+const html = await readFile(new URL("./fixtures/meowdb-1083-green-china.html", import.meta.url), "utf8");
+const card = parseItemCard(html, { url: "https://meowdb.com/msclassic/item-db/1083" });
+assert.equal(card.name, "Green China");
+assert.equal(card.item_id, 1083);
+assert.equal(card.category, "Equip");
+assert.equal(card.subtype, "Top");
+assert.equal(card.requirements.level, 50);
+assert.equal(card.requirements.dex, 40);
+assert.equal(card.requirements.luk, 90);
+assert.equal(card.requirements.job, "Thief");
+assert.equal(card.stats.dex.value, 5);
+assert.equal(card.stats.w_def.value, 56);
+assert.equal(card.stats.upgrade_slots.value, 7);
+assert.equal(card.stats.npc_sell_back.value, 11000);
+assert.deepEqual(card.tags, ["Male only", "Tradeable"]);
+assert.equal(card.icon_url, "https://cdn.meowdb.com/icons/1040076.png");
+assert.ok(card.missing.includes("requirements.job") === false);
+console.log("item card tests passed");
