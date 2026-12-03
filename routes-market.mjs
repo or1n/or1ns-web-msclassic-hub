@@ -42,6 +42,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       category: categoryFor({ siteCategory: ctx.category, siteSub: ctx.sub, name: x.name }),
       usual: x.usual ?? null, icon_source: x.icon ?? null, source: body.source, crate: x.crate ?? ctx.crate ?? null,
     })));
+    if (ctx.job && ctx.category === "Equip") { const setJob = db.prepare("UPDATE items SET job = ? WHERE id = ?"); for (const x of body.points) if (Number.isInteger(Number(x.id))) setJob.run(String(ctx.job), Number(x.id)); }
     const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
     return send(req, res, 200, { ok: true, saved: n });
   }
@@ -112,8 +113,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "GET" && p === "/api/equip") {
     const category = url.searchParams.get("category");
     const rows = category
-      ? db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE category = ? ORDER BY name").all(category)
-      : db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
+      ? db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category = ? ORDER BY name").all(category)
+      : db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
     const stats = itemStatsFor(db, rows.map((r) => r.name));
     return send(req, res, 200, { items: rows.map((r) => ({ ...r, stats: stats[nameKey(r.name)] || {} })) });
   }
