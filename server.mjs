@@ -10,9 +10,8 @@ import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
+import { routeApi } from "./routes-api.mjs";
 import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
-const db = openDb(join(MSCLASSIC, "data", "msclassic.db"));
-const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +21,8 @@ const MSCLASSIC = resolve(APPS, "..");            // msclassic
 const DATA = join(MSCLASSIC, "data");             // msclassic/data
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-funding");
+const db = openDb(join(MSCLASSIC, "data", "msclassic.db"));
+const EXT_DIR = resolve(MSCLASSIC, "apps", "chrome-extensions", "msclassic-market");
 const PORT = Number(process.env.PORT) || 8770;
 const HOST = "127.0.0.1";
 const MAX_BODY = 8 * 1024 * 1024;
@@ -153,6 +154,8 @@ const server = createServer(async (req, res) => {
       const dir = await saveCapture(body, DATA);
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1) });
     }
+    const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch {} process.exit(0); } });
+    if (api !== null) return;
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody });
     if (handled !== null) return;
     if (req.method === "GET" && p === "/api/db/summary") return send(req, res, 200, itemsSummary(db));
@@ -163,6 +166,7 @@ const server = createServer(async (req, res) => {
       try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [...] }" });
       const cat = await mergeCatalog(DATA, body.items);
+      try { upsertItems(db, body.items); } catch (e) { console.error("db catalog", e.message); }
       return send(req, res, 200, { ok: true, count: cat.items.length });
     }
     if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res);
