@@ -11,7 +11,7 @@ const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com"]);
 export function jobOpenUrl(job) {
   const p = job.params || {};
   let base = null;
-  if (job.kind === "list-prices" || job.kind === "page") base = p.url;
+  if (["list-prices", "page", "equip-db"].includes(job.kind)) base = p.url;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
   if (!base) return null;
   const u = new URL(base);
@@ -149,6 +149,33 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     for (const [k, v] of Object.entries(body.stat_ranges || {})) if (Array.isArray(v)) { stats["range_" + k + "_min"] = v[0]; stats["range_" + k + "_max"] = v[1]; }
     if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats });
     return send(req, res, 200, { ok: true });
+  }
+
+  // Items by exact name (case-insensitive), with their newest usual price: for pages that know items by name.
+  if (req.method === "GET" && p === "/api/items/lookup") {
+    const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 200);
+    if (!names.length) return send(req, res, 400, { error: "names=a|b|c required" });
+    const rows = db.prepare(`SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE LOWER(name) IN (${names.map(() => "?").join(",")})`).all(...names.map((n) => n.toLowerCase()));
+    return send(req, res, 200, { items: rows });
+  }
+  // Price tiers of one item by a stat (for example Steel Slain by W.ATT), from its newest scan:
+  // rows of { value, slots, count, min, p25, median } where slots is the upgrade slots left.
+  if (req.method === "GET" && p === "/api/price-by-stat") {
+    const id = Number(url.searchParams.get("item_id")), stat = url.searchParams.get("stat");
+    if (!id || !stat) return send(req, res, 400, { error: "item_id and stat required" });
+    const scan = db.prepare("SELECT id, captured_at, window_label FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
+    if (!scan) return send(req, res, 200, { item_id: id, stat, scan: null, rows: [] });
+    const groups = new Map();
+    for (const l of db.prepare("SELECT price, slots, stats_json FROM listings WHERE scan_id = ?").all(scan.id)) {
+      const st = l.stats_json ? JSON.parse(l.stats_json) : {};
+      if (!Number.isFinite(st[stat])) continue;
+      const slots = l.slots ?? st.slots ?? null;
+      const key = st[stat] + "|" + slots;
+      (groups.get(key) || groups.set(key, { value: st[stat], slots, prices: [] }).get(key)).prices.push(l.price);
+    }
+    const q = (a, f) => { const s = [...a].sort((x, y) => x - y); const pos = (s.length - 1) * f; const lo = Math.floor(pos), hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); };
+    const rows = [...groups.values()].map((g) => ({ value: g.value, slots: g.slots, count: g.prices.length, min: Math.min(...g.prices), p25: Math.round(q(g.prices, 0.25)), median: Math.round(q(g.prices, 0.5)) })).sort((a, b) => a.value - b.value || (a.slots ?? 99) - (b.slots ?? 99));
+    return send(req, res, 200, { item_id: id, stat, scan, rows });
   }
 
   if (req.method === "GET" && p === "/api/overview") return send(req, res, 200, overview(db));
