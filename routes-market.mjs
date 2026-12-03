@@ -186,9 +186,22 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
     const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub FROM items WHERE id = ?").get(id);
     if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
-    const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
-      .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
-    return send(req, res, 200, { item, scan, listings });
+    const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room, shop, shop_title, map_name, was FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
+      .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, shop: l.shop, shop_title: l.shop_title, map_name: l.map_name, was: l.was, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
+    // listings you marked unavailable stay out, even when a later scan brings the same one back
+    const sigOf = (l) => `${l.price}|${l.listed_at}|${l.channel}|${l.room}`;
+    const flags = new Map(db.prepare("SELECT sig, reason, flagged_at, detail_json FROM listing_flags WHERE item_id = ?").all(id).map((f) => [f.sig, f]));
+    const kept = [], removed = [];
+    for (const l of listings) { const f = flags.get(sigOf(l)); if (f) removed.push({ ...l, sig: sigOf(l), reason: f.reason, flagged_at: f.flagged_at }); else kept.push({ ...l, sig: sigOf(l) }); }
+    return send(req, res, 200, { item, scan, listings: kept, removed });
+  }
+  // Mark a listing unavailable (gone, sold, fake) or bring it back.
+  if (req.method === "POST" && p === "/api/listing-flags") {
+    const b = await json();
+    if (!b || !Number.isInteger(Number(b.item_id)) || !b.sig) return send(req, res, 400, { error: "item_id and sig required" });
+    if (b.restore) db.prepare("DELETE FROM listing_flags WHERE item_id = ? AND sig = ?").run(Number(b.item_id), String(b.sig));
+    else db.prepare("INSERT OR REPLACE INTO listing_flags (item_id, sig, price, reason, detail_json, flagged_at) VALUES (?, ?, ?, ?, ?, ?)").run(Number(b.item_id), String(b.sig).slice(0, 200), Number(b.price) || null, String(b.reason || "unavailable").slice(0, 80), JSON.stringify(b.detail || {}).slice(0, 2000), new Date().toISOString());
+    return send(req, res, 200, { ok: true });
   }
   // Equips that have a saved scan (so Scroll Lab can offer them).
   if (req.method === "GET" && p === "/api/scanned-items") {
