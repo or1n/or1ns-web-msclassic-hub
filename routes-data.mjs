@@ -100,13 +100,16 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   if (req.method === "GET" && p === "/api/crate-queue") {
     const idx = await json(join(DATA, "reference", "crate-index.json"), null);
     if (!idx) return send(req, res, 404, { error: "no crate index yet" });
-    const runs = idx.crates.map((c, i) => ({ i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length }));
-    const iq = new URL(req.url, "http://x").searchParams.get("i"), i = iq == null ? NaN : Number(iq);
+    // per item: the meowdb id and whether its price history is already filed (Windia, full range)
+    const mid = db.prepare("SELECT id, meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1");
+    const has = db.prepare("SELECT COUNT(*) AS n FROM daily_prices WHERE item_id = ? AND source = 'meowdb'");
+    const scan = (c) => { const todo = [], done = [], missing = []; for (const it of c.items) { const row = mid.get(NAME_ALIAS[it.name] || it.name); if (!row) { missing.push(it.name); continue; } const url = "https://meowdb.com/msclassic/item-db/" + row.meowdb_id; (has.get(row.id).n ? done : todo).push(url); } return { todo, done, missing }; };
+    const runs = idx.crates.map((c, i) => { const s = scan(c); return { i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length, done: s.done.length, todo: s.todo.length, missing: s.missing.length, complete: s.todo.length === 0 && s.missing.length === 0 }; });
+    const sp = new URL(req.url, "http://x").searchParams, iq = sp.get("i"), i = iq == null ? NaN : Number(iq);
     if (!Number.isInteger(i)) return send(req, res, 200, { crates: runs });
     const c = idx.crates[i]; if (!c) return send(req, res, 404, { error: "no such crate" });
-    const urls = [], missing = [];
-    for (const it of c.items) { const row = db.prepare("SELECT meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1").get(NAME_ALIAS[it.name] || it.name); if (row) urls.push("https://meowdb.com/msclassic/item-db/" + row.meowdb_id); else missing.push(it.name); }
-    return send(req, res, 200, { crate: c.crate, start: c.start, urls, missing });
+    const s2 = scan(c), all = sp.get("all") === "1";
+    return send(req, res, 200, { crate: c.crate, start: c.start, urls: all ? [...s2.todo, ...s2.done] : s2.todo, skipped: all ? 0 : s2.done.length, missing: s2.missing });
   }
   if (req.method === "GET" && p === "/api/looks-catalog") {
     const j = await json(join(DATA, "reference", "looks-catalog.json"), null);
