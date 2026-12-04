@@ -17,6 +17,7 @@ import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
 import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
 import { parseCrafting } from "./lib/crafting.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
+import { parseBeauty } from "./lib/beauty.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
@@ -187,6 +188,12 @@ const server = createServer(async (req, res) => {
           if (r) report.push(`Cash shop understood: ${r.sales} sales, ${r.crates} crate runs, ${r.items} crate items with release dates and rates`);
         }
       } catch (e) { report.push("Sale page not understood: " + e.message); }
+      try {
+        if (/msclassicfashion[.]com[/]en[/]beauty/.test(String(body.url))) {
+          const rows = parseBeauty(body.text || "");
+          if (rows.length) { await writeFile(join(DATA, "reference", "looks-available.json"), JSON.stringify({ updated_at: new Date().toISOString(), source: body.url, rows })); report.push(`Hair and face styles understood: ${rows.length} (${rows.filter((r) => r.source === "signature").length} Signature, ${rows.filter((r) => r.source === "mystery").length} Mystery)`); }
+        }
+      } catch (e) { report.push("Beauty page not understood: " + e.message); }
       try {
         if (/meowdb[.]com[/]msclassic[/]crafting[/]?$/.test(String(body.url).split("?")[0])) {
           const page = JSON.parse(await readFile(join(DATA, "reference", "meowdb.com", "pages", "crafting.json"), "utf8")), recipes = parseCrafting(page.text);

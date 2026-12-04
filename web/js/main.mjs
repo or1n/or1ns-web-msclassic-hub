@@ -113,18 +113,43 @@ async function renderBuffs() {
 async function renderCrates() {
   const host = $("#view-crates");
   let idx; try { idx = await get("/api/crate-index"); } catch { host.innerHTML = tile("Cash shop", '<p class="empty">No cash shop data yet: open the nexon.com/maplestory sale and rates pages with the Chrome extension.</p>'); return; }
-  const day = (d) => (d ? new Date(d.replace("~", "")).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" }) : "—");
+  const day = (d) => { if (!d) return "—"; const x = new Date(d.replace("~", "")); return `${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} '${String(x.getUTCFullYear()).slice(2)}`; };
   const sc = { key: "start", dir: 1 }, si = { key: "released", dir: 1 };
   const ccols = [
-    { key: "crate", label: "Crate" }, { key: "start", label: "Released", cell: (r) => esc(day(r.start)), value: (r) => r.start || "" }, { key: "end", label: "Ended", cell: (r) => esc(day(r.end)), value: (r) => r.end || "" },
+    { key: "crate", label: "Crate", cell: (r) => (r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener" title="The official sale page on nexon.com">${esc(r.crate)}</a>` : esc(r.crate)) }, { key: "rates", label: "Rates", cell: (r) => (r.rates_url ? `<a href="${esc(r.rates_url)}" target="_blank" rel="noopener">post</a>` : "—"), value: (r) => (r.rates_url ? 1 : 0) }, { key: "start", label: "Released", cell: (r) => esc(day(r.start)), value: (r) => r.start || "" }, { key: "end", label: "Ended", cell: (r) => esc(day(r.end)), value: (r) => r.end || "" },
     { key: "price", label: "Price (1)", num: true, cell: (r) => (r.prices?.[0] ? esc(fmt(r.prices[0].amount)) + " NX" : "—"), value: (r) => r.prices?.[0]?.amount ?? 0 },
     { key: "n", label: "Items", num: true, cell: (r) => r.items.length, value: (r) => r.items.length },
     { key: "rated", label: "With a rate", num: true, cell: (r) => r.items.filter((i) => i.rate != null).length, value: (r) => r.items.filter((i) => i.rate != null).length }];
-  const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => esc(day(r.released)), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? (r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => esc(r.crates.join(", ")) }];
+  const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => esc(day(r.released)), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? +(r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => esc(r.crates.join(", ")) }];
   host.innerHTML = tile("Crates", '<div id="cr-table"></div>', { sub: "From nexon.com: each crate ran for two weeks (7 days to open afterwards). Items stay in the game for good and can be sold when unworn." })
     + tile("Items", '<div id="ci-table"></div>', { sub: `${idx.items.length} items from ${idx.crates.length} crate runs.` });
   const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = table({ columns: icols, rows: idx.items, sort: si }); };
   drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
+}
+
+// ---------- crafting recipes ----------
+async function renderCrafting() {
+  const host = $("#view-crafting");
+  let d; try { d = await get("/api/crafting"); } catch { host.innerHTML = tile("Crafting", '<p class="empty">No recipes yet: open meowdb.com/msclassic/crafting with every discipline expanded.</p>'); return; }
+  const st = { key: "level", dir: 1 }; let disc = "";
+  const cols = [{ key: "name", label: "Recipe" }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
+    { key: "ingredients", label: "Ingredients", cell: (r) => esc(r.ingredients.map((x) => `${x.name} ×${x.qty}`).join(", ")), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.cost))}</span>` }];
+  const draw = () => { $("#cf-table").innerHTML = table({ columns: cols, rows: d.recipes.filter((r) => !disc || r.discipline === disc), sort: st }); };
+  host.innerHTML = tile("Crafting recipes", `<div class="chips-row" id="cf-disc">${["", ...new Set(d.recipes.map((r) => r.discipline))].map((x) => `<button type="button" class="chip-btn${x === "" ? " is-on" : ""}" data-disc="${esc(x)}">${x || "All"}</button>`).join("")}</div><div id="cf-table"></div>`, { sub: `${d.recipes.length} recipes (level 10 is not open yet). Source: meowdb.` });
+  draw(); bindSort($("#cf-table"), st, draw);
+  $("#cf-disc").addEventListener("click", (e) => { const b = e.target.closest("[data-disc]"); if (!b) return; disc = b.dataset.disc; $("#cf-disc").querySelectorAll(".chip-btn").forEach((x) => x.classList.toggle("is-on", x === b)); draw(); });
+}
+
+// ---------- NPC shops ----------
+async function renderShops() {
+  const host = $("#view-shops");
+  let d; try { d = await get("/api/npc-shops"); } catch { host.innerHTML = tile("NPC shops", '<p class="empty">No shop data yet: open meowdb.com/msclassic/npc-shops with the extension.</p>'); return; }
+  const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
+  const st = { key: "item", dir: 1 };
+  const cols = [{ key: "item", label: "Item" }, { key: "price", label: "Price", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.price))}</span>` }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
+  const draw = () => { $("#sh-table").innerHTML = table({ columns: cols, rows, sort: st }); };
+  host.innerHTML = tile("NPC shops", '<div id="sh-table"></div>', { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` });
+  draw(); bindSort($("#sh-table"), st, draw);
 }
 
 // ---------- reference pages ----------
@@ -157,7 +182,7 @@ async function renderHealth() {
 function switchView(v) {
   document.querySelectorAll(".hub-tabs .tab").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
-  if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
+  if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 async function main() {
@@ -165,6 +190,6 @@ async function main() {
   document.querySelector(".hub-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) switchView(b.dataset.view); });
   status("Loading…");
   try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }
-  const h = (location.hash || "").slice(1); if (["buffs", "crates", "reference", "health"].includes(h)) switchView(h);
+  const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health"].includes(h)) switchView(h);
 }
 main().catch((e) => { console.error(e); status("Error: " + e.message); });
