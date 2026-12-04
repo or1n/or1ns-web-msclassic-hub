@@ -1,0 +1,90 @@
+// The central item database: one place that joins everything the hub knows about an item (the market item, its stats from every source,
+// its meowdb card, its listings, sales and history) and groups items the way the game does:
+//   Equip (clothing, weapons) · Use (potion, buff, scroll, throwing star ...) · Set-up · Etc · Cash (coupon, pet equip, store permit ...)
+// Read-only. Every web app and the extension read the same rows; apps only keep their own maths.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const TOPS = ["Equip", "Use", "Setup", "Etc", "Cash"];
+const SLOT_SUBS = new Set(["Hat", "Top", "Overall", "Bottom", "Gloves", "Shoes", "Cape", "Shield", "Earring", "Claw", "Dagger", "Bow", "Crossbow", "Wand", "Staff", "Spear", "Polearm"]);
+const WEAPON = /sword|axe|blunt|polearm|spear|claw|dagger|bow|crossbow|wand|staff/i;
+
+/** The game's top category and sub category of one items row. */
+export function placeOf(r) {
+  const site = String(r.site_category || "").split(" · ")[0];
+  let top = TOPS.find((t) => t.toLowerCase() === site.toLowerCase()) || null;
+  let sub = r.site_sub || null;
+  const cat = r.category;
+  if (!top) {
+    if (cat === "Scrolls" || cat === "Scroll" || cat === "Stars") { top = "Use"; sub = sub || (cat === "Stars" ? "Throwing Star" : "Scroll"); }
+    else if (TOPS.includes(cat)) top = cat;
+    else if (SLOT_SUBS.has(cat) || WEAPON.test(cat || "")) { top = "Equip"; sub = sub || cat; }
+    else if (SLOT_SUBS.has(site) || WEAPON.test(site)) { top = "Equip"; sub = sub || site; }
+  }
+  if (top === "Equip" && !sub && SLOT_SUBS.has(cat)) sub = cat;
+  return { top: top || "Other", sub: sub || null, group: top === "Equip" ? (WEAPON.test(sub || "") ? "Weapons" : "Clothing") : null };
+}
+
+const toRow = (r, stats = {}) => {
+  const p = placeOf(r);
+  return { id: r.id, name: r.name, top: p.top, group: p.group, sub: p.sub, level: r.level ?? stats.req_level ?? null, job: r.job ?? null, game_id: r.game_id ?? null, meowdb_id: r.meowdb_id ?? null, icon_url: r.icon_url ?? null, usual: r.usual ?? null, lowest: r.lowest ?? null, listings: r.listings ?? null, last_scanned: r.last_scanned ?? null, npc_price: stats.npc_price ?? stats.npc_sell_back_per_unit ?? null, nx_price: stats.nx_price ?? null };
+};
+
+export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
+  if (req.method !== "GET" || !p.startsWith("/api/hub/")) return null;
+
+  if (p === "/api/hub/tree") {
+    const rows = db.prepare("SELECT id, name, category, site_category, site_sub FROM items").all();
+    const tree = new Map();
+    for (const r of rows) { const pl = placeOf(r); const t = tree.get(pl.top) || { name: pl.top, count: 0, subs: new Map() }; t.count++; const k = pl.sub || "(none)"; const s = t.subs.get(k) || { name: pl.sub, group: pl.group, count: 0 }; s.count++; t.subs.set(k, s); tree.set(pl.top, t); }
+    const order = [...TOPS, "Other"];
+    return send(req, res, 200, { total: rows.length, tops: [...tree.values()].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)).map((t) => ({ name: t.name, count: t.count, subs: [...t.subs.values()].sort((a, b) => b.count - a.count) })) });
+  }
+
+  if (p === "/api/hub/items") {
+    const q = url.searchParams;
+    const top = q.get("top"), sub = q.get("sub"), text = (q.get("q") || "").toLowerCase().trim(), job = q.get("job"), minLv = Number(q.get("lvmin")) || 0, maxLv = Number(q.get("lvmax")) || 0;
+    const only = q.get("only"), sort = q.get("sort") || "name", dir = q.get("dir") === "desc" ? -1 : 1, limit = Math.min(Number(q.get("limit")) || 100, 500), offset = Number(q.get("offset")) || 0;
+    const stats = new Map();
+    for (const s of db.prepare("SELECT name_key, stat, value FROM item_stats WHERE stat IN ('req_level','npc_price','npc_sell_back_per_unit','nx_price') ORDER BY source").all()) { const o = stats.get(s.name_key) || {}; if (s.value != null) o[s.stat] = s.value; stats.set(s.name_key, o); }
+    const key = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
+    const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
+    let rows = db.prepare("SELECT * FROM items").all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    if (top) rows = rows.filter((r) => r.top === top);
+    if (sub) rows = rows.filter((r) => r.sub === sub);
+    if (text) rows = rows.filter((r) => r.name.toLowerCase().includes(text));
+    if (job) rows = rows.filter((r) => r.job === job);
+    if (minLv) rows = rows.filter((r) => r.level != null && r.level >= minLv);
+    if (maxLv) rows = rows.filter((r) => r.level != null && r.level <= maxLv);
+    if (only === "priced") rows = rows.filter((r) => r.usual != null);
+    if (only === "icon") rows = rows.filter((r) => r.icon_url);
+    if (only === "noicon") rows = rows.filter((r) => !r.icon_url);
+    if (only === "card") rows = rows.filter((r) => r.has_card);
+    rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
+    return send(req, res, 200, { total: rows.length, offset, items: rows.slice(offset, offset + limit) });
+  }
+
+  const m = p.match(/^[/]api[/]hub[/]item[/](\d+)$/);
+  if (m) {
+    const id = Number(m[1]);
+    const r = db.prepare("SELECT * FROM items WHERE id = ?").get(id);
+    if (!r) return send(req, res, 404, { error: "no such item" });
+    const key = String(r.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const stats = {};
+    for (const s of db.prepare("SELECT stat, value, raw, source, status, captured_at FROM item_stats WHERE name_key = ? ORDER BY source").all(key)) (stats[s.stat] ||= []).push({ value: s.value, raw: s.raw, source: s.source, status: s.status, captured_at: s.captured_at });
+    let card = null;
+    const c = db.prepare("SELECT json FROM cards WHERE item_id = ? OR LOWER(name) = LOWER(?) LIMIT 1").get(r.meowdb_id ?? id, r.name);
+    if (c) card = JSON.parse(c.json);
+    const scan = db.prepare("SELECT id, captured_at, window_label, listing_count FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id) || null;
+    const lst = scan ? db.prepare("SELECT price, slots, listed_at, channel, room, shop, shop_title, map_name, stats_json FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price LIMIT 25").all(scan.id).map((l) => ({ ...l, stats: l.stats_json ? JSON.parse(l.stats_json) : {}, stats_json: undefined })) : [];
+    const snaps = db.prepare("SELECT * FROM market_snapshots WHERE item_id = ? ORDER BY captured_at").all(id);
+    const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT 100").all(id);
+    const prices = db.prepare("SELECT source, captured_at, usual, listed, sold, trend_pct AS trend FROM price_points WHERE item_id = ? ORDER BY captured_at DESC LIMIT 60").all(id);
+    return send(req, res, 200, {
+      item: { ...toRow(r), raw: r }, stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices,
+      links: { cozy: `https://cozy.markets/items/${id}`, meowdb: r.meowdb_id || card ? `https://meowdb.com/msclassic/item-db/${r.meowdb_id ?? card?.item_id ?? id}` : null },
+    });
+  }
+  return null;
+}

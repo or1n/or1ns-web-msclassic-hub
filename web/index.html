@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-cursor="maplestory" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MSClassic Data Hub: every item, category, parameter, price, sale and reference page the hub holds, in one place.">
+<title>MSClassic Data Hub</title>
+<link rel="stylesheet" href="/shared/design/tokens.css">
+<link rel="stylesheet" href="/shared/design/layout.css?v=2">
+<link rel="stylesheet" href="/shared/design/components.css?v=6">
+<link rel="stylesheet" href="/shared/design/themes/maplestory.css?v=1">
+<link rel="stylesheet" href="/shared/design/shell.css?v=5">
+<link rel="stylesheet" href="/shared/design/maple-ui.css?v=4">
+<link rel="stylesheet" href="/shared/design/decision.css?v=3">
+<link rel="stylesheet" href="/shared/design/forms.css?v=3">
+<link rel="stylesheet" href="css/hub.css">
+</head>
+<body>
+<div class="frame" data-nav="left">
+  <header class="topbar">
+    <div class="brand"><span class="brand__mark" aria-hidden="true">▤</span>
+      <div><h1>Data Hub</h1><p class="brand__sub">Every item, price, sale and formula</p></div></div>
+  </header>
+  <div class="infobar" role="status" aria-live="polite"><span id="status" class="muted small"></span></div>
+  <main>
+    <nav class="hub-tabs" role="tablist" aria-label="Sections">
+      <button class="win-tab is-active" data-view="items" role="tab" aria-selected="true">Items</button>
+      <button class="win-tab" data-view="buffs" role="tab" aria-selected="false">Buffs</button>
+      <button class="win-tab" data-view="reference" role="tab" aria-selected="false">Reference pages</button>
+      <button class="win-tab" data-view="health" role="tab" aria-selected="false">Data health</button>
+    </nav>
+    <section id="view-items" class="view is-active"></section>
+    <section id="view-buffs" class="view"></section>
+    <section id="view-reference" class="view"></section>
+    <section id="view-health" class="view"></section>
+  </main>
+  <div id="site-footer"></div>
+</div>
+<script type="module" src="js/main.mjs"></script>
+</body>
+</html>

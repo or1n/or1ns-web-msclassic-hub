@@ -11,6 +11,7 @@ import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { buildReference } from "./lib/reference.mjs";
+import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
@@ -179,6 +180,8 @@ const server = createServer(async (req, res) => {
     }
     const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
+    const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
+    if (hubdb !== null) return;
     const market = await routeMarket(req, res, p, url, { db, DATA, send: (...a) => send(...a), readBody });
     if (market !== null) return;
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody, db });
@@ -205,6 +208,8 @@ const server = createServer(async (req, res) => {
     }
     if (p === "/scroll-lab") { res.writeHead(302, { Location: "/scroll-lab/" }); return res.end(); }
     if (p.startsWith("/scroll-lab/")) return await serveFile(req, res, LAB, p.slice("/scroll-lab/".length) || "index.html");
+    if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
+    if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) return await serveFile(req, res, DATA, p.slice("/data/".length));
     return send(req, res, 404, { error: "not found" });

@@ -243,6 +243,15 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
     return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
   }
+  // Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.
+  if (req.method === "POST" && p === "/api/item-places") {
+    const b = await json();
+    if (!Array.isArray(b?.rows)) return send(req, res, 400, { error: "rows required" });
+    const up = db.prepare("UPDATE items SET site_category = COALESCE(?, site_category), site_sub = COALESCE(?, site_sub), job = COALESCE(?, job), level = COALESCE(?, level) WHERE id = ?");
+    let n = 0; db.exec("BEGIN");
+    try { for (const r of b.rows) if (Number.isInteger(Number(r.id))) n += Number(up.run(r.cat ?? null, r.sub ?? null, r.job ?? null, Number.isFinite(r.lvl) ? r.lvl : null, Number(r.id)).changes); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+    return send(req, res, 200, { ok: true, updated: n });
+  }
   // Equips that have a saved scan (so Scroll Lab can offer them).
   if (req.method === "GET" && p === "/api/scanned-items") {
     const rows = db.prepare(`SELECT i.id, i.name, i.level, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
