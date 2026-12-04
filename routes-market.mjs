@@ -250,7 +250,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const sales = db.prepare("SELECT substr(sold_at, 1, 10) AS d, price FROM sales WHERE item_id = ? ORDER BY sold_at");
     const snaps = db.prepare("SELECT d, price FROM (SELECT substr(captured_at, 1, 10) AS d, median AS price FROM market_snapshots WHERE item_id = ?1 AND median IS NOT NULL UNION ALL SELECT day AS d, median AS price FROM daily_prices WHERE item_id = ?1 AND median IS NOT NULL) ORDER BY d");
     for (const n of names) {
-      const it = db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(n); if (!it) continue;
+      const it = db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(n === "White Bandage" ? "White Bandage (Alt)" : n); if (!it) continue;
       const days = new Map();
       for (const r of [...sales.all(it.id), ...snaps.all(it.id)]) { if (!days.has(r.d)) days.set(r.d, []); days.get(r.d).push(r.price); }
       out[n] = [...days.entries()].sort().map(([d, a]) => { a.sort((x, y) => x - y); return { t: d, price: a[Math.floor(a.length / 2)], n: a.length }; });

@@ -40,6 +40,9 @@ async function loadCards(dataRoot) {
   return map;
 }
 
+// crate names that meowdb lists under another name
+export const NAME_ALIAS = { "White Bandage": "White Bandage (Alt)" };
+
 export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   const rulesFile = join(DATA, "rules", "rules.json");
   if (req.method === "GET" && p === "/api/rules") return send(req, res, 200, await json(rulesFile, { rules: [] }));
@@ -102,7 +105,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     if (!Number.isInteger(i)) return send(req, res, 200, { crates: runs });
     const c = idx.crates[i]; if (!c) return send(req, res, 404, { error: "no such crate" });
     const urls = [], missing = [];
-    for (const it of c.items) { const row = db.prepare("SELECT meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1").get(it.name); if (row) urls.push("https://meowdb.com/msclassic/item-db/" + row.meowdb_id); else missing.push(it.name); }
+    for (const it of c.items) { const row = db.prepare("SELECT meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1").get(NAME_ALIAS[it.name] || it.name); if (row) urls.push("https://meowdb.com/msclassic/item-db/" + row.meowdb_id); else missing.push(it.name); }
     return send(req, res, 200, { crate: c.crate, start: c.start, urls, missing });
   }
   if (req.method === "GET" && p === "/api/looks-catalog") {
