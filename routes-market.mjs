@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 
-const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale", "sinState", "labState"]);
+const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale", "sinState", "labState", "gender"]);
 const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com", "www.g2g.com"]);
 
 // The page an app should open for a job. Only the sites we read are allowed, and only https.
@@ -37,6 +37,17 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (!body || !Array.isArray(body.points) || !body.source) return send(req, res, 400, { error: "expected { source, points: [...] }" });
     const ctx = body.context || {};
     const capturedAt = body.captured_at || new Date().toISOString();
+    // A site without our item ids (meso.watch) sends names: they are matched to the same items by name, so both sites
+    // fill one item. Nothing new is created from it and the item's own usual price is not overwritten; the price point
+    // keeps its source, and /api/prices/list?source=any picks the newest per item.
+    if (body.source !== "cozy.markets") {
+      const byName = new Map();
+      for (const r of db.prepare("SELECT id, name FROM items").all()) if (!byName.has(nameKey(r.name))) byName.set(nameKey(r.name), r.id);
+      let unmatched = 0;
+      for (const x of body.points) if (!Number.isInteger(Number(x.id)) || Number(x.id) <= 0) { const id = byName.get(nameKey(x.name)); if (id) x.id = id; else unmatched++; }
+      const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
+      return send(req, res, 200, { ok: true, saved: n, unmatched });
+    }
     upsertItems(db, body.points.filter((x) => Number.isInteger(Number(x.id))).map((x) => ({
       id: Number(x.id), name: x.name, site_category: ctx.category ?? null, site_sub: ctx.sub ?? null, crate: ctx.crate ?? null,
       category: categoryFor({ siteCategory: ctx.category, siteSub: ctx.sub, name: x.name }),
@@ -113,8 +124,9 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "GET" && p === "/api/equip") {
     const category = url.searchParams.get("category");
     const rows = category
-      ? db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category = ? ORDER BY name").all(category)
-      : db.prepare("SELECT id, name, category, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
+      // the site's own sub-category wins (Dark Pilfer is saved under "Equip" and Dark Cleave under "Claw", but both say Hat / Gloves on the site)
+      ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?) ORDER BY name").all(category, category)
+      : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
     const stats = itemStatsFor(db, rows.map((r) => r.name));
     return send(req, res, 200, { items: rows.map((r) => ({ ...r, stats: stats[nameKey(r.name)] || {} })) });
   }
@@ -202,6 +214,34 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (b.restore) db.prepare("DELETE FROM listing_flags WHERE item_id = ? AND sig = ?").run(Number(b.item_id), String(b.sig));
     else db.prepare("INSERT OR REPLACE INTO listing_flags (item_id, sig, price, reason, detail_json, flagged_at) VALUES (?, ?, ?, ?, ?, ?)").run(Number(b.item_id), String(b.sig).slice(0, 200), Number(b.price) || null, String(b.reason || "unavailable").slice(0, 80), JSON.stringify(b.detail || {}).slice(0, 2000), new Date().toISOString());
     return send(req, res, 200, { ok: true });
+  }
+  // Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.
+  if (req.method === "POST" && p === "/api/sales") {
+    const b = await json();
+    const id = Number(b?.item_id);
+    if (!Number.isInteger(id) || !Array.isArray(b.rows)) return send(req, res, 400, { error: "item_id and rows required" });
+    const ins = db.prepare("INSERT OR IGNORE INTO sales (item_id, sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json, captured_at, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    let n = 0; const now = new Date().toISOString();
+    db.exec("BEGIN");
+    try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+    return send(req, res, 200, { ok: true, added: n });
+  }
+  if (req.method === "POST" && p === "/api/market-snapshot") {
+    const b = await json();
+    const id = Number(b?.item_id), s = b?.stats;
+    if (!Number.isInteger(id) || !s) return send(req, res, 400, { error: "item_id and stats required" });
+    db.prepare("INSERT INTO market_snapshots (item_id, captured_at, source, listed, low, p25, median, high, last_price, sold, sold_median, last_sold, day_listed, day_listed_avg, day_sold, day_sold_avg, day_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, new Date().toISOString(), b.source || "cozy.markets", s.count ?? null, s.low ?? null, s.p25 ?? null, s.median ?? null, s.high ?? null, s.last ?? null, s.sold ?? null, s.sold_median ?? null, s.last_sold ?? null, s.day_listed ?? null, s.day_listed_avg ?? null, s.day_sold ?? null, s.day_sold_avg ?? null, s.day_volume ?? null);
+    return send(req, res, 200, { ok: true });
+  }
+  // The history of one item: market snapshots over time and the sales seen.
+  if (req.method === "GET" && p === "/api/history") {
+    const id = Number(url.searchParams.get("item_id"));
+    if (!Number.isInteger(id)) return send(req, res, 400, { error: "item_id required" });
+    const limit = Math.min(Number(url.searchParams.get("limit")) || 500, 5000);
+    const snaps = db.prepare("SELECT * FROM market_snapshots WHERE item_id = ? ORDER BY captured_at DESC LIMIT ?").all(id, limit).reverse();
+    const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
+    return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
   }
   // Equips that have a saved scan (so Scroll Lab can offer them).
   if (req.method === "GET" && p === "/api/scanned-items") {

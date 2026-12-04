@@ -61,6 +61,37 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const cards = await loadCards(DATA);
     return send(req, res, 200, { gaps: dataGaps(cat.items, scans, cards), cards: cards.size });
   }
+  // Reference pages saved from other sites (formulas, classes, guides): the readable text of each page, its headings, and its scripts and styles.
+  if (req.method === "GET" && p === "/api/reference") {
+    const out = [];
+    const base = join(DATA, "reference");
+    for (const site of await readdir(base).catch(() => [])) for (const f of await readdir(join(base, site, "pages")).catch(() => [])) {
+      if (!f.endsWith(".json")) continue;
+      const j = JSON.parse(await readFile(join(base, site, "pages", f), "utf8"));
+      out.push({ site, slug: f.replace(/[.]json$/, ""), url: j.url, title: j.title, captured_at: j.captured_at, headings: (j.headings || []).filter((h) => h.level <= 3).map((h) => h.text), chars: (j.text || "").length, sources: (j.sources || []).length });
+    }
+    return send(req, res, 200, { pages: out });
+  }
+  const refM = p.match(/^[/]api[/]reference[/]([a-z0-9.-]+)[/]([a-z0-9-]+)$/i);
+  if (req.method === "GET" && refM) {
+    try { return send(req, res, 200, JSON.parse(await readFile(join(DATA, "reference", refM[1], "pages", refM[2] + ".json"), "utf8"))); } catch { return send(req, res, 404, { error: "no such reference page" }); }
+  }
+  // Buffs (potions, food, blessings): effect, duration, which buffs share a slot (cannot be used together), where to buy and who drops it, with
+  // inactive entries kept (areas or sources that do not exist in this release) so they can be switched on later. Joined with the market item.
+  if (req.method === "GET" && p === "/api/buffs") {
+    const EFFECT = { attack_power: { stat: "ap", label: "Attack power" }, m_atk: { stat: "matk", label: "Magic attack" }, acc: { stat: "acc", label: "Accuracy" }, avoid: { stat: "avoid", label: "Avoidability" }, speed: { stat: "speed", label: "Speed" }, jump: { stat: "jump", label: "Jump" }, crit: { stat: "critRate", label: "Critical rate", pct: true }, cdmg: { stat: "critDmg", label: "Critical damage", pct: true }, w_atk: { stat: "watk", label: "Weapon attack" }, w_def: { stat: "wdef", label: "Weapon defense" }, m_def: { stat: "mdef", label: "Magic defense" } };
+    const out = [];
+    for (const r of db.prepare("SELECT item_id, json FROM cards").all()) {
+      const c = JSON.parse(r.json);
+      if (!c.stats?.duration) continue;
+      const item = db.prepare("SELECT id, name, usual, icon_url, game_id FROM items WHERE LOWER(name) = LOWER(?) OR id = ? ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 1").get(c.name, c.item_id, c.name) || {};
+      const effects = Object.entries(c.stats).filter(([k]) => EFFECT[k]).map(([k, v]) => ({ key: k, ...EFFECT[k], value: v.value }));
+      out.push({ id: item.id ?? c.item_id, meowdb_id: c.item_id, name: c.name, category: c.category, subtype: c.subtype, description: c.description ?? null, effects, duration_min: c.stats.duration.value, npc_sell_back: c.stats.npc_sell_back_per_unit?.value ?? null, max_per_stack: c.stats.max_per_stack?.value ?? null, tradeable: (c.tags || []).some((t) => /tradeable/i.test(t)),
+        slot: c.stacking?.slot ?? null, conflicts_with: c.stacking?.same_slot ?? [], stacking_rule: c.stacking?.rule ?? null, buy: c.buy || [], drops: c.drops || [], price: item.usual ?? null, icon_url: item.icon_url ?? null,
+        links: { cozy: `https://cozy.markets/items/${item.id ?? c.item_id}`, meowdb: `https://meowdb.com/msclassic/item-db/${c.item_id}` }, source: "meowdb.com + cozy.markets" });
+    }
+    return send(req, res, 200, { buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });
+  }
   if (req.method === "POST" && p === "/api/meowdb/card") {
     const body = JSON.parse(await readBody(req));
     const card = parseItemCard(body.html, { url: body.url || null, capturedAt: new Date().toISOString() });
