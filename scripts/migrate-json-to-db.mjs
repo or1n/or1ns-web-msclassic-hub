@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { openDb, upsertItems, insertScan, itemsSummary } from "../lib/db.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DATA = resolve(HERE, "..", "..", "..", "data");
+const DATA = resolve(HERE, "..", "data");
 const db = openDb(join(DATA, "msclassic.db"));
 let scans = 0, skipped = 0;
 

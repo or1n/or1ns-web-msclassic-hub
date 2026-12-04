@@ -1,0 +1,23 @@
+# Game formulas and guide findings
+
+Source: meowdb.com formula pages and guides (read Nov-Dec 2026). Code: `hub/formulas/game-formulas.mjs`, tests: `hub/formulas/game-formulas.test.mjs`.
+Raw captures stay in the private `data/` folder; only the maths is in the repo.
+
+## Formulas in code
+Avoidability and monster hit chance, shield/claw guard, damage taken (incl. resist, Bless, Meso Guard), fall damage, knockback airtime,
+animation time and attack speed tiers, one-minute damage and long-run DPS, walk/climb speed, ranges, accuracy, star retrieval and star cost per hour, scroll tiers and success odds.
+Also in `js/game-tables.mjs`: EXP table and party EXP, death loss, meso piles, HP/MP, AP/SP, citizenship discounts, crafting levels, spawn capacity and kills per hour, pet levels, lifespan and feeding. Tests: `node/game-tables.test.mjs`.
+
+## Assassin guide (Lv 30-70)
+- Accuracy: Base ACC = floor((1.2 DEX + 2 Level + 0.6 LUK) x 0.25 + 15); level counts more than DEX; a miss still costs 2 stars and 16 MP.
+- AP: DEX only up to the claw's DEX requirement (claw level), everything else LUK. Claw needs: Steel Guards 30/65, Bronze Guardian 35/75, Steel Slain 50/105, Black Scarab 70/145 (DEX/LUK).
+- Gloves: 5 Attack scrolls beat 5 Crit Rate scrolls (Assassin's low total W.ATK makes each W.ATK strong); one W.ATK beats 1% Crit Rate.
+- Level 35 female Thieves get Dark Avenger (+6 LUK, 10 slots), better than the Sauna Robe; tops/bottoms have no stat scrolls.
+- Star running cost per hour (1,800 casts, max Claw Mastery 25% retrieval): Subi 810 ... Hwabi 2,700 mesos. First sets cost more than the upkeep.
+- Slains: Steel Slain with more scrolled W.ATK beats an unscrolled Sapphire Slain.
+
+## Complete Scrolling Guide
+- Tiers: Lesser 100% +1, Intermediate 60% +2, Greater 10% +3, Chaos 10% +4 with 50% destroy on failure. Matches `scrolls-catalog.mjs`.
+- Intermediate has the best expected gain (1.2); HP/MP ladders are +10/+15/+20/+25, so Lesser wins there (10 vs 9).
+- 7 Intermediate scrolls: perfect 2.799%, most likely 5-6 successes; 7 Greater perfect is about 1 in 10 million.
+- Cheapest per expected stat decides; temporary gear gets Lesser, permanent gear Intermediate. Claw and dagger scroll markets are separate.

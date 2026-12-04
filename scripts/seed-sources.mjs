@@ -4,7 +4,7 @@ import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb } from "../lib/db.mjs";
 
-const DATA = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "data");
+const DATA = resolve(dirname(fileURLToPath(import.meta.url)), "..", "data");
 const db = openDb(join(DATA, "msclassic.db"));
 const now = new Date().toISOString();
 const SOURCES = [

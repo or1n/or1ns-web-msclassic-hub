@@ -26,7 +26,7 @@ import { createBuildToken } from "../../../shared/node/build-token.mjs";
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const APPS = resolve(HERE, "..");                  // msclassic/apps
 const MSCLASSIC = resolve(APPS, "..");             // msclassic
-const DATA = join(MSCLASSIC, "data");              // msclassic/data
+const DATA = join(HERE, "data");                    // the wiki repo holds its data: apps/hub/data
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-funding");
 const LAB = join(APPS, "scroll-lab");
@@ -224,6 +224,7 @@ const server = createServer(async (req, res) => {
     if (p.startsWith("/scroll-lab/")) return await serveFile(req, res, LAB, p.slice("/scroll-lab/".length) || "index.html");
     if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
     if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
+    if (p.startsWith("/formulas/")) return await serveFile(req, res, join(HERE, "formulas"), p.slice("/formulas/".length));
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) return await serveFile(req, res, DATA, p.slice("/data/".length));
     return send(req, res, 404, { error: "not found" });

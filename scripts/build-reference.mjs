@@ -2,5 +2,5 @@
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildReference } from "../lib/reference.mjs";
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "data");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
 console.log(buildReference(ROOT).join("\n"));

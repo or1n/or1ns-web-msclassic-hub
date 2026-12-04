@@ -1,0 +1,14 @@
+
+# Game data (items, parameters, prices, history, formulas) is shared with the other apps. Personal things and raw site captures stay local.
+*.db
+*.db-shm
+*.db-wal
+/data/research/captures/
+/data/cash-portfolio-market/profiles/
+/data/cash-portfolio-market/profiles.json
+/data/cash-portfolio-market/portfolio.json
+/data/cash-portfolio-market/settings.json
+/data/cash-portfolio-market/imports/
+/data/cash-portfolio-market/raw/
+/data/cash-portfolio-market/logs/
+*.log

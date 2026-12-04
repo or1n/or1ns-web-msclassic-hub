@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseItemIndex, applyItemIndex } from "../lib/item-index.mjs";
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "data");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
 const f = join(ROOT, "reference", "meowdb.com", "pages", "item-db-all.json");
 if (!existsSync(f)) { console.log("no capture of meowdb.com/msclassic/item-db/all yet: open that page with the extension on"); process.exit(0); }
 const rows = parseItemIndex(JSON.parse(readFileSync(f, "utf8")).visible_text);
