@@ -109,6 +109,24 @@ async function renderBuffs() {
   ], rows: buffs }), { sub: "Inactive shops (not open in this release, COT2) and drops (MSEA, not seen in Classic) are kept and marked, ready for when they open." });
 }
 
+// ---------- cash shop: crate runs with release dates, prices and every item with its rate ----------
+async function renderCrates() {
+  const host = $("#view-crates");
+  let idx; try { idx = await get("/api/crate-index"); } catch { host.innerHTML = tile("Cash shop", '<p class="empty">No cash shop data yet: open the nexon.com/maplestory sale and rates pages with the Chrome extension.</p>'); return; }
+  const day = (d) => (d ? new Date(d.replace("~", "")).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" }) : "—");
+  const sc = { key: "start", dir: 1 }, si = { key: "released", dir: 1 };
+  const ccols = [
+    { key: "crate", label: "Crate" }, { key: "start", label: "Released", cell: (r) => esc(day(r.start)), value: (r) => r.start || "" }, { key: "end", label: "Ended", cell: (r) => esc(day(r.end)), value: (r) => r.end || "" },
+    { key: "price", label: "Price (1)", num: true, cell: (r) => (r.prices?.[0] ? esc(fmt(r.prices[0].amount)) + " NX" : "—"), value: (r) => r.prices?.[0]?.amount ?? 0 },
+    { key: "n", label: "Items", num: true, cell: (r) => r.items.length, value: (r) => r.items.length },
+    { key: "rated", label: "With a rate", num: true, cell: (r) => r.items.filter((i) => i.rate != null).length, value: (r) => r.items.filter((i) => i.rate != null).length }];
+  const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => esc(day(r.released)), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? (r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => esc(r.crates.join(", ")) }];
+  host.innerHTML = tile("Crates", '<div id="cr-table"></div>', { sub: "From nexon.com: each crate ran for two weeks (7 days to open afterwards). Items stay in the game for good and can be sold when unworn." })
+    + tile("Items", '<div id="ci-table"></div>', { sub: `${idx.items.length} items from ${idx.crates.length} crate runs.` });
+  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = table({ columns: icols, rows: idx.items, sort: si }); };
+  drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
+}
+
 // ---------- reference pages ----------
 async function renderReference() {
   const { pages } = await get("/api/reference");
@@ -139,7 +157,7 @@ async function renderHealth() {
 function switchView(v) {
   document.querySelectorAll(".hub-tabs .tab").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
-  if (v === "buffs") renderBuffs(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
+  if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 async function main() {
@@ -147,6 +165,6 @@ async function main() {
   document.querySelector(".hub-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) switchView(b.dataset.view); });
   status("Loading…");
   try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }
-  const h = (location.hash || "").slice(1); if (["buffs", "reference", "health"].includes(h)) switchView(h);
+  const h = (location.hash || "").slice(1); if (["buffs", "crates", "reference", "health"].includes(h)) switchView(h);
 }
 main().catch((e) => { console.error(e); status("Error: " + e.message); });

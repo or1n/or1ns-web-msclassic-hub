@@ -82,6 +82,10 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const j = await json(join(DATA, "reference", "crates.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no cash shop sales yet: open the nexon.com/maplestory news pages with the extension" });
   }
+  if (req.method === "GET" && p === "/api/crate-index") {
+    const j = await json(join(DATA, "reference", "crate-index.json"), null);
+    return send(req, res, j ? 200 : 404, j || { error: "no crate index yet" });
+  }
   if (req.method === "GET" && p === "/api/crafting") {
     const j = await json(join(DATA, "reference", "crafting.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded" });
