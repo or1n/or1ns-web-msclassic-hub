@@ -4,6 +4,7 @@ import { initShell } from "/shared/js/shell.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { esc, fmt, meso, ago, tile, table, bindSort } from "/shared/js/bento.mjs";
 import { listingInfo } from "/shared/js/listing-info.mjs";
+import { getNewData } from "/shared/js/hub.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const HUB = "http://127.0.0.1:8770";
@@ -11,7 +12,7 @@ const get = async (path) => { const r = await fetch(path, { cache: "no-store" })
 const status = (t) => { $("#status").textContent = t; };
 const icon = (i, cls = "") => (i.icon_url ? `<img class="${cls}" src="${esc(HUB + i.icon_url)}" alt="" loading="lazy">` : `<span class="noicon ${cls}" title="No icon yet">?</span>`);
 
-const S = { top: "Equip", sub: null, q: "", job: "", lvmin: "", lvmax: "", only: "", sort: "name", dir: "asc", offset: 0, limit: 100, rows: [], total: 0, tree: null };
+const S = { open: new Set(["Equip"]), top: "Equip", sub: null, q: "", job: "", lvmin: "", lvmax: "", only: "", sort: "name", dir: "asc", offset: 0, limit: 100, rows: [], total: 0, tree: null };
 
 // ---------- items ----------
 async function loadTree() { S.tree = await get("/api/hub/tree"); }
@@ -22,7 +23,7 @@ async function loadItems(append = false) {
 }
 function renderItems() {
   const host = $("#view-items");
-  const tree = S.tree.tops.map((t) => `<button class="cat-top${S.top === t.name && !S.sub ? " is-on" : ""}" data-top="${esc(t.name)}">${esc(t.name)}<span class="cat-count">${fmt(t.count)}</span></button>${S.top === t.name ? t.subs.map((s) => `<button class="cat-sub${S.sub === s.name ? " is-on" : ""}" data-sub="${esc(s.name ?? "")}">${esc(s.name || "(not sorted yet)")}<span class="cat-count">${fmt(s.count)}</span></button>`).join("") : ""}`).join("");
+  const tree = S.tree.tops.map((t) => `<button class="cat-top${S.top === t.name && !S.sub ? " is-on" : ""}" data-top="${esc(t.name)}" aria-expanded="${S.open.has(t.name)}"><span class="cat-chev${S.open.has(t.name) ? " is-open" : ""}" aria-hidden="true"></span>${esc(t.name)}<span class="cat-count">${fmt(t.count)}</span></button>${S.open.has(t.name) ? t.subs.map((s) => `<button class="cat-sub${S.sub === s.name && S.top === t.name ? " is-on" : ""}" data-top="${esc(t.name)}" data-sub="${esc(s.name ?? "")}">${esc(s.name || "(not sorted yet)")}<span class="cat-count">${fmt(s.count)}</span></button>`).join("") : ""}`).join("");
   host.innerHTML = `<div class="hub-grid">
     ${tile("Categories", `<div class="cat-tree" id="tree">${tree}</div>`, { sub: `${fmt(S.tree.total)} items` })}
     <div class="detail">
@@ -36,7 +37,7 @@ function renderItems() {
       <div id="item-detail"></div>
     </div></div>`;
   drawTable(); enhanceInputs(host);
-  $("#tree").addEventListener("click", async (e) => { const t = e.target.closest("[data-top]"), s = e.target.closest("[data-sub]"); if (t) { S.top = t.dataset.top; S.sub = null; } else if (s) S.sub = s.dataset.sub || null; else return; await loadItems(); renderItems(); });
+  $("#tree").addEventListener("click", async (e) => { const t = e.target.closest("[data-top]"); if (!t) return; const top = t.dataset.top; if (t.dataset.sub !== undefined) { S.top = top; S.sub = t.dataset.sub || null; } else if (S.top === top && !S.sub) { S.open.has(top) ? S.open.delete(top) : S.open.add(top); renderItems(); return; } else { S.top = top; S.sub = null; S.open.add(top); } await loadItems(); renderItems(); });
   const apply = async () => { S.q = $("#f-q").value; S.job = $("#f-job").value; S.lvmin = $("#f-lv1").value; S.lvmax = $("#f-lv2").value; S.only = $("#f-only").value; await loadItems(); drawTable(); $("#view-items .tile__sub").textContent = `${fmt(S.total)} items match`; };
   let t = null; host.querySelector(".filters").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 250); }); host.querySelector(".filters").addEventListener("change", apply);
 }
@@ -79,6 +80,7 @@ async function openItem(id) {
         <dt>Prices</dt><dd>usual ${it.usual != null ? meso(it.usual) : "—"} · lowest ${it.lowest != null ? meso(it.lowest) : "—"}${it.npc_price != null ? " · NPC " + meso(it.npc_price) : ""}</dd>
         <dt>Links</dt><dd><a href="${esc(d.links.cozy)}" target="_blank" rel="noopener">cozy.markets</a>${d.links.meowdb ? ` · <a href="${esc(d.links.meowdb)}" target="_blank" rel="noopener">meowdb</a>` : ""}</dd>
       </dl></div>
+      <div class="cluster"><button class="btn btn--sm" id="d-icon" type="button" title="Find the game id and the picture on maplestory.io">Find icon</button><button class="btn btn--sm" id="d-data" type="button" title="Open this item on cozy.markets with the Chrome extension and read its prices, listings and history">Get data with the extension</button><span class="small muted" id="d-msg" role="status"></span></div>
       ${card?.description ? `<p>${esc(card.description)}</p>` : ""}
       ${card?.stacking ? `<p class="small muted">Buff slot: ${esc(card.stacking.slot || "—")} · cannot be used together with: ${esc((card.stacking.same_slot || []).join(", ") || "—")}</p>` : ""}
       <h3 class="small">Parameters from every source</h3>${statRows.length ? table({ columns: [{ key: "stat", label: "Parameter" }, { key: "value", label: "Value" }, { key: "source", label: "Source" }, { key: "status", label: "Status" }, { key: "at", label: "Read", cell: (r) => (r.at ? esc(ago(r.at)) : "—") }], rows: statRows }) : '<p class="empty">No parameters read yet for this item.</p>'}
@@ -89,6 +91,8 @@ async function openItem(id) {
       ${d.sales.length ? table({ columns: [{ key: "sold_at", label: "Sold", cell: (r) => esc(ago(r.sold_at)), value: (r) => Date.parse(r.sold_at) }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "shop", label: "Seller", cell: (r) => esc(r.shop || "—") }, { key: "shop_title", label: "Shop", cell: (r) => esc(r.shop_title || "—") }, { key: "channel", label: "Where", cell: (r) => (r.channel != null ? "Ch " + r.channel : "—") + (r.room != null ? " · Room " + r.room : "") }], rows: d.sales.slice(0, 40) }) : ""}
     </div>`, { sub: `${esc(it.top)} · ${esc(it.sub || "")}` });
   enhanceInputs(box);
+  $("#d-icon")?.addEventListener("click", async () => { $("#d-msg").textContent = "Looking for the icon…"; const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_id: id }) }).then((x) => x.json()).catch(() => null); $("#d-msg").textContent = r ? (r.found ? "Icon saved." : "maplestory.io has no item with exactly this name.") : "The hub did not answer."; if (r?.found) openItem(id); });
+  $("#d-data")?.addEventListener("click", async () => { $("#d-msg").textContent = "The extension opens the page and reads it…"; try { await getNewData({ kind: "items-scan", params: { ids: [id] } }, { onProgress: (t) => { $("#d-msg").textContent = t; } }); openItem(id); } catch (e) { $("#d-msg").textContent = e.message; } });
 }
 
 // ---------- buffs ----------
@@ -115,16 +119,25 @@ async function renderReference() {
 
 // ---------- data health ----------
 async function renderHealth() {
-  const [tree, items] = await Promise.all([get("/api/hub/tree"), get("/api/hub/items?limit=500&sort=name")]);
-  const all = await Promise.all(["", "priced", "icon", "noicon", "card"].map((o) => get("/api/hub/items?limit=1&only=" + o)));
-  const [n, priced, icons, noicons, cards] = all.map((x) => x.total);
-  $("#view-health").innerHTML = tile("Data health", `<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => `<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`).join("")}</div>
-    <h3 class="small">Items not sorted into a category yet</h3><p class="small muted">${fmt(tree.tops.flatMap((t) => t.subs).filter((s) => !s.name).reduce((a, s) => a + s.count, 0))} items have no sub category: run “Save item categories” in the extension (Tools menu) once.</p>`, { sub: "What the hub holds and what is still missing." });
+  const host = $("#view-health");
+  const counts = await Promise.all(["", "priced", "icon", "noicon", "card"].map((o) => get("/api/hub/items?limit=1&only=" + o)));
+  const [n, priced, icons, noicons, cards] = counts.map((x) => x.total);
+  const tree = await get("/api/hub/tree");
+  const rows = tree.tops.map((t) => ({ name: t.name, count: t.count }));
+  host.innerHTML = tile("Data health", `<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => `<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`).join("")}</div>
+    <div class="cluster"><button class="btn btn--primary btn--sm" id="h-icons" type="button">Fetch missing icons now (maplestory.io)</button><button class="btn btn--sm" id="h-ext" type="button" title="The Chrome extension opens the items without a price on cozy.markets and reads them">Get missing prices with the extension</button><span class="small muted" id="h-msg" role="status"></span></div>
+    <h3 class="small">Per category</h3>${table({ columns: [{ key: "name", label: "Category" }, { key: "count", label: "Items", num: true }, { key: "fix", label: "Fix", cell: (r) => `<button class="btn btn--sm" data-fix-icons="${esc(r.name)}" type="button">Icons</button> <button class="btn btn--sm" data-fix-prices="${esc(r.name)}" type="button">Prices</button>` }], rows })}`, { sub: "What the Wiki holds and what is still missing, with a button to fix each part." });
+  const msg = (t) => { $("#h-msg").textContent = t; };
+  const loopIcons = async () => { for (let i = 0; i < 40; i++) { const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: 300 }) }).then((x) => x.json()); msg(`Icons: ${fmt(r.found)} found, ${fmt(r.left)} items still without one`); if (!r.tried || !r.found) break; } };
+  $("#h-icons").addEventListener("click", async () => { msg("Fetching icons…"); await loopIcons().catch((e) => msg(e.message)); renderHealth(); });
+  const scan = async (top) => { const j = await get(`/api/hub/items?top=${encodeURIComponent(top || "")}&limit=60&only=noprice`); const ids = j.items.map((x) => x.id); if (!ids.length) return msg("Nothing to fetch there."); msg(`The extension reads ${ids.length} items…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the prices are in the hub."); } catch (e) { msg(e.message); } };
+  $("#h-ext").addEventListener("click", () => scan(""));
+  host.addEventListener("click", async (e) => { const i = e.target.closest("[data-fix-icons]"), p = e.target.closest("[data-fix-prices]"); if (i) { msg("Fetching icons…"); await loopIcons().catch((x) => msg(x.message)); } else if (p) scan(p.dataset.fixPrices); });
 }
 
 // ---------- plumbing ----------
 function switchView(v) {
-  document.querySelectorAll(".hub-tabs .win-tab").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
+  document.querySelectorAll(".hub-tabs .tab").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
   if (v === "buffs") renderBuffs(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }

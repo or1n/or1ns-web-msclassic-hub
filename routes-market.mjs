@@ -257,6 +257,12 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     }
     return send(req, res, 200, { series: out });
   }
+  // Fill in the game id and picture of items that have none (from maplestory.io, saved locally). Body: { limit, item_id }.
+  if (req.method === "POST" && p === "/api/icons/resolve") {
+    const b = await json().catch(() => ({}));
+    const { resolveIcons } = await import("./lib/icons.mjs");
+    return send(req, res, 200, await resolveIcons(db, DATA, { limit: Math.min(Number(b?.limit) || 150, 600), only: Number(b?.item_id) || null }));
+  }
   // Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.
   if (req.method === "POST" && p === "/api/item-places") {
     const b = await json();

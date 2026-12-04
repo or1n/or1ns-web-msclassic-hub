@@ -5,13 +5,14 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const TOPS = ["Equip", "Use", "Setup", "Etc", "Cash", "Cash Equip"];
+const TOPS = ["Equip", "Use", "Setup", "Etc", "Cash"];            // Cash is everything from the Cash Shop (NX): cash equips, coupons, pets, store permits ...
 const SLOT_SUBS = new Set(["Hat", "Top", "Overall", "Bottom", "Gloves", "Shoes", "Cape", "Shield", "Earring", "Claw", "Dagger", "Bow", "Crossbow", "Wand", "Staff", "Spear", "Polearm"]);
 const WEAPON = /sword|axe|blunt|polearm|spear|claw|dagger|bow|crossbow|wand|staff/i;
 
 /** The game's top category and sub category of one items row. */
 export function placeOf(r) {
-  const site = String(r.site_category || "").split(" · ")[0];
+  let site = String(r.site_category || "").split(" · ")[0];
+  if (/^cash equip$/i.test(site)) site = "Cash";
   let top = TOPS.find((t) => t.toLowerCase() === site.toLowerCase()) || null;
   let sub = r.site_sub || null;
   const cat = r.category;
@@ -22,6 +23,7 @@ export function placeOf(r) {
     else if (SLOT_SUBS.has(site) || WEAPON.test(site)) { top = "Equip"; sub = sub || site; }
   }
   if (top === "Equip" && !sub && SLOT_SUBS.has(cat)) sub = cat;
+  if (top === "Cash" && sub) sub = sub.replace(/^Cash /i, "");
   return { top: top || "Other", sub: sub || null, group: top === "Equip" ? (WEAPON.test(sub || "") ? "Weapons" : "Clothing") : null };
 }
 
@@ -60,6 +62,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     if (only === "priced") rows = rows.filter((r) => r.usual != null);
     if (only === "icon") rows = rows.filter((r) => r.icon_url);
     if (only === "noicon") rows = rows.filter((r) => !r.icon_url);
+    if (only === "noprice") rows = rows.filter((r) => r.usual == null);
     if (only === "card") rows = rows.filter((r) => r.has_card);
     rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
     return send(req, res, 200, { total: rows.length, offset, items: rows.slice(offset, offset + limit) });

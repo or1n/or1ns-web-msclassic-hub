@@ -22,3 +22,4 @@
 .pill--ok { color: var(--good); } .pill--off { color: var(--muted); } .pill--warn { color: var(--warn); }
 .ref-text { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--text-xs); max-height: 70vh; overflow: auto; padding: var(--space-3); background: var(--bg-2); }
 .more-row { display: flex; justify-content: center; padding: var(--space-3); }
+.cat-chev { display: inline-block; width: .45rem; height: .45rem; margin-right: .5rem; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; } .cat-chev.is-open { transform: rotate(45deg); }
