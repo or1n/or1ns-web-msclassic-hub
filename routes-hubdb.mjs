@@ -5,7 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const TOPS = ["Equip", "Use", "Setup", "Etc", "Cash"];
+const TOPS = ["Equip", "Use", "Setup", "Etc", "Cash", "Cash Equip"];
 const SLOT_SUBS = new Set(["Hat", "Top", "Overall", "Bottom", "Gloves", "Shoes", "Cape", "Shield", "Earring", "Claw", "Dagger", "Bow", "Crossbow", "Wand", "Staff", "Spear", "Polearm"]);
 const WEAPON = /sword|axe|blunt|polearm|spear|claw|dagger|bow|crossbow|wand|staff/i;
 
