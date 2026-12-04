@@ -98,7 +98,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const idx = await json(join(DATA, "reference", "crate-index.json"), null);
     if (!idx) return send(req, res, 404, { error: "no crate index yet" });
     const runs = idx.crates.map((c, i) => ({ i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length }));
-    const i = Number(url.searchParams.get("i"));
+    const iq = new URL(req.url, "http://x").searchParams.get("i"), i = iq == null ? NaN : Number(iq);
     if (!Number.isInteger(i)) return send(req, res, 200, { crates: runs });
     const c = idx.crates[i]; if (!c) return send(req, res, 404, { error: "no such crate" });
     const urls = [], missing = [];
