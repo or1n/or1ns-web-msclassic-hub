@@ -78,6 +78,10 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   // Buffs (potions, food, blessings): effect, duration, which buffs share a slot (cannot be used together), where to buy and who drops it, with
   // inactive entries kept (areas or sources that do not exist in this release) so they can be switched on later. Joined with the market item.
+  if (req.method === "GET" && p === "/api/npc-shops") {
+    const j = await json(join(DATA, "reference", "npc-shops.json"), null);
+    return send(req, res, j ? 200 : 404, j || { error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs" });
+  }
   if (req.method === "GET" && p === "/api/buffs") {
     const EFFECT = { attack_power: { stat: "ap", label: "Attack power" }, m_atk: { stat: "matk", label: "Magic attack" }, acc: { stat: "acc", label: "Accuracy" }, avoid: { stat: "avoid", label: "Avoidability" }, speed: { stat: "speed", label: "Speed" }, jump: { stat: "jump", label: "Jump" }, crit: { stat: "critRate", label: "Critical rate", pct: true }, cdmg: { stat: "critDmg", label: "Critical damage", pct: true }, w_atk: { stat: "watk", label: "Weapon attack" }, w_def: { stat: "wdef", label: "Weapon defense" }, m_def: { stat: "mdef", label: "Magic defense" } };
     const out = [];
