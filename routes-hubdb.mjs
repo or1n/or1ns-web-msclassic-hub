@@ -83,9 +83,10 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const lst = scan ? db.prepare("SELECT price, slots, listed_at, channel, room, shop, shop_title, map_name, stats_json FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price LIMIT 25").all(scan.id).map((l) => ({ ...l, stats: l.stats_json ? JSON.parse(l.stats_json) : {}, stats_json: undefined })) : [];
     const snaps = db.prepare("SELECT * FROM market_snapshots WHERE item_id = ? ORDER BY captured_at").all(id);
     const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT 100").all(id);
+    const daily = db.prepare("SELECT day, source, median, low, high, n FROM daily_prices WHERE item_id = ? ORDER BY day").all(id);
     const prices = db.prepare("SELECT source, captured_at, usual, listed, sold, trend_pct AS trend FROM price_points WHERE item_id = ? ORDER BY captured_at DESC LIMIT 60").all(id);
     return send(req, res, 200, {
-      item: { ...toRow(r), raw: r }, stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices,
+      item: { ...toRow(r), raw: r }, stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily,
       links: { cozy: `https://cozy.markets/items/${id}`, meowdb: r.meowdb_id || card ? `https://meowdb.com/msclassic/item-db/${r.meowdb_id ?? card?.item_id ?? id}` : null },
     });
   }

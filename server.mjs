@@ -14,6 +14,7 @@ import { buildReference } from "./lib/reference.mjs";
 import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
 import { parseItemIndex, applyItemIndex } from "./lib/item-index.mjs";
 import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
+import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
