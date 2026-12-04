@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { npcPricesFor, shopDiscountPct, gradeOf } from "./npc.mjs";
+const shops = [{ active: true, town: "Henesys", title: "Flint", items: [{ name: "Gloves Attack Scroll: Lesser", price: 100000, rank: "Guardian of the Village" }, { name: "Earring Crit. Damage Scroll: Lesser", price: 40000, rank: "Helpful Stranger" }, { name: "Red Potion", price: 50, rank: null }] }];
+assert.equal(gradeOf("Recognized Guest"), 4); assert.equal(shopDiscountPct(4), 11); assert.equal(shopDiscountPct(10), 25);
+const kerning4 = npcPricesFor(shops, { town: "Kerning City", grade: 4 });
+assert.ok(!kerning4["gloves attack scroll: lesser"] && !kerning4["earring crit. damage scroll: lesser"], "Henesys rank items are not for a Kerning City citizen");
+assert.equal(kerning4["red potion"].price, 50);
+const hen4 = npcPricesFor(shops, { town: "Henesys", grade: 4 });
+assert.equal(hen4["earring crit. damage scroll: lesser"].price, Math.round(40000 * 0.89)); assert.ok(!hen4["gloves attack scroll: lesser"], "grade 4 cannot buy a grade 9 item");
+console.log("npc: passed");
