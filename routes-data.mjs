@@ -139,6 +139,14 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     }
     return send(req, res, 200, { buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });
   }
+  // The JSON behind meowdb's price charts, saved as it came (url, page, body) so the format can be read and filed; one file per call.
+  if (req.method === "POST" && p === "/api/meowdb/api-capture") {
+    const body = JSON.parse(await readBody(req));
+    const dir = join(DATA, "research", "meowdb-api"); await mkdir(dir, { recursive: true });
+    const name = new Date().toISOString().replace(/[:.]/g, "-") + "-" + String(body.url || "").split("?")[0].split("/").pop() + ".json";
+    await writeFile(join(dir, name), JSON.stringify(body));
+    return send(req, res, 200, { ok: true, saved: name });
+  }
   if (req.method === "POST" && p === "/api/meowdb/card") {
     const body = JSON.parse(await readBody(req));
     const card = parseItemCard(body.html, { url: body.url || null, capturedAt: new Date().toISOString() });
