@@ -15,6 +15,8 @@ import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
 import { parseItemIndex, applyItemIndex } from "./lib/item-index.mjs";
 import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
 import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
+import { parseCrafting } from "./lib/crafting.mjs";
+import { parseSalePage } from "./lib/nexon-sales.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
@@ -179,6 +181,22 @@ const server = createServer(async (req, res) => {
       try { if (db) { const r = ingestMesoWatch(db, DATA); if (r.added) report.push(`meso.watch sold lists: ${r.added} new sales filed`); } } catch { /* sales are re-read from the captures next time */ }
       try { if (db && /item-db[/]all/.test(String(body.url))) { const rows = parseItemIndex(body.text || ""); report.push(`Item index: ${rows.length} items read, ${applyItemIndex(db, rows)} filed in the Wiki`); } } catch { /* optional */ }
       try { const n = buildReference(DATA); report.push(`Readable reference pages rebuilt (${n.length})`); } catch { /* the capture itself is kept; the readable copy is rebuilt next time */ }
+      try {
+        if (/nexon[.]com[/]maplestory[/]news[/]sale[/]/.test(String(body.url))) {
+          const file = join(DATA, "reference", "crates.json");
+          const have = await readFile(file, "utf8").then(JSON.parse, () => ({ sales: [] }));
+          const found = parseSalePage(body.text || "", { url: body.url }); let added = 0;
+          for (const s of found) { const k = s.title + "|" + s.start; const i = have.sales.findIndex((x) => x.title + "|" + x.start === k); if (i >= 0) have.sales[i] = { ...have.sales[i], ...s }; else { have.sales.push(s); added++; } }
+          have.updated_at = new Date().toISOString(); await writeFile(file, JSON.stringify(have));
+          report.push(`Cash shop sales understood: ${found.length} on this page (${found.filter((s) => s.crate).length} crates), ${added} new`);
+        }
+      } catch (e) { report.push("Sale page not understood: " + e.message); }
+      try {
+        if (/meowdb[.]com[/]msclassic[/]crafting[/]?$/.test(String(body.url).split("?")[0])) {
+          const page = JSON.parse(await readFile(join(DATA, "reference", "meowdb.com", "pages", "crafting.json"), "utf8")), recipes = parseCrafting(page.text);
+          if (recipes.length) { await writeFile(join(DATA, "reference", "crafting.json"), JSON.stringify({ captured_at: page.captured_at, source: page.url, recipes })); report.push(`Crafting understood: ${recipes.length} recipes in ${new Set(recipes.map((r) => r.discipline)).size} disciplines`); }
+        }
+      } catch (e) { report.push("Crafting not understood: " + e.message); }
       try {
         if (/npc-shops[/]?$/.test(String(body.url).split("?")[0])) {
           const page = JSON.parse(await readFile(join(DATA, "reference", "meowdb.com", "pages", "npc-shops.json"), "utf8")), shops = parseNpcShops(page.text);

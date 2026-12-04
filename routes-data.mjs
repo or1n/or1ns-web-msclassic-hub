@@ -78,6 +78,14 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   // Buffs (potions, food, blessings): effect, duration, which buffs share a slot (cannot be used together), where to buy and who drops it, with
   // inactive entries kept (areas or sources that do not exist in this release) so they can be switched on later. Joined with the market item.
+  if (req.method === "GET" && p === "/api/crates") {
+    const j = await json(join(DATA, "reference", "crates.json"), null);
+    return send(req, res, j ? 200 : 404, j || { error: "no cash shop sales yet: open the nexon.com/maplestory news pages with the extension" });
+  }
+  if (req.method === "GET" && p === "/api/crafting") {
+    const j = await json(join(DATA, "reference", "crafting.json"), null);
+    return send(req, res, j ? 200 : 404, j || { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded" });
+  }
   if (req.method === "GET" && p === "/api/npc-shops") {
     const j = await json(join(DATA, "reference", "npc-shops.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs" });
