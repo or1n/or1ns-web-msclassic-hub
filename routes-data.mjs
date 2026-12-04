@@ -145,7 +145,21 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const dir = join(DATA, "research", "meowdb-api"); await mkdir(dir, { recursive: true });
     const name = new Date().toISOString().replace(/[:.]/g, "-") + "-" + String(body.url || "").split("?")[0].split("/").pop() + ".json";
     await writeFile(join(dir, name), JSON.stringify(body));
-    return send(req, res, 200, { ok: true, saved: name });
+    // price history: filed per day (asking prices as "meowdb", sold prices as "meowdb-sold"), Windia only: nothing is filed when the account is on another world
+    let filed = 0, item = null;
+    const d = body.json;
+    if (db && d && Array.isArray(d.points) && d.itemId && /item-price-history/.test(String(body.url || ""))) {
+      if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, saved: name, skipped: "world is not Windia" });
+      const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
+      item = nm ? db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(nm) : null;
+      if (item) {
+        const at = new Date().toISOString();
+        const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        for (const r of d.points) { put.run(item.id, r.day, "meowdb", r.median ?? null, r.low ?? null, r.high ?? null, r.count ?? null, at); filed++; }
+        for (const c of d.soldCandles || []) { put.run(item.id, String(c.time).slice(0, 10), "meowdb-sold", c.median ?? null, c.low ?? null, c.high ?? null, c.count ?? null, at); filed++; }
+      }
+    }
+    return send(req, res, 200, { ok: true, saved: name, filed, item_found: !!item });
   }
   if (req.method === "POST" && p === "/api/meowdb/card") {
     const body = JSON.parse(await readBody(req));
