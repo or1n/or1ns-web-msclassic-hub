@@ -44,6 +44,21 @@ export async function saveCapture(body, dataRoot) {
   await writeFile(join(dir, "page.html"), String(body.html || ""), "utf8");
   await writeFile(join(dir, "net.json"), JSON.stringify(body.net || [], null, 1), "utf8");
   await writeFile(join(dir, "resources.json"), JSON.stringify(body.resources || [], null, 1), "utf8");
+  // the page's own scripts and stylesheets (what the browser already downloaded), one file each, plus the visible text of the page
+  const index = [];
+  if (Array.isArray(body.sources) && body.sources.length) {
+    const sdir = join(dir, "sources"); await mkdir(sdir, { recursive: true });
+    let i = 0;
+    for (const s of body.sources) {
+      if (!s || typeof s.text !== "string") continue;
+      const name = String(++i).padStart(2, "0") + "-" + String(s.url || "inline").replace("https://", "").replace("http://", "").replace(/[^a-z0-9.]+/gi, "-").slice(-80) + (s.kind === "style" ? ".css" : ".js");
+      await writeFile(join(sdir, name), s.text, "utf8");
+      index.push({ file: "sources/" + name, url: s.url || null, kind: s.kind, bytes: s.text.length });
+    }
+    await writeFile(join(dir, "sources.json"), JSON.stringify(index, null, 1), "utf8");
+  }
+  if (typeof body.text === "string") await writeFile(join(dir, "page.txt"), body.text, "utf8");
+  meta.sources = index.length;
   await writeFile(join(dir, "meta.json"), JSON.stringify(meta, null, 1), "utf8");
   return dir;
 }
