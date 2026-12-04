@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { buildReference } from "./lib/reference.mjs";
 import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
-import { parseItemIndex, applyItemIndex } from "./lib/item-index.mjs";
+import { parseItemIndex, applyItemIndex, parseItemLinks, applyItemLinks } from "./lib/item-index.mjs";
 import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
 import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
 import { parseCrafting } from "./lib/crafting.mjs";
@@ -181,7 +181,7 @@ const server = createServer(async (req, res) => {
       const dir = await saveCapture(body, DATA);
       const report = [`Saved ${Math.round((String(body.html || "").length) / 1024)} KB of HTML, ${Array.isArray(body.sources) ? body.sources.length : 0} script/style files and ${Math.round(String(body.text || "").length / 1024)} KB of text`];
       try { if (db) { const r = ingestMesoWatch(db, DATA); if (r.added) report.push(`meso.watch sold lists: ${r.added} new sales filed`); } } catch { /* sales are re-read from the captures next time */ }
-      try { if (db && /item-db[/]all/.test(String(body.url))) { const rows = parseItemIndex(body.text || ""); report.push(`Item index: ${rows.length} items read, ${applyItemIndex(db, rows)} filed in the Wiki`); } } catch { /* optional */ }
+      try { if (db && /item-db[/]all/.test(String(body.url))) { const rows = parseItemIndex(body.text || ""); report.push(`Item index: ${rows.length} items read, ${applyItemIndex(db, rows)} filed in the Wiki`); const links = parseItemLinks(body.html || ""); if (links.length) report.push(`${links.length} item page links read, ${applyItemLinks(db, links)} meowdb ids saved`); } } catch { /* optional */ }
       try { const n = buildReference(DATA); report.push(`Readable reference pages rebuilt (${n.length})`); } catch { /* the capture itself is kept; the readable copy is rebuilt next time */ }
       try {
         if (/nexon[.]com[/]maplestory[/](news[/]sale|general-post)[/]/.test(String(body.url))) {

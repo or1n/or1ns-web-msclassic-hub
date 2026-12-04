@@ -93,6 +93,18 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const j = await json(join(DATA, "reference", p === "/api/fashion" ? "fashion-releases.json" : "fashion-items.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no msclassicfashion data yet: open msclassicfashion.com/en/mystery with the extension" });
   }
+  // The meowdb pages of one crate's items, for the extension to walk (one crate at a time keeps it small).
+  if (req.method === "GET" && p === "/api/crate-queue") {
+    const idx = await json(join(DATA, "reference", "crate-index.json"), null);
+    if (!idx) return send(req, res, 404, { error: "no crate index yet" });
+    const runs = idx.crates.map((c, i) => ({ i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length }));
+    const i = Number(url.searchParams.get("i"));
+    if (!Number.isInteger(i)) return send(req, res, 200, { crates: runs });
+    const c = idx.crates[i]; if (!c) return send(req, res, 404, { error: "no such crate" });
+    const urls = [], missing = [];
+    for (const it of c.items) { const row = db.prepare("SELECT meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1").get(it.name); if (row) urls.push("https://meowdb.com/msclassic/item-db/" + row.meowdb_id); else missing.push(it.name); }
+    return send(req, res, 200, { crate: c.crate, start: c.start, urls, missing });
+  }
   if (req.method === "GET" && p === "/api/looks-catalog") {
     const j = await json(join(DATA, "reference", "looks-catalog.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no appearance catalogue yet: open msclassicfashion.com/en/discoveries with the extension" });
