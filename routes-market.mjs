@@ -243,6 +243,20 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
     return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
   }
+  // Price over time for several items by name (cozy.markets and meso.watch together): one point a day, the median of the day's sales or snapshots.
+  if (req.method === "GET" && p === "/api/history-batch") {
+    const names = String(url.searchParams.get("names") || "").split("|").map((n) => n.trim()).filter(Boolean).slice(0, 200);
+    const out = {};
+    const sales = db.prepare("SELECT substr(sold_at, 1, 10) AS d, price FROM sales WHERE item_id = ? ORDER BY sold_at");
+    const snaps = db.prepare("SELECT substr(captured_at, 1, 10) AS d, median AS price FROM market_snapshots WHERE item_id = ? AND median IS NOT NULL ORDER BY captured_at");
+    for (const n of names) {
+      const it = db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(n); if (!it) continue;
+      const days = new Map();
+      for (const r of [...sales.all(it.id), ...snaps.all(it.id)]) { if (!days.has(r.d)) days.set(r.d, []); days.get(r.d).push(r.price); }
+      out[n] = [...days.entries()].sort().map(([d, a]) => { a.sort((x, y) => x - y); return { t: d, price: a[Math.floor(a.length / 2)], n: a.length }; });
+    }
+    return send(req, res, 200, { series: out });
+  }
   // Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.
   if (req.method === "POST" && p === "/api/item-places") {
     const b = await json();

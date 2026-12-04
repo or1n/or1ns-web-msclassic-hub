@@ -11,6 +11,7 @@ import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { buildReference } from "./lib/reference.mjs";
+import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
@@ -171,6 +172,7 @@ const server = createServer(async (req, res) => {
       let body;
       try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       const dir = await saveCapture(body, DATA);
+      try { if (db) ingestMesoWatch(db, DATA); } catch { /* sales are re-read from the captures next time */ }
       try { buildReference(DATA); } catch { /* the capture itself is kept; the readable copy is rebuilt next time */ }
       try {
         db.prepare("INSERT INTO captures (site, url, title, reason, path, net_calls, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
