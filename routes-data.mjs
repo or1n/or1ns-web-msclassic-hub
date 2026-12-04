@@ -91,7 +91,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       const item = db.prepare("SELECT id, name, usual, icon_url, game_id FROM items WHERE LOWER(name) = LOWER(?) OR id = ? ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 1").get(c.name, c.item_id, c.name) || {};
       const effects = Object.entries(c.stats).filter(([k]) => EFFECT[k]).map(([k, v]) => ({ key: k, ...EFFECT[k], value: v.value }));
       out.push({ id: item.id ?? c.item_id, meowdb_id: c.item_id, name: c.name, category: c.category, subtype: c.subtype, description: c.description ?? null, effects, duration_min: c.stats.duration.value, npc_sell_back: c.stats.npc_sell_back_per_unit?.value ?? null, max_per_stack: c.stats.max_per_stack?.value ?? null, tradeable: (c.tags || []).some((t) => /tradeable/i.test(t)),
-        slot: c.stacking?.slot ?? null, conflicts_with: c.stacking?.same_slot ?? [], stacking_rule: c.stacking?.rule ?? null, buy: c.buy || [], drops: c.drops || [], price: item.usual ?? null, icon_url: item.icon_url ?? null,
+        slot: c.stacking?.slot ?? null, conflicts_with: c.stacking?.same_slot ?? [], stacking_rule: c.stacking?.rule ?? null, buy: c.buy || [], drops: c.drops || [], price: item.usual ?? null, icon_url: item.icon_url ?? c.icon_url ?? null,
         links: { cozy: `https://cozy.markets/items/${item.id ?? c.item_id}`, meowdb: `https://meowdb.com/msclassic/item-db/${c.item_id}` }, source: "meowdb.com + cozy.markets" });
     }
     return send(req, res, 200, { buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });

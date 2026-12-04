@@ -13,6 +13,7 @@ import { extensionBuild, saveCapture } from "./routes-extension.mjs";
 import { buildReference } from "./lib/reference.mjs";
 import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
 import { parseItemIndex, applyItemIndex } from "./lib/item-index.mjs";
+import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
@@ -173,14 +174,23 @@ const server = createServer(async (req, res) => {
       let body;
       try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       const dir = await saveCapture(body, DATA);
-      try { if (db) ingestMesoWatch(db, DATA); } catch { /* sales are re-read from the captures next time */ }
-      try { if (db && /item-db[/]all/.test(String(body.url))) applyItemIndex(db, parseItemIndex(body.text || "")); } catch { /* optional */ }
-      try { buildReference(DATA); } catch { /* the capture itself is kept; the readable copy is rebuilt next time */ }
+      const report = [`Saved ${Math.round((String(body.html || "").length) / 1024)} KB of HTML, ${Array.isArray(body.sources) ? body.sources.length : 0} script/style files and ${Math.round(String(body.text || "").length / 1024)} KB of text`];
+      try { if (db) { const r = ingestMesoWatch(db, DATA); if (r.added) report.push(`meso.watch sold lists: ${r.added} new sales filed`); } } catch { /* sales are re-read from the captures next time */ }
+      try { if (db && /item-db[/]all/.test(String(body.url))) { const rows = parseItemIndex(body.text || ""); report.push(`Item index: ${rows.length} items read, ${applyItemIndex(db, rows)} filed in the Wiki`); } } catch { /* optional */ }
+      try { const n = buildReference(DATA); report.push(`Readable reference pages rebuilt (${n.length})`); } catch { /* the capture itself is kept; the readable copy is rebuilt next time */ }
+      try {
+        if (/npc-shops[/]?$/.test(String(body.url).split("?")[0])) {
+          const page = JSON.parse(await readFile(join(DATA, "reference", "meowdb.com", "pages", "npc-shops.json"), "utf8")), shops = parseNpcShops(page.text);
+          await writeFile(join(DATA, "reference", "npc-shops.json"), JSON.stringify({ captured_at: page.captured_at, source: page.url, shops, cheapest: npcPrices(shops) }));
+          report.push(`NPC shops understood: ${shops.length} shops, ${shops.reduce((a, x) => a + x.items.length, 0)} items with prices`);
+        }
+      } catch (e) { report.push("NPC shops not understood: " + e.message); }
       try {
         db.prepare("INSERT INTO captures (site, url, title, reason, path, net_calls, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
           .run(String(body.site || "unknown"), body.url ?? null, body.title ?? null, body.reason ?? null, dir.slice(MSCLASSIC.length + 1).split(sep).join("/"), Array.isArray(body.net) ? body.net.length : 0, new Date().toISOString());
       } catch (e) { console.error("db capture", e.message); }
-      return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1) });
+      report.push("Recorded in the hub database");
+      return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1), report });
     }
     const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
