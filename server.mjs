@@ -18,6 +18,7 @@ import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
 import { parseCrafting } from "./lib/crafting.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
 import { parseBeauty } from "./lib/beauty.mjs";
+import { rebuildFashion, buildLooksCatalog } from "./lib/fashion.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
@@ -188,6 +189,15 @@ const server = createServer(async (req, res) => {
           if (r) report.push(`Cash shop understood: ${r.sales} sales, ${r.crates} crate runs, ${r.items} crate items with release dates and rates`);
         }
       } catch (e) { report.push("Sale page not understood: " + e.message); }
+      try {
+        if (/msclassicfashion[.]com/.test(String(body.url)) && Array.isArray(body.sources)) {
+          // the site keeps its game data in script files: save the ones that carry it, then read them (as text) into items, crates and beauty periods
+          const dir = join(DATA, "reference", "fashion-bundles"); await mkdir(dir, { recursive: true });
+          let kept = 0;
+          for (const s of body.sources) if (s.kind === "script" && /rateBps|"slot":"face"|resourceId/.test(s.text || "")) { await writeFile(join(dir, String(s.url).split("/").pop().split("?")[0]), s.text); kept++; }
+          if (kept) { const r = rebuildFashion(DATA); const n = buildLooksCatalog(DATA); rebuildCrates(DATA); report.push(`msclassicfashion understood: ${r.items} cosmetic items, ${r.crates} crates, ${r.beauty} beauty lists, ${n} hair and face styles`); }
+        }
+      } catch (e) { report.push("msclassicfashion not understood: " + e.message); }
       try {
         if (/msclassicfashion[.]com[/]en[/]beauty/.test(String(body.url))) {
           const rows = parseBeauty(body.text || "");
