@@ -151,7 +151,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     if (db && d && Array.isArray(d.points) && d.itemId && /item-price-history/.test(String(body.url || ""))) {
       if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, saved: name, skipped: "world is not Windia" });
       const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
-      item = nm ? db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(nm) : null;
+      item = db.prepare("SELECT id FROM items WHERE meowdb_id = ? LIMIT 1").get(d.itemId) || (nm ? db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(nm) : null);
       if (item) {
         const at = new Date().toISOString();
         const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
