@@ -191,7 +191,7 @@ const server = createServer(async (req, res) => {
       try {
         if (/msclassicfashion[.]com[/]en[/]beauty/.test(String(body.url))) {
           const rows = parseBeauty(body.text || "");
-          if (rows.length) { await writeFile(join(DATA, "reference", "looks-available.json"), JSON.stringify({ updated_at: new Date().toISOString(), source: body.url, rows })); report.push(`Hair and face styles understood: ${rows.length} (${rows.filter((r) => r.source === "signature").length} Signature, ${rows.filter((r) => r.source === "mystery").length} Mystery)`); }
+          if (rows.length) { const file = join(DATA, "reference", "looks-available.json"); const have = await readFile(file, "utf8").then(JSON.parse, () => ({ rows: [] })); const starters = have.rows.filter((r) => r.source === "starter"); const older = have.rows.filter((r) => r.source !== "starter" && !rows.some((x) => x.source === r.source && x.period === r.period && x.kind === r.kind && x.gender === r.gender)); await writeFile(file, JSON.stringify({ updated_at: new Date().toISOString(), source: body.url, rows: [...starters, ...older.filter((r) => r.source === "mystery"), ...rows] })); report.push(`Hair and face styles understood: ${rows.length} (${rows.filter((r) => r.source === "signature").length} Signature, ${rows.filter((r) => r.source === "mystery").length} Mystery)`); }
         }
       } catch (e) { report.push("Beauty page not understood: " + e.message); }
       try {

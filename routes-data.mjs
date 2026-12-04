@@ -89,6 +89,10 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const rows = names.map((n) => { const it = db.prepare("SELECT id, usual FROM items WHERE LOWER(name) = LOWER(?) ORDER BY (usual IS NOT NULL) DESC LIMIT 1").get(n); return { name: n, id: it?.id ?? null, usual: it?.usual ?? null }; });
     return send(req, res, 200, { ingredients: rows, priced: rows.filter((x) => x.usual != null).length, total: rows.length });
   }
+  if (req.method === "GET" && p === "/api/looks-catalog") {
+    const j = await json(join(DATA, "reference", "looks-catalog.json"), null);
+    return send(req, res, j ? 200 : 404, j || { error: "no appearance catalogue yet: open msclassicfashion.com/en/discoveries with the extension" });
+  }
   if (req.method === "GET" && p === "/api/looks-available") {
     const j = await json(join(DATA, "reference", "looks-available.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no hair and face lists yet: open msclassicfashion.com/en/beauty with the extension" });
