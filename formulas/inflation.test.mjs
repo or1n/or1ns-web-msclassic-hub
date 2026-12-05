@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { driftIndex, cheapestDay, lifeCurve, beatsInflation, deflate, smooth, quantile, plays } from "./inflation.mjs";
+const close = (a, b, m, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${m}: ${a} != ${b}`);
+
+// a basket growing 2% a day gives a 2% drift
+const grow = (p0, r, n, d0 = 100) => Array.from({ length: n }, (_, i) => ({ day: d0 + i, price: p0 * (1 + r) ** i }));
+const basket = new Map([...Array(8).keys()].map((i) => [i, grow(1000 * (i + 1), 0.02, 20)]));
+const dr = driftIndex(basket, { minItems: 5 });
+close(dr.perDay, 0.02, "perDay", 1e-6);
+close(dr.perWeek, 1.02 ** 7 - 1, "perWeek", 1e-6);
+assert.equal(dr.days.length, 19);
+
+// one wild item does not move the index (trimmed mean)
+const wild = new Map(basket); wild.set(99, [{ day: 100, price: 100 }, { day: 101, price: 300 }, { day: 102, price: 90 }]);
+close(driftIndex(wild, { minItems: 5 }).perDay, 0.02, "robust to an outlier", 5e-4);
+
+// a gap in days is not turned into a one-day move
+const gap = new Map([[1, [{ day: 1, price: 100 }, { day: 5, price: 200 }]]]);
+assert.equal(driftIndex(gap, { minItems: 1 }).days.length, 0);
+
+// deflating removes the drift: a price that grows exactly like the index is flat in real terms
+const idx = new Map(dr.days.map((x) => [x.day, x.index])); idx.set(100, 1);
+const real = deflate(grow(1000, 0.02, 20), idx);
+close(real[19].real / real[1].real, 1, "flat in real terms", 1e-6);
+const b = beatsInflation(grow(1000, 0.05, 20), idx);
+assert.ok(b.real > 0 && b.share > 0.9, "5% a day beats 2% drift");
+const l = beatsInflation(grow(1000, 0.0, 20), idx);
+assert.ok(l.real < 0, "flat price loses to drift");
+
+// cheapest day: a price that falls then recovers
+const dip = [10, 9, 7, 5, 4, 4, 5, 8, 12, 15].map((p, i) => ({ day: 200 + i, price: p * 100 }));
+const c = cheapestDay(dip, 200, 202);
+assert.ok(c.daysAfterRelease >= 4 && c.daysAfterRelease <= 5, "low near day 4-5");
+assert.equal(c.phase, "after the sale");
+assert.ok(c.vsStart < -0.5, "dropped over half");
+assert.ok(c.vsNow > 2, "now well above the low");
+assert.equal(cheapestDay(dip.slice(0, 2), 200), null);
+
+// smoothing keeps length and steadies a spike
+const sp = smooth([{ day: 1, price: 10 }, { day: 2, price: 100 }, { day: 3, price: 10 }]);
+assert.equal(sp.length, 3); assert.equal(sp[1].price, 10);
+
+// life curve: every item falls to 50% on day 5
+const items = [...Array(6).keys()].map((i) => ({ release: 0, pts: [0, 1, 2, 3, 4, 5, 6].map((k) => ({ day: k, price: (1000 + i * 100) * (k < 3 ? 1 : k === 5 ? 0.5 : 0.8) })) }));
+const lc = lifeCurve(items, { maxDay: 6 });
+close(lc.find((x) => x.k === 5).ratio, 0.5, "day 5 ratio");
+assert.equal(quantile([1, 2, 3, 4, 5], 0.5), 3);
+
+// plays: each kind of item lands in its box
+const rows = [
+  { id: 1, net: 0.4, share: 0.8, vol: 0.02, perDay: 20 },   // calm, beats, liquid
+  { id: 2, net: 0.4, share: 0.8, vol: 0.30, perDay: 1 },    // beats but jumpy and thin
+  { id: 3, net: -0.1, share: 0.3, vol: 0.30, perDay: 40 },  // jumpy, liquid, loses: swing
+  { id: 4, net: 0.02, share: 0.5, vol: 0.05, perDay: 5 },   // about keeps pace
+  { id: 5, net: -0.5, share: 0.1, vol: 0.03, perDay: 2 },   // loses, calm
+  { id: 6, net: 0.3, share: 0.7, vol: 0.10, perDay: null }, // liquidity unknown
+];
+const p = Object.fromEntries(plays(rows).map((r) => [r.id, r.play]));
+assert.deepEqual(p, { 1: "hold", 2: "grow", 3: "swing", 4: "pace", 5: "avoid", 6: "hold" });
+console.log("inflation tests passed");

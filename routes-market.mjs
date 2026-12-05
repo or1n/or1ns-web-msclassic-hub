@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { fitCalibration } from "./lib/market-calibration.mjs";
-const CAL = { at: 0, data: null };
+import { buildInflation } from "./lib/market-inflation.mjs";
+const CAL = { at: 0, data: null }, INF = { at: 0, data: null };
 
 const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale", "sinState", "labState", "gender"]);
 const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com", "www.g2g.com"]);
@@ -247,6 +248,11 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   // Price over time for several items by name (cozy.markets and meso.watch together): one point a day, the median of the day's sales or snapshots.
   // What the sales and the listings say about the market: sold against asked per item, sales per day, how long listings last.
+  // Drift (inflation) per day from several baskets, when crate items hit their low, and which items beat drift.
+  if (req.method === "GET" && p === "/api/inflation") {
+    if (!INF.at || Date.now() - INF.at > 600000 || url.searchParams.get("refresh") === "1") { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
+    return send(req, res, 200, INF.data);
+  }
   if (req.method === "GET" && p === "/api/market-calibration") {
     if (!CAL.at || Date.now() - CAL.at > 600000 || url.searchParams.get("refresh") === "1") { CAL.data = fitCalibration(db); CAL.at = Date.now(); }
     return send(req, res, 200, CAL.data);

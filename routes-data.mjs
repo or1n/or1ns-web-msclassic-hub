@@ -104,11 +104,28 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const mid = db.prepare("SELECT id, meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1");
     const has = db.prepare("SELECT COUNT(*) AS n FROM daily_prices WHERE item_id = ? AND source = 'meowdb'");
     const scan = (c) => { const todo = [], done = [], missing = []; for (const it of c.items) { const row = mid.get(NAME_ALIAS[it.name] || it.name); if (!row) { missing.push(it.name); continue; } const url = "https://meowdb.com/msclassic/item-db/" + row.meowdb_id; (has.get(row.id).n ? done : todo).push(url); } return { todo, done, missing }; };
-    const runs = idx.crates.map((c, i) => { const s = scan(c); return { i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length, done: s.done.length, todo: s.todo.length, missing: s.missing.length, complete: s.todo.length === 0 && s.missing.length === 0 }; });
+    // after the crates: the rest of the market (scrolls, stars, every kind of equip), so a long price history exists for more than fashion
+    const q = (list) => list.map((w) => "'" + w + "'").join(",");
+    const WEAPONS = ["Claw", "Dagger", "Bow", "Crossbow", "Polearm", "Spear", "Wand", "Staff", "One-Handed Sword", "One-Handed Axe", "One-Handed Blunt Weapon", "Two-Handed Sword", "Two-Handed Axe", "Two-Handed Blunt Weapon", "Knuckle", "Gun"];
+    const ARMOUR = ["Hat", "Top", "Bottom", "Overall", "Shoes", "Gloves", "Cape", "Shield"];
+    const GROUPS = [
+      ["Market: scrolls", "(site_category = 'Scroll' OR site_sub IN ('Scroll','Return Scroll'))"],
+      ["Market: throwing stars and ammo", "site_sub IN ('Throwing Star','Bullet','Arrow')"],
+      ["Market: earrings and accessories", "site_sub IN (" + q(["Earring", "Accessory", "Pendant", "Face Accessory", "Eye Decoration", "Belt", "Medal", "Ring"]) + ")"],
+      ["Market: weapons", "site_category = 'Equip' AND site_sub IN (" + q(WEAPONS) + ")"],
+      ["Market: armour", "site_category = 'Equip' AND site_sub IN (" + q(ARMOUR) + ")"],
+      ["Market: potions and use items", "site_category = 'Use' AND site_sub IN (" + q(["Potion", "Buff", "Food", "Stimulator", "Return Scroll", "Box"]) + ")"],
+    ];
+    const groupRows = GROUPS.map(([name, where]) => ({ name, rows: db.prepare("SELECT id, meowdb_id FROM items WHERE meowdb_id IS NOT NULL AND " + where).all() }));
+    const gscan = (g) => { const todo = [], done = []; for (const r of g.rows) { const url = "https://meowdb.com/msclassic/item-db/" + r.meowdb_id; (has.get(r.id).n ? done : todo).push(url); } return { todo, done, missing: [] }; };
+    const nC = idx.crates.length;
+    const runs = [...idx.crates.map((c, i) => { const s = scan(c); return { i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length, done: s.done.length, todo: s.todo.length, missing: s.missing.length, complete: s.todo.length === 0 && s.missing.length === 0 }; }),
+      ...groupRows.map((g, k) => { const s = gscan(g); return { i: nC + k, crate: g.name, start: null, period: null, items: g.rows.length, done: s.done.length, todo: s.todo.length, missing: 0, complete: s.todo.length === 0 }; })];
     const sp = new URL(req.url, "http://x").searchParams, iq = sp.get("i"), i = iq == null ? NaN : Number(iq);
     if (!Number.isInteger(i)) return send(req, res, 200, { crates: runs });
-    const c = idx.crates[i]; if (!c) return send(req, res, 404, { error: "no such crate" });
-    const s2 = scan(c), all = sp.get("all") === "1";
+    const isGroup = i >= nC;
+    const c = isGroup ? { crate: groupRows[i - nC]?.name, start: null } : idx.crates[i]; if (!c || !c.crate) return send(req, res, 404, { error: "no such crate" });
+    const s2 = isGroup ? gscan(groupRows[i - nC]) : scan(c), all = sp.get("all") === "1";
     return send(req, res, 200, { crate: c.crate, start: c.start, urls: all ? [...s2.todo, ...s2.done] : s2.todo, skipped: all ? 0 : s2.done.length, missing: s2.missing });
   }
   if (req.method === "GET" && p === "/api/looks-catalog") {

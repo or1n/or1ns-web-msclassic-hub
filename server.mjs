@@ -35,6 +35,7 @@ const DATA = join(HERE, "data");                    // the wiki repo holds its d
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-funding");
 const LAB = join(APPS, "scroll-lab");
+const COMPASS = join(APPS, "market-compass");
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 const db = openDb(join(DATA, "msclassic.db"));
 const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
@@ -254,6 +255,8 @@ const server = createServer(async (req, res) => {
     }
     if (p === "/scroll-lab") { res.writeHead(302, { Location: "/scroll-lab/" }); return res.end(); }
     if (p.startsWith("/scroll-lab/")) return await serveFile(req, res, LAB, p.slice("/scroll-lab/".length) || "index.html");
+    if (p === "/compass") { res.writeHead(302, { Location: "/compass/" }); return res.end(); }
+    if (p.startsWith("/compass/")) return await serveFile(req, res, COMPASS, p.slice("/compass/".length) || "index.html");
     if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
     if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
     if (p.startsWith("/formulas/")) return await serveFile(req, res, join(HERE, "formulas"), p.slice("/formulas/".length));
