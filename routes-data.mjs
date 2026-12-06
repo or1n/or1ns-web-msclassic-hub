@@ -165,13 +165,13 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       if (Number(sp.get("lvMin")) > 0) { where.push("i.level >= ?"); args.push(Number(sp.get("lvMin"))); }
       if (Number(sp.get("lvMax")) > 0) { where.push("i.level <= ?"); args.push(Number(sp.get("lvMax"))); }
     }
-    const rows = db.prepare(`SELECT i.id, i.name, i.site_sub AS sub, i.level, i.job, i.meowdb_id,
+    const rows = db.prepare(`SELECT i.id, i.name, i.site_sub AS sub, i.level, i.job, i.meowdb_id, i.game_id,
         (SELECT COUNT(*) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') AS history_days,
         (SELECT MAX(captured_at) FROM scans s WHERE s.item_id = i.id) AS last_scan,
         (SELECT COUNT(*) FROM sales x WHERE x.item_id = i.id) AS sales
       FROM items i WHERE ${where.join(" AND ")} ORDER BY i.site_sub, i.level, i.name LIMIT 3000`).all(...args);
     const day = Date.now() - 24 * 3600e3;
-    return send(req, res, 200, { scope, total: rows.length, no_history: rows.filter((r) => !r.history_days).length, no_meowdb_page: rows.filter((r) => !r.meowdb_id).length, never_scanned: rows.filter((r) => !r.last_scan).length, scan_stale: rows.filter((r) => !r.last_scan || Date.parse(r.last_scan) < day).length, items: rows });
+    return send(req, res, 200, { scope, total: rows.length, no_history: rows.filter((r) => !r.history_days).length, no_meowdb_page: rows.filter((r) => !r.meowdb_id).length, never_scanned: rows.filter((r) => !r.last_scan).length, no_game_id: rows.filter((r) => !r.game_id).length, scan_stale: rows.filter((r) => !r.last_scan || Date.parse(r.last_scan) < day).length, items: rows });
   }
   // The meowdb pages of one crate's items, for the extension to walk (one crate at a time keeps it small).
   if (req.method === "GET" && p === "/api/crate-queue") {
@@ -261,6 +261,21 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       }
     }
     return send(req, res, 200, { ok: true, saved: name, filed, item_found: !!item });
+  }
+  // One item from meso.watch, read by the extension from the same data files the item page itself loads (live listings and the daily history).
+  // The meso.watch id ends in the game's item id ("basil:02044701" = item 2044701), which is how it is matched to the hub's item.
+  if (req.method === "POST" && p === "/api/mesowatch/item") {
+    const b = JSON.parse(await readBody(req));
+    const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;
+    if (!item) return send(req, res, 200, { ok: true, matched: false });
+    const at = new Date().toISOString(); let days = 0, listings = 0;
+    if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, 'meso.watch', ?, ?, ?, ?, ?)"); for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } }
+    if (Array.isArray(b.rows) && b.rows.length) {
+      const scan = db.prepare("INSERT INTO scans (item_id, window_label, window_seconds, captured_at, source, listing_count) VALUES (?, ?, ?, ?, ?, ?)").run(item.id, "meso.watch live", 86400, at, "meso.watch", b.rows.length);
+      const ins = db.prepare("INSERT INTO listings (scan_id, item_id, price, qty, channel, room, shop, map_name, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const r of b.rows) { if (r.price > 0) { ins.run(scan.lastInsertRowid, item.id, r.price, r.qty ?? 1, r.channel ?? null, r.room ?? null, r.seller ?? null, r.map ?? null, r.seen ?? null); listings++; } }
+    }
+    return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
   }
   if (req.method === "POST" && p === "/api/aliases/rebuild") return send(req, res, 200, { ok: true, ...rebuildAliases(db) });
   if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }

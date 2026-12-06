@@ -17,6 +17,7 @@ export function jobOpenUrl(job) {
   let base = null;
   if (["list-prices", "page", "equip-db", "meso-price"].includes(job.kind)) base = p.url;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
+  if (job.kind === "mesowatch-scan") base = "https://meso.watch/";
   if (job.kind === "card-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (job.kind === "history-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (!base) return null;
@@ -290,7 +291,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   // Equips that have a saved scan (so Scroll Lab can offer them).
   if (req.method === "GET" && p === "/api/scanned-items") {
-    const rows = db.prepare(`SELECT i.id, i.name, i.level, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
+    const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
       FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE i.site_category = 'Equip' OR i.site_sub IS NOT NULL ORDER BY i.name`).all();
     return send(req, res, 200, { items: rows });
   }
