@@ -15,12 +15,12 @@ h1 { font-size:1.3rem; margin:.5rem 0 0; }
 button, select, input { font:inherit; color:inherit; }
 button { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.35rem .7rem; cursor:pointer; }
 button.primary { background:var(--accent); border-color:var(--accent); color:#1a1206; font-weight:700; }
+button:disabled { opacity:.5; cursor:default; }
 select, input { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.3rem .5rem; min-width:0; }
-.slot { display:grid; grid-template-columns: 3rem 1fr auto auto; gap:.6rem; align-items:center; }
-.slot img { width:3rem; height:3rem; image-rendering:pixelated; border:1px solid var(--line); border-radius:6px; background:#0005; }
-.status { font-weight:700; font-variant-numeric:tabular-nums; }
+.slot { display:grid; grid-template-columns: 1fr auto auto auto; gap:.5rem; align-items:center; }
+.status { font-weight:700; font-variant-numeric:tabular-nums; min-width:7rem; text-align:right; }
 .on { color:var(--good); } .grey { color:var(--muted); } .gone { color:var(--warn); }
-#preview { width:100%; max-width:24rem; image-rendering:pixelated; border:1px solid var(--line); border-radius:6px; background:#0005; }
+#preview { width:100%; max-width:30rem; image-rendering:pixelated; border:1px solid var(--line); border-radius:6px; background:#0005; cursor:crosshair; }
 #banner { position:fixed; left:50%; top:1rem; transform:translateX(-50%); background:var(--warn); color:#fff; padding:.7rem 1.2rem; border-radius:10px; font-size:1.1rem; font-weight:700; display:none; box-shadow:0 8px 24px #0008; z-index:10; }
 #banner.on { display:block; }
 .row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
@@ -29,7 +29,7 @@ select, input { background:transparent; border:1px solid var(--line); border-rad
 <body>
 <main>
   <h1>Buff watch</h1>
-  <p class="note">This page reads the top-right corner of your MapleStory window through screen sharing. It sends nothing to the game: you press the keys yourself. No timer of its own: each buff shows the seconds on screen, and when the icon disappears it says to recast.</p>
+  <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It sends nothing to the game: you press the keys yourself. Nothing counts down inside the page: each buff shows the seconds it reads on screen, and when its picture is gone it says to recast. The icons can be in any order.</p>
 
   <section class="card" aria-label="Screen">
     <div class="row">
@@ -40,11 +40,11 @@ select, input { background:transparent; border:1px solid var(--line); border-rad
       <button id="test" type="button">Test sound</button>
     </div>
     <p class="note" id="shareNote">Pick the MapleStory window in the dialog. Choose "Window", not "Entire screen", if you can.</p>
-    <canvas id="preview" width="260" height="80" aria-label="Top-right corner preview"></canvas>
+    <canvas id="preview" width="10" height="10" aria-label="Top-right area of the window"></canvas>
+    <p class="note">To learn a buff: press <b>Learn picture</b> next to it, then click its icon in this preview while the buff is showing.</p>
   </section>
 
-  <section class="card" aria-label="Buff slots">
-    <p class="note">Each slot is one icon position in the top-right corner, left to right. Set the name, then press <b>Learn icon</b> while that buff is showing on screen.</p>
+  <section class="card" aria-label="Buffs">
     <div id="slots"></div>
   </section>
 </main>
@@ -52,7 +52,7 @@ select, input { background:transparent; border:1px solid var(--line); border-rad
 <div id="banner" role="alert"></div>
 
 <script type="module">
-const KEY = "msc.buffWatch.v2";
+const KEY = "msc.buffWatch.v3";
 const SOUNDS = {
   chime: [[880, 0, .18], [1320, .2, .25]],
   beep: [[660, 0, .12], [660, .18, .12], [660, .36, .12]],
@@ -60,20 +60,18 @@ const SOUNDS = {
   low: [[330, 0, .4]],
 };
 const LABEL = { chime: "Chime", beep: "Three beeps", alarm: "Alarm", low: "Low tone" };
-// Icon positions in the top-right corner, as fractions of the shared window (tune with the preview)
-const SLOT_DEFAULT = [
-  { x: .918, y: .005, w: .042, h: .06 },
-  { x: .944, y: .005, w: .042, h: .06 },
-  { x: .970, y: .005, w: .042, h: .06 },
-];
+// Where to look: the top-right corner of the shared window (fractions of its size). Icons may sit in any order inside it.
+const AREA = { x: .80, y: 0, w: .20, h: .14 };
+const ICON = 24;          // a buff icon is matched as a 24x24 picture
+const THRESHOLD = .6;     // how alike a picture must be (1 = identical)
 const DEFAULT_NAMES = ["Claw Booster", "Haste", "Warrior Potion"];
 
+const $ = (id) => document.getElementById(id);
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY)) || null; } catch { state = null; }
-if (!state) state = { slots: SLOT_DEFAULT.map((r, i) => ({ name: DEFAULT_NAMES[i], rect: r, ref: null })) };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private window */ } };
+if (!state) state = { buffs: DEFAULT_NAMES.map((name) => ({ name, ref: null })) };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 
-const $ = (id) => document.getElementById(id);
 const soundSel = $("sound");
 soundSel.innerHTML = Object.keys(SOUNDS).map((k) => `<option value="${k}">${LABEL[k]}</option>`).join("");
 try { soundSel.value = localStorage.getItem("msc.buffWatch.sound") || "chime"; } catch {}
@@ -96,93 +94,104 @@ function say(text) { if ($("speak").checked && "speechSynthesis" in window) try 
 function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove("on"), 8000); }
 $("test").addEventListener("click", () => { play(soundSel.value); banner("Test: this is the recast sound"); });
 
-// ---- screen: the shared window is drawn into a small canvas, one frame a second ----
+// ---- the shared window: the whole top-right area, one frame a second, at its real size ----
 const video = document.createElement("video"); video.muted = true; video.playsInline = true;
-const grab = document.createElement("canvas"); grab.width = 260; grab.height = 80;
+const grab = document.createElement("canvas");
 const gctx = grab.getContext("2d", { willReadFrequently: true });
 const prev = $("preview"), pctx = prev.getContext("2d");
-let stream = null, loop = null;
+let stream = null, loop = null, frameGrey = null, frameW = 0, frameH = 0;
 
-function cornerFrame() {
-  // the top-right corner of the shared window, scaled to the 260x80 grab canvas
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (!vw || !vh) return null;
-  const sw = Math.round(vw * .15), sh = Math.round(vh * .12);
-  gctx.drawImage(video, vw - sw, 0, sw, sh, 0, 0, grab.width, grab.height);
-  return gctx.getImageData(0, 0, grab.width, grab.height);
+function takeArea() {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return false;
+  const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), w = Math.round(AREA.w * vw), h = Math.round(AREA.h * vh);
+  grab.width = w; grab.height = h; gctx.drawImage(video, x0, y0, w, h, 0, 0, w, h);
+  const d = gctx.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
+  frameGrey = g; frameW = w; frameH = h;
+  if (prev.width !== w || prev.height !== h) { prev.width = w; prev.height = h; }
+  pctx.drawImage(grab, 0, 0);
+  return true;
 }
-function crop(img, r) {
-  // a slot's patch as grey pixels, resized to 16x16 for matching
-  const x0 = Math.round(r.x * img.width), y0 = Math.round(r.y * img.height), w = Math.max(4, Math.round(r.w * img.width)), h = Math.max(4, Math.round(r.h * img.height));
-  const out = [];
-  for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
-    const x = Math.min(img.width - 1, x0 + Math.floor((i + .5) * w / 16)), y = Math.min(img.height - 1, y0 + Math.floor((j + .5) * h / 16));
-    const k = (y * img.width + x) * 4; out.push(.3 * img.data[k] + .59 * img.data[k + 1] + .11 * img.data[k + 2]);
-  }
-  return out;
-}
+// the 24x24 grey picture whose top-left corner is (x, y) in the area
+function patchAt(x, y) { const p = new Float32Array(ICON * ICON); for (let j = 0; j < ICON; j++) for (let i = 0; i < ICON; i++) p[j * ICON + i] = frameGrey[(y + j) * frameW + x + i]; return p; }
 function ncc(a, b) {
-  const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n;
-  let num = 0, da = 0, db = 0;
-  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y; }
+  const n = a.length; let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
+  let num = 0, da = 0, db = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y; }
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
-// the seconds in yellow: read by the browser's text recogniser (digits only), only when the icon is there
+// slide the learned picture over the whole area; the best place wins
+function find(ref) {
+  let best = { score: -1, x: 0, y: 0 };
+  for (let y = 0; y + ICON <= frameH; y++) for (let x = 0; x + ICON <= frameW; x++) {
+    const s = ncc(patchAt(x, y), ref); if (s > best.score) best = { score: s, x, y };
+  }
+  return best;
+}
+
+// seconds in yellow under a found icon: read by the browser's text recogniser (digits only)
 let ocr = null;
-async function readSeconds(img, r) {
+async function readSeconds(x, y) {
   try {
     if (!ocr) {
       const { createWorker } = await import("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js");
       ocr = await createWorker("eng", 1, { logger: () => {} });
       await ocr.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" });
     }
-    const c = document.createElement("canvas"); const x0 = Math.round(r.x * img.width), y0 = Math.round(r.y * img.height + r.h * img.height * .5), w = Math.max(6, Math.round(r.w * img.width)), h = Math.max(6, Math.round(r.h * img.height * .5));
-    c.width = w * 6; c.height = h * 6; const cx = c.getContext("2d");
-    const src = document.createElement("canvas"); src.width = img.width; src.height = img.height; src.getContext("2d").putImageData(img, 0, 0);
-    cx.imageSmoothingEnabled = false; cx.drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
+    const c = document.createElement("canvas"); c.width = ICON * 6; c.height = ICON * 6;
+    const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false;
+    cx.drawImage(grab, x, y, ICON, ICON, 0, 0, c.width, c.height);
     const { data } = await ocr.recognize(c); const n = parseInt((data.text || "").replace(/\D/g, ""), 10);
     return Number.isFinite(n) && n > 0 && n <= 600 ? n : null;
   } catch { return null; }
 }
 
-// the watch: each slot is either present (icon there) or gone. Nothing counts down inside the page.
-const was = state.slots.map(() => false);
+// Each buff is either found (its picture is in the area) or not. Nothing counts down inside the page.
+const was = {};
 let busy = false;
 async function tick() {
-  if (busy) return; busy = true;
+  if (busy || !takeArea()) return; busy = true;
   try {
-    const img = cornerFrame(); if (!img) return;
-    pctx.putImageData(img, 0, 0);
-    for (let i = 0; i < state.slots.length; i++) {
-      const s = state.slots[i];
-      const present = s.ref ? ncc(crop(img, s.rect), s.ref) > .55 : false;
-      const seconds = present ? await readSeconds(img, s.rect) : null;
-      if (present) setStatus(i, seconds == null ? "on" : "on", seconds == null ? "active" : `${seconds} s`);
-      else if (was[i]) { setStatus(i, "gone", "recast"); play(soundSel.value); banner(`Recast ${s.name}`); say(`Recast ${s.name}`); }
-      else if (s.ref) setStatus(i, "grey", "not active");
-      else setStatus(i, "grey", "no icon learned yet");
+    for (let i = 0; i < state.buffs.length; i++) {
+      const b = state.buffs[i];
+      if (!b.ref) { setStatus(i, "grey", "no picture learned yet"); continue; }
+      const hit = find(Float32Array.from(b.ref));
+      const present = hit.score >= THRESHOLD;
+      if (present) {
+        const seconds = await readSeconds(hit.x, hit.y);
+        setStatus(i, "on", seconds == null ? "up" : `${seconds} s`);
+      } else if (was[i]) { setStatus(i, "gone", "recast"); play(soundSel.value); banner(`Recast ${b.name}`); say(`Recast ${b.name}`); }
+      else setStatus(i, "grey", "not up");
       was[i] = present;
     }
   } catch (e) { console.warn(e); } finally { busy = false; }
 }
 function setStatus(i, cls, text) { const el = document.querySelector(`[data-status="${i}"]`); if (el) { el.className = "status " + cls; el.textContent = text; } }
 
-function drawSlots() {
-  $("slots").innerHTML = state.slots.map((s, i) => `<div class="slot">
-    <img data-thumb="${i}" alt="" ${s.ref ? `src="${s.ref}"` : ""}>
-    <div><input data-name="${i}" value="${s.name.replace(/"/g, "&quot;")}" aria-label="Buff name for slot ${i + 1}" maxlength="30"> <span class="note">slot ${i + 1}</span></div>
-    <button type="button" data-learn="${i}">Learn icon</button>
+function drawBuffs() {
+  $("slots").innerHTML = state.buffs.map((b, i) => `<div class="slot">
+    <div><input data-name="${i}" value="${b.name.replace(/"/g, "&quot;")}" aria-label="Buff name ${i + 1}" maxlength="30"></div>
+    <button type="button" data-learn="${i}">${b.ref ? "Learn again" : "Learn picture"}</button>
+    <button type="button" data-del="${i}">Remove</button>
     <span class="status grey" data-status="${i}">waiting</span>
-  </div>`).join("");
+  </div>`).join("") + `<div class="row"><button type="button" id="addBuff">+ Add a buff</button></div>`;
 }
-$("slots").addEventListener("change", (e) => { const i = e.target.dataset.name; if (i != null) { state.slots[i].name = e.target.value.trim() || state.slots[i].name; save(); } });
+let pendingLearn = null;
+$("slots").addEventListener("change", (e) => { const i = e.target.dataset.name; if (i != null) { state.buffs[i].name = e.target.value.trim() || state.buffs[i].name; save(); } });
 $("slots").addEventListener("click", (e) => {
+  if (e.target.id === "addBuff") { state.buffs.push({ name: "New buff", ref: null }); save(); drawBuffs(); return; }
+  const d = e.target.closest("[data-del]"); if (d) { state.buffs.splice(Number(d.dataset.del), 1); save(); drawBuffs(); return; }
   const b = e.target.closest("[data-learn]"); if (!b) return;
-  const i = Number(b.dataset.learn);
   if (!stream) { banner("Share the MapleStory window first"); return; }
-  const img = cornerFrame(); if (!img) return;
-  state.slots[i].ref = crop(img, state.slots[i].rect).length ? (() => { const c = document.createElement("canvas"); c.width = 16; c.height = 16; const cx = c.getContext("2d"); const p = crop(img, state.slots[i].rect); const id = cx.createImageData(16, 16); for (let k = 0; k < 256; k++) { id.data[k * 4] = id.data[k * 4 + 1] = id.data[k * 4 + 2] = p[k]; id.data[k * 4 + 3] = 255; } cx.putImageData(id, 0, 0); return c.toDataURL(); })() : null;
-  save(); drawSlots(); banner(`Learned ${state.slots[i].name}`);
+  pendingLearn = Number(b.dataset.learn); banner(`Now click the ${state.buffs[pendingLearn].name} icon in the preview`);
+});
+// learning: click the icon in the preview; its 24x24 picture is kept
+prev.addEventListener("click", (e) => {
+  if (pendingLearn == null || !frameGrey) return;
+  const r = prev.getBoundingClientRect();
+  const cx = Math.round((e.clientX - r.left) * prev.width / r.width), cy = Math.round((e.clientY - r.top) * prev.height / r.height);
+  const x = Math.min(frameW - ICON, Math.max(0, Math.round(cx - ICON / 2))), y = Math.min(frameH - ICON, Math.max(0, Math.round(cy - ICON / 2)));
+  state.buffs[pendingLearn].ref = Array.from(patchAt(x, y));
+  banner(`Learned ${state.buffs[pendingLearn].name}`); pendingLearn = null; save(); drawBuffs();
 });
 
 $("share").addEventListener("click", async () => {
@@ -190,18 +199,16 @@ $("share").addEventListener("click", async () => {
     stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 2 }, audio: false });
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
-    $("shareNote").textContent = "Watching. Cast a buff and the slot will show its seconds.";
+    $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
     loop = setInterval(tick, 1000);
-  } catch (err) { banner("Sharing was not started"); }
+  } catch { banner("Sharing was not started"); }
 });
 $("stop").addEventListener("click", () => {
   clearInterval(loop); loop = null;
   if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null; $("share").disabled = false; $("stop").disabled = true;
-  $("shareNote").textContent = "Stopped.";
+  stream = null; $("share").disabled = false; $("stop").disabled = true; $("shareNote").textContent = "Stopped.";
 });
-
-drawSlots();
+drawBuffs();
 </script>
 </body>
 </html>
