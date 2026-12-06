@@ -6,6 +6,7 @@
 //   /__build          build token (pages refresh themselves when code changes)
 // Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
 import { createServer } from "node:http";
+import { shield } from "../../../shared/node/guard.mjs";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -166,6 +167,7 @@ const ROOT_PAGE = `<!doctype html><meta charset="utf-8"><title>MSClassic hub</ti
 </ul></body>`;
 
 const server = createServer(async (req, res) => {
+  if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
   try {
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (host !== HOST && host !== "localhost") return send(req, res, 403, { error: "use 127.0.0.1" });
