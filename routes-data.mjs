@@ -108,6 +108,22 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return send(req, res, j ? 200 : 404, j || { error: "no msclassicfashion data yet: open msclassicfashion.com/en/mystery with the extension" });
   }
   // What the hub holds, per kind of item and per source: icons, names, current prices (cozy.markets, meso.watch), listings, sales, long history (meowdb), and when each was last seen.
+  if (req.method === "GET" && p === "/api/coverage-of") {
+    const sp = new URL(req.url, "http://x").searchParams, grp = sp.get("grp") || "", byTop = sp.get("by") === "top";
+    const where = byTop ? "COALESCE(NULLIF(i.site_category, ''), 'Other') = ?" : "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ?";
+    const r = db.prepare(`SELECT COUNT(*) AS items,
+        SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
+        SUM(CASE WHEN COALESCE(i.site_sub,'') NOT IN ('','Other') THEN 1 ELSE 0 END) AS has_type,
+        SUM(CASE WHEN i.level IS NOT NULL THEN 1 ELSE 0 END) AS has_level,
+        SUM(CASE WHEN i.job IS NOT NULL AND i.job <> '' THEN 1 ELSE 0 END) AS has_job,
+        SUM(CASE WHEN i.game_id IS NOT NULL THEN 1 ELSE 0 END) AS has_game_id,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) THEN 1 ELSE 0 END) AS has_card,
+        SUM(CASE WHEN i.meowdb_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other')) THEN 1 ELSE 0 END) AS fillable
+      FROM items i WHERE ${where}`).get(grp);
+    const fields = ["icons", "has_type", "has_level", "has_job", "has_game_id", "has_card"];
+    const pct = r.items ? Math.round((fields.reduce((t, k) => t + (r[k] || 0), 0) / (fields.length * r.items)) * 100) : 0;
+    return send(req, res, 200, { grp, ...r, pct });
+  }
   if (req.method === "GET" && p === "/api/coverage") {
     const rows = db.prepare(`SELECT COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') AS grp, i.site_category AS cat,
         COUNT(*) AS items,
@@ -144,7 +160,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   if (req.method === "GET" && p === "/api/scan-plan") {
     const sp = new URL(req.url, "http://x").searchParams, list = (k) => String(sp.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
     if (sp.get("grp")) {   // the items of one kind (a row of the coverage table) that miss a card, icon, level, class or type
-      const grp = sp.get("grp"), rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ? AND i.meowdb_id IS NOT NULL
+      const grp = sp.get("grp"), byTop = sp.get("by") === "top", rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE ${byTop ? "COALESCE(NULLIF(i.site_category, ''), 'Other')" : "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other')"} = ? AND i.meowdb_id IS NOT NULL
           AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other'))`).all(grp);
       return send(req, res, 200, { grp, total: rows.length, meowdb_ids: rows.map((r) => r.meowdb_id) });
     }
@@ -219,6 +235,10 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   if (req.method === "GET" && p === "/api/crafting") {
     const j = await json(join(DATA, "reference", "crafting.json"), null);
+    if (j && db) {
+      const memo = new Map(), look = (n) => { if (memo.has(n)) return memo.get(n); const f = findItem(db, n); const r = f ? db.prepare("SELECT id, icon_url, usual FROM items WHERE id = ?").get(f.id) : null; const v = r ? { id: r.id, icon_url: r.icon_url, usual: r.usual } : null; memo.set(n, v); return v; };
+      for (const r of j.recipes || []) { const o = look(r.name); if (o) { r.item_id = o.id; r.icon_url = o.icon_url; r.usual = o.usual; } for (const g of r.ingredients || []) { const i = look(g.name); if (i) { g.item_id = i.id; g.icon_url = i.icon_url; g.usual = i.usual; } } }
+    }
     return send(req, res, j ? 200 : 404, j || { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded" });
   }
   if (req.method === "GET" && p === "/api/npc-shops") {
@@ -298,7 +318,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       for (const [k, v] of Object.entries(card.requirements || {})) if (v !== null && v !== undefined) stats[`req_${k}`] = typeof v === "number" ? v : { value: null, raw: String(v) };
       for (const [k, v] of Object.entries(card.stats || {})) stats[k] = { value: v.value, raw: v.raw };
       if (card.category) stats.category_meowdb = { value: null, raw: [card.category, card.subtype].filter(Boolean).join(" / ") };
-      if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats });
+      { const own = db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?)").all(card.item_id, card.name || ""); const pick = own.length === 1 ? own[0].id : (db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(site_sub, '')) = LOWER(?)").get(card.item_id, card.name || "", card.subtype || "")?.id ?? null); if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats, itemId: pick }); }
       if (card.name) db.prepare("UPDATE items SET meowdb_id = ?, icon_source = COALESCE(icon_source, ?) WHERE LOWER(name) = LOWER(?)").run(card.item_id, card.icon_url, card.name);
       applyCard(db, card);
     }

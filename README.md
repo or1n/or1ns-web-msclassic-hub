@@ -42,3 +42,6 @@ From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the c
 - **Your settings** are a JSON file in the user data folder (`work-files/userdata/MSClassicSuite/hub-user`), not the database.
 - **Extension jobs**: `list-prices`, `items-scan`, `equip-db`, `history-scan` (long history for many items from meowdb).
 - Check everything with `node scripts/doctor.mjs` in the umbrella repo.
+
+## Items that share a name
+A male and a female "Black Cloth Vest", or the "Blue Moon" earring and the "Blue Moon" top, are different items. Their stats are stored per item (`name#id` in `item_stats`, see `statKey` and `itemStatsForRows` in `lib/db.mjs`); an item with a unique name keeps the plain name key. A shared meowdb id is kept only on the item whose type matches the card. If an item shows no stats after an update, read its list again (extension job `equip-db`).

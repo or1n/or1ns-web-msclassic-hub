@@ -1,7 +1,7 @@
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { hunt, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
+import { hunt, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { fitCalibration } from "./lib/market-calibration.mjs";
 import { getPrefs, setPref } from "./lib/prefs-file.mjs";
@@ -134,8 +134,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       // the site's own sub-category wins (Dark Pilfer is saved under "Equip" and Dark Cleave under "Claw", but both say Hat / Gloves on the site)
       ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?) ORDER BY name").all(category, category)
       : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
-    const stats = itemStatsFor(db, rows.map((r) => r.name));
-    return send(req, res, 200, { items: rows.map((r) => ({ ...r, stats: stats[nameKey(r.name)] || {} })) });
+    const stats = itemStatsForRows(db, rows);
+    return send(req, res, 200, { items: rows.map((r) => ({ ...r, stats: stats.get(r.id) || {} })) });
   }
 
   // Settings that follow you across apps. Only a fixed list of keys is accepted.
@@ -167,7 +167,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     for (const [k, v] of Object.entries(body.base_stats || {})) if (Number.isFinite(v)) stats[k === "price" ? "npc_price" : k] = v;
     if (body.level != null) stats.req_level = body.level;
     for (const [k, v] of Object.entries(body.stat_ranges || {})) if (Array.isArray(v)) { stats["range_" + k + "_min"] = v[0]; stats["range_" + k + "_max"] = v[1]; }
-    if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats });
+    if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats, itemId: body.id ?? null });   // by item id when the name is shared
     return send(req, res, 200, { ok: true });
   }
 
