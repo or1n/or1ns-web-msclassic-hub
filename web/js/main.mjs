@@ -147,8 +147,17 @@ async function renderShops() {
   const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
   const st = { key: "item", dir: 1 };
   const cols = [{ key: "item", label: "Item" }, { key: "price", label: "Price", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.price))}</span>` }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
-  const draw = () => { $("#sh-table").innerHTML = table({ columns: cols, rows, sort: st }); };
-  host.innerHTML = tile("NPC shops", '<div id="sh-table"></div>', { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` });
+  // two filters: citizenship shops (the item needs a citizenship grade) or regular ones, and the town (the area)
+  let kind = "all", area = "all";
+  const towns = [...new Set(rows.map((r) => r.town).filter(Boolean))].sort();
+  const draw = () => {
+    const shown = rows.filter((r) => (kind === "all" || (kind === "citizen" ? r.rank !== "—" : r.rank === "—")) && (area === "all" || r.town === area));
+    $("#sh-table").innerHTML = table({ columns: cols, rows: shown, sort: st });
+    $("#sh-count").textContent = `${shown.length} items shown`;
+  };
+  host.innerHTML = tile("NPC shops", `<div class="filters" id="sh-filters"><span class="seg" role="group" aria-label="Kind of shop"><button type="button" class="seg__btn is-active" data-kind="all">All</button><button type="button" class="seg__btn" data-kind="citizen">Citizenship</button><button type="button" class="seg__btn" data-kind="regular">Regular</button></span><label class="field"><span class="field__label">Area (town)</span><select id="sh-area"><option value="all">All areas</option>${towns.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></label><span id="sh-count" class="small muted"></span></div><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` });
+  $("#sh-filters").addEventListener("click", (e) => { const b = e.target.closest("[data-kind]"); if (!b) return; kind = b.dataset.kind; $("#sh-filters").querySelectorAll("[data-kind]").forEach((x) => x.classList.toggle("is-active", x === b)); draw(); });
+  $("#sh-area").addEventListener("change", (e) => { area = e.target.value; draw(); });
   draw(); bindSort($("#sh-table"), st, draw);
 }
 
