@@ -96,6 +96,35 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const j = await json(join(DATA, "reference", p === "/api/fashion" ? "fashion-releases.json" : "fashion-items.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no msclassicfashion data yet: open msclassicfashion.com/en/mystery with the extension" });
   }
+  // What to scan: scrolls or equipment picked by category, class, level, stat and scroll tier, with what the hub already holds for each item.
+  //   /api/scan-plan?scope=scrolls|equips&subs=Claw,Gloves&stats=critRate,critDmg&tiers=Greater,Chaos&job=Thief&lvMin=30&lvMax=60
+  if (req.method === "GET" && p === "/api/scan-plan") {
+    const sp = new URL(req.url, "http://x").searchParams, list = (k) => String(sp.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
+    const scope = sp.get("scope") === "equips" ? "equips" : "scrolls";
+    const STAT_NAME = { watk: ["Attack Scroll"], matk: ["Magic Attack"], critRate: ["Crit. Rate"], critDmg: ["Crit. Damage"], luk: [" LUK"], dex: [" DEX"], str: [" STR"], int: [" INT"], acc: ["Accuracy"], avoid: ["Evasion"], speed: [" Speed"], jump: [" Jump"], hp: [" HP"], mp: [" MP"], wdef: [" DEF", "Def."] };
+    const where = [], args = [];
+    if (scope === "scrolls") {
+      where.push("(i.site_category = 'Scroll' OR i.site_sub IN ('Scroll'))");
+      const subs = list("subs");   // slot words: Claw, Gloves, Cape, Earring, Hat, Shoes, Bow, ... matched against the scroll name
+      if (subs.length) { where.push("(" + subs.map(() => "LOWER(i.name) LIKE ?").join(" OR ") + ")"); for (const x of subs) args.push(x.toLowerCase() + " %"); }
+      const stats = list("stats").flatMap((k) => STAT_NAME[k] || []);
+      if (stats.length) { where.push("(" + stats.map(() => "i.name LIKE ?").join(" OR ") + ")"); for (const x of stats) args.push("%" + x + "%"); }
+      const tiers = list("tiers"); if (tiers.length) { where.push("(" + tiers.map(() => "i.name LIKE ?").join(" OR ") + ")"); for (const t of tiers) args.push("%: " + t + "%"); }
+    } else {
+      where.push("i.site_category = 'Equip'");
+      const subs = list("subs"); if (subs.length) { where.push("i.site_sub IN (" + subs.map(() => "?").join(",") + ")"); args.push(...subs); }
+      const job = sp.get("job"); if (job && job !== "all") { where.push("(i.job = ? OR i.job = 'Any' OR i.job IS NULL)"); args.push(job); }
+      if (Number(sp.get("lvMin")) > 0) { where.push("i.level >= ?"); args.push(Number(sp.get("lvMin"))); }
+      if (Number(sp.get("lvMax")) > 0) { where.push("i.level <= ?"); args.push(Number(sp.get("lvMax"))); }
+    }
+    const rows = db.prepare(`SELECT i.id, i.name, i.site_sub AS sub, i.level, i.job, i.meowdb_id,
+        (SELECT COUNT(*) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') AS history_days,
+        (SELECT MAX(captured_at) FROM scans s WHERE s.item_id = i.id) AS last_scan,
+        (SELECT COUNT(*) FROM sales x WHERE x.item_id = i.id) AS sales
+      FROM items i WHERE ${where.join(" AND ")} ORDER BY i.site_sub, i.level, i.name LIMIT 3000`).all(...args);
+    const day = Date.now() - 24 * 3600e3;
+    return send(req, res, 200, { scope, total: rows.length, no_history: rows.filter((r) => !r.history_days).length, no_meowdb_page: rows.filter((r) => !r.meowdb_id).length, never_scanned: rows.filter((r) => !r.last_scan).length, scan_stale: rows.filter((r) => !r.last_scan || Date.parse(r.last_scan) < day).length, items: rows });
+  }
   // The meowdb pages of one crate's items, for the extension to walk (one crate at a time keeps it small).
   if (req.method === "GET" && p === "/api/crate-queue") {
     const idx = await json(join(DATA, "reference", "crate-index.json"), null);

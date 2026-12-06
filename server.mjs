@@ -7,6 +7,8 @@
 // Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
 import { createServer } from "node:http";
 import { shield } from "../../../shared/node/guard.mjs";
+import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
+import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +41,7 @@ const LAB = join(APPS, "scroll-lab");
 const COMPASS = join(APPS, "market-compass");
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 const db = openDb(join(DATA, "msclassic.db"));
+migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
 const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
 const PORT = Number(process.env.PORT) || 8770;
 const HOST = "127.0.0.1";
@@ -231,6 +234,7 @@ const server = createServer(async (req, res) => {
     if (api !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (hubdb !== null) return;
+    if (p.startsWith("/api/storage") && await storageRoutes(req, res, p, USERSTORE, { send: (r, st, b) => send(req, r, st, b), readJson: async (rq) => JSON.parse(await readBody(rq)) })) return;
     const market = await routeMarket(req, res, p, url, { db, DATA, send: (...a) => send(...a), readBody });
     if (market !== null) return;
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody, db });
@@ -271,6 +275,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
+startMirror(USERSTORE);
 server.listen(PORT, HOST, () => {
   console.log(`MSClassic hub: http://${HOST}:${PORT}`);
   console.log(`Data folder: ${DATA}`);

@@ -1,9 +1,10 @@
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { hunt, getPrefs, setPref, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
+import { hunt, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { fitCalibration } from "./lib/market-calibration.mjs";
+import { getPrefs, setPref } from "./lib/prefs-file.mjs";
 import { buildInflation } from "./lib/market-inflation.mjs";
 const CAL = { at: 0, data: null }, INF = { at: 0, data: null };
 
@@ -16,6 +17,7 @@ export function jobOpenUrl(job) {
   let base = null;
   if (["list-prices", "page", "equip-db", "meso-price"].includes(job.kind)) base = p.url;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
+  if (job.kind === "history-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (!base) return null;
   const u = new URL(base);
   if (u.protocol !== "https:" || !SOURCE_HOSTS.has(u.hostname)) return null;
@@ -137,12 +139,12 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // Settings that follow you across apps. Only a fixed list of keys is accepted.
   if (req.method === "GET" && p === "/api/prefs") {
     const keys = (url.searchParams.get("keys") || "").split(",").filter((k) => PREF_KEYS.has(k));
-    return send(req, res, 200, { prefs: getPrefs(db, keys) });
+    return send(req, res, 200, { prefs: getPrefs(keys) });
   }
   if (req.method === "POST" && p === "/api/prefs") {
     const body = await json();
     if (!body || !PREF_KEYS.has(body.key)) return send(req, res, 400, { error: "unknown preference" });
-    setPref(db, body.key, body.value);
+    setPref(body.key, body.value);
     return send(req, res, 200, { ok: true });
   }
 
