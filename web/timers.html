@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-cursor="maplestory" data-theme="dark">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="/shared/design/ui.css?v=1">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MSClassic Buff Watch</title>
 <style>
@@ -27,6 +28,12 @@ select, input { background:transparent; border:1px solid var(--line); border-rad
 </style>
 </head>
 <body>
+<div class="frame" data-nav="left">
+  <header class="topbar">
+    <div class="brand"><span class="brand__mark" aria-hidden="true">⏱</span>
+      <div><h1>Buff Watch</h1><p class="brand__sub">Buff icons from your screen, recast alerts</p></div></div>
+    <div class="topbar__actions"></div>
+  </header>
 <main>
   <h1>Buff watch</h1>
   <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It sends nothing to the game: you press the keys yourself. Nothing counts down inside the page: each buff shows the seconds it reads on screen, and when its picture is gone it says to recast. The icons can be in any order.</p>
@@ -49,9 +56,13 @@ select, input { background:transparent; border:1px solid var(--line); border-rad
   </section>
 </main>
 
+</main>
+</div>
 <div id="banner" role="alert"></div>
 
 <script type="module">
+import { initShell } from "/shared/js/shell.mjs";
+initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 const KEY = "msc.buffWatch.v3";
 const SOUNDS = {
   chime: [[880, 0, .18], [1320, .2, .25]],
