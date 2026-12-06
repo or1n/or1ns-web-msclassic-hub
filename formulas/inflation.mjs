@@ -207,9 +207,53 @@ export function forecastRun(run, items, models, today, { tax = 0.03, drift = 0 }
     const curve = models[rateTier(it.rate)] || models.all; if (!curve?.length || !(it.price > 0)) return null;
     const t = timing(curve, { graceP: 1 + GRACE_DAYS / len, tax }); if (!t) return null;
     const now = curveAt(curve, Math.max(0, pNow)); if (!now) return null;
-    const lowP = Math.max(t.buy.p, pNow), lowAt = curveAt(curve, lowP);
-    const expLow = it.price * lowAt / now, expPeak = t.sell ? it.price * t.sell.ratio / now : null;
-    return { name: it.name, rate: it.rate, price: it.price, buyOn: dateOf(lowP), expectedLow: expLow, lowVsNow: expLow / it.price - 1, sellOn: t.sell ? dateOf(t.sell.p) : null, expectedPeak: expPeak, edge: expPeak ? (expPeak * (1 - tax)) / expLow - 1 : null, buyNow: pNow >= t.buy.p - 0.05 };
+    // the low is a date on the crate's own timeline: ahead of today, or already behind it
+    const passed = pNow > t.buy.p + 0.02, lowAt = curveAt(curve, t.buy.p);
+    const expLow = passed ? null : it.price * lowAt / now, expPeak = t.sell ? it.price * t.sell.ratio / now : null;
+    return { name: it.name, rate: it.rate, price: it.price, buyOn: dateOf(t.buy.p), passed, expectedLow: expLow, lowVsNow: expLow == null ? null : expLow / it.price - 1, sellOn: t.sell ? dateOf(t.sell.p) : null, expectedPeak: expPeak, edge: expPeak ? (expPeak * (1 - tax)) / (expLow ?? it.price) - 1 : null, buyNow: !passed && pNow >= t.buy.p - 0.05 };
   }).filter(Boolean);
   return { status, progress: pNow, lengthDays: len, graceEnds: run.end + GRACE_DAYS, items: out };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// What to do with an item NOW. Since-launch returns say little: an item that rose 1200% over two months while all prices rose has little left to give
+// per day. So the call is made on the RECENT real growth rate (inflation taken out), the item's age, how cheap it is against its own recent level, and
+// how easily it sells.
+// ---------------------------------------------------------------------------------------------------------------------------------
+/** Recent real growth per day (log-linear fit over the last `win` days of deflated prices) and the price against its recent median. */
+export function recentStats(pts, indexByDay, { win = 14, base = 30 } = {}) {
+  const p = [...pts].filter((q) => q.price > 0).sort((a, b) => a.day - b.day);
+  if (p.length < 4) return null;
+  const real = deflate(p, indexByDay), last = real[real.length - 1];
+  // Theil-Sen: the median of every pairwise slope of ln(real price) against the day, so a few odd sales cannot decide the trend; needs 5+ prices over 6+ days
+  const fit = (arr) => { if (arr.length < 5 || arr[arr.length - 1].day - arr[0].day < 6) return null; const sl = []; for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) if (arr[j].day > arr[i].day) sl.push((Math.log(arr[j].real) - Math.log(arr[i].real)) / (arr[j].day - arr[i].day)); return sl.length ? median(sl) : null; };
+  const w = real.filter((q) => q.day >= last.day - win), b = real.filter((q) => q.day >= last.day - base);
+  const slope = fit(w), slopeLong = fit(b);
+  const medBase = median(b.map((q) => q.real));
+  return { slope, slopeLong, perDay: slope == null ? null : Math.exp(slope) - 1, perDayLong: slopeLong == null ? null : Math.exp(slopeLong) - 1, vsBase: medBase ? last.real / medBase - 1 : null, ageDays: last.day - p[0].day, lastDay: last.day, n: w.length };
+}
+/**
+ * One call per item, on recent behaviour:
+ *   rising   real growth over the last 2 weeks is clearly positive (>= 1% a day) and the item is not mature
+ *   value    priced 15%+ under its own 30-day level, still sells, and not falling hard
+ *   steady   keeps pace with inflation, calm: parking spot
+ *   mature   old and already far up: little left per day, a slow hold at best
+ *   falling  real price dropping (<= -1% a day): do not buy, sell if held
+ *   thin     too little data or too few sales to call
+ */
+export function playsNow(rows, { liquid = 2, matureDays = 45, matureUp = 3 } = {}) {
+  return rows.map((r) => {
+    const sold = r.perDay ?? null, easy = sold == null ? null : sold >= liquid;
+    let play = "thin", why = "";
+    const g = r.recent?.perDay, vs = r.recent?.vsBase, age = r.recent?.ageDays ?? 0;
+    if (g == null) { play = "thin"; why = "less than 3 prices in the last 2 weeks"; }
+    else if (g <= -0.01) { play = "falling"; why = "real price down " + (g * 100).toFixed(1) + "% a day"; }
+    else if (age > matureDays && (r.nominal ?? 0) > matureUp && g < 0.01) { play = "mature"; why = "up " + Math.round((r.nominal ?? 0) * 100) + "% since its first price but only " + (g * 100).toFixed(1) + "% a day now"; }
+    else if (g >= 0.01 && easy !== false) { play = "rising"; why = "real growth " + (g * 100).toFixed(1) + "% a day over 2 weeks"; }
+    else if (vs != null && vs <= -0.15 && easy) { play = "value"; why = Math.round(-vs * 100) + "% under its 30-day level"; }
+    else if (Math.abs(g) < 0.01 && easy !== false) { play = "steady"; why = "moves with inflation"; }
+    else { play = "thin"; why = easy === false ? "sells under " + liquid + " a day" : "no clear direction"; }
+    const score = g == null ? null : g * Math.min(1, (sold ?? 3) / 10 + 0.3);
+    return { ...r, play, why, score };
+  });
 }

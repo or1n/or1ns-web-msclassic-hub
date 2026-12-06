@@ -81,3 +81,22 @@ console.log("inflation tests passed");
   assert.ok(curveAt(curve, 0.2) > curveAt(curve, 0.4));
   console.log("crate lifecycle tests passed");
 }
+
+// recent behaviour: a young item rising 3% a day over a flat market is "rising"; an old one far up and flat is "mature"
+{
+  const { recentStats, playsNow } = await import("./inflation.mjs");
+  const flat = new Map(Array.from({ length: 40 }, (_, i) => [100 + i, 1]));
+  const grow = (r, n = 30, p = 1000) => Array.from({ length: n }, (_, i) => ({ day: 100 + i, price: p * (1 + r) ** i }));
+  const a = recentStats(grow(0.03), flat), b = recentStats(grow(0), flat);
+  assert.ok(Math.abs(a.perDay - 0.03) < 1e-6, "3% a day found");
+  assert.ok(Math.abs(b.perDay) < 1e-9 && b.ageDays === 29);
+  const out = playsNow([
+    { id: 1, recent: a, perDay: 20, nominal: 1.4 },
+    { id: 2, recent: { perDay: 0.0, vsBase: 0, ageDays: 80 }, perDay: 20, nominal: 12 },
+    { id: 3, recent: { perDay: -0.03, vsBase: -0.2, ageDays: 20 }, perDay: 20, nominal: 0 },
+    { id: 4, recent: { perDay: 0.002, vsBase: -0.3, ageDays: 20 }, perDay: 10, nominal: 0.1 },
+    { id: 5, recent: null, perDay: null },
+  ]);
+  assert.deepEqual(out.map((x) => x.play), ["rising", "mature", "falling", "value", "thin"]);
+  console.log("recent plays tests passed");
+}
