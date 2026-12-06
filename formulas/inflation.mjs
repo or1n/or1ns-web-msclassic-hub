@@ -136,3 +136,80 @@ export function plays(rows, { liquid = 3, tax = 0.03 } = {}) {
     return { ...r, play, calm: r.vol <= loVol, liquid: easy };
   });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Crate lifecycle: price against how far through the sale a crate is, learned from the crates that already ran.
+// A crate sells from T0 to Tend; crates bought on the last day can still be opened for GRACE_DAYS more. Progress p = (day - T0) / (Tend - T0),
+// so a 7-day and a 14-day crate line up on one axis (p = 1 is the last sale day, p = 1 + 7/length is the end of the grace window).
+// ---------------------------------------------------------------------------------------------------------------------------------
+export const GRACE_DAYS = 7;
+export const progress = (day, start, end) => (day - start) / Math.max(1, end - start);
+
+/**
+ * Median price path by progress. items: [{ pts:[{day,price}], start, end }]. Prices are divided by the item's own first-two-days level
+ * (and deflated when indexByDay is given), then pooled in bins of width 1/bins. Returns [{ p, ratio, lo, hi, n }] for bins with enough items.
+ */
+export function phaseCurve(items, { indexByDay = null, bins = 20, maxP = 2.5, minItems = 4, minRuns = 2 } = {}) {
+  // per bin and per crate run: the median over that run's items; then the median across runs, so one crate cannot decide a bin by itself
+  const per = new Map();
+  for (const it of items) {
+    let pts = [...it.pts].sort((a, b) => a.day - b.day);
+    if (indexByDay) pts = deflate(pts, indexByDay).map((q) => ({ ...q, price: q.real }));
+    const head = pts.filter((q) => q.day - it.start <= 2).map((q) => q.price), base = median(head); if (!base) continue;
+    const seen = new Set();
+    for (const q of pts) {
+      const p = progress(q.day, it.start, it.end); if (p < 0 || p > maxP) continue;
+      const b = Math.min(Math.floor(p * bins), Math.floor(maxP * bins)), k = it.id + ":" + b; if (seen.has(k)) continue; seen.add(k);
+      const m = per.get(b) || per.set(b, new Map()).get(b), run = it.run ?? it.start;
+      (m.get(run) || m.set(run, []).get(run)).push(q.price / base);
+    }
+  }
+  const out = [];
+  for (const [b, runs] of [...per.entries()].sort((a, c) => a[0] - c[0])) {
+    const meds = [...runs.values()].filter((v) => v.length >= minItems).map((v) => median(v));
+    if (meds.length < minRuns) continue;
+    out.push({ p: (b + 0.5) / bins, ratio: median(meds), lo: Math.min(...meds), hi: Math.max(...meds), n: [...runs.values()].reduce((t, v) => t + v.length, 0), runs: meds.length });
+  }
+  return out;
+}
+/** Ratio of the curve at progress p (linear between bins; the nearest bin beyond the ends). */
+export function curveAt(curve, p) {
+  if (!curve.length) return null;
+  if (p <= curve[0].p) return curve[0].ratio; if (p >= curve[curve.length - 1].p) return curve[curve.length - 1].ratio;
+  for (let i = 1; i < curve.length; i++) if (p <= curve[i].p) { const a = curve[i - 1], b = curve[i], t = (p - a.p) / (b.p - a.p); return a.ratio + (b.ratio - a.ratio) * t; }
+  return null;
+}
+/**
+ * The two moments worth acting on: the cheapest progress while the crate is on sale (up to the grace window's end), and the best selling
+ * progress after it (the highest point once supply has stopped). Returns { buy: {p, ratio}, sell: {p, ratio} | null, edge } where edge is the
+ * net gain of buying at the low and selling at the peak after the sale tax.
+ */
+export function timing(curve, { graceP = 1.5, tax = 0.03 } = {}) {
+  const on = curve.filter((c) => c.p <= graceP);
+  if (on.length < 3) return null;
+  const buy = on.reduce((m, c) => (c.ratio < m.ratio ? c : m), on[0]);
+  const after = curve.filter((c) => c.p > buy.p && c.p >= 1 && c.p <= graceP + 0.5 && (c.runs ?? 3) >= 3);   // only where at least 3 crates agree, and not far past the grace window
+  const sell = after.length >= 2 ? after.reduce((m, c) => (c.ratio > m.ratio ? c : m), after[0]) : null;
+  return { buy: { p: buy.p, ratio: buy.ratio, lo: buy.lo, hi: buy.hi }, sell: sell && sell.ratio > buy.ratio ? { p: sell.p, ratio: sell.ratio } : null, edge: sell ? (sell.ratio * (1 - tax)) / buy.ratio - 1 : null };
+}
+export const rateTier = (rate) => (rate == null ? "all" : rate <= 0.0101 ? "rare" : rate <= 0.0201 ? "mid" : "common");
+
+/**
+ * Forecast for a crate run that is on sale or in its grace window, from the learned curve.
+ * run: { crate, start, end } (day numbers); items: [{ name, price (now), rate }]; models: { tier: curve | all: curve }; today: day number.
+ * Per item: the date and price of the expected low and of the expected peak, scaled from today's price along the curve.
+ */
+export function forecastRun(run, items, models, today, { tax = 0.03, drift = 0 } = {}) {
+  const len = Math.max(1, run.end - run.start), pNow = progress(today, run.start, run.end);
+  const status = today < run.start ? "upcoming" : pNow <= 1 + 1 / len ? "on sale" : today <= run.end + GRACE_DAYS ? "grace window" : "over";
+  const dateOf = (p) => run.start + Math.round(p * len);
+  const out = items.map((it) => {
+    const curve = models[rateTier(it.rate)] || models.all; if (!curve?.length || !(it.price > 0)) return null;
+    const t = timing(curve, { graceP: 1 + GRACE_DAYS / len, tax }); if (!t) return null;
+    const now = curveAt(curve, Math.max(0, pNow)); if (!now) return null;
+    const lowP = Math.max(t.buy.p, pNow), lowAt = curveAt(curve, lowP);
+    const expLow = it.price * lowAt / now, expPeak = t.sell ? it.price * t.sell.ratio / now : null;
+    return { name: it.name, rate: it.rate, price: it.price, buyOn: dateOf(lowP), expectedLow: expLow, lowVsNow: expLow / it.price - 1, sellOn: t.sell ? dateOf(t.sell.p) : null, expectedPeak: expPeak, edge: expPeak ? (expPeak * (1 - tax)) / expLow - 1 : null, buyNow: pNow >= t.buy.p - 0.05 };
+  }).filter(Boolean);
+  return { status, progress: pNow, lengthDays: len, graceEnds: run.end + GRACE_DAYS, items: out };
+}

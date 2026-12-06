@@ -58,3 +58,26 @@ const rows = [
 const p = Object.fromEntries(plays(rows).map((r) => [r.id, r.play]));
 assert.deepEqual(p, { 1: "hold", 2: "grow", 3: "swing", 4: "pace", 5: "avoid", 6: "hold" });
 console.log("inflation tests passed");
+
+// crate lifecycle: every item falls to 60% at 40% of the sale then recovers to 150% after the sale ends
+{
+  const { phaseCurve, curveAt, timing, forecastRun, rateTier, progress, GRACE_DAYS } = await import("./inflation.mjs");
+  const shape = (p) => (p < 0.4 ? 1 - p * 1 : p < 1 ? 0.6 + (p - 0.4) * 0.5 : 0.9 + (p - 1) * 2.4);
+  const mk = (len, n) => [...Array(n).keys()].map((i) => ({ id: "i" + len + i, run: len, start: 0, end: len, pts: Array.from({ length: Math.round(len * 2.2) }, (_, d) => ({ day: d, price: 1000 * (1 + i * 0.1) * shape(d / len) })) }));
+  const curve = phaseCurve([...mk(14, 6), ...mk(7, 6), ...mk(10, 6)], { minItems: 4 });
+  const t = timing(curve, { graceP: 1.5 });
+  assert.ok(t.buy.p >= 0.3 && t.buy.p <= 0.5, "learned the low near 40% of the sale: " + t.buy.p);
+  assert.ok(t.sell && t.sell.p > 1, "peak after the sale");
+  assert.ok(t.edge > 0.5, "buying the low and selling the peak pays: " + t.edge);
+  assert.equal(progress(7, 0, 14), 0.5);
+  assert.equal(rateTier(0.01), "rare"); assert.equal(rateTier(0.015), "mid"); assert.equal(rateTier(0.03), "common");
+  const f = forecastRun({ crate: "x", start: 100, end: 114 }, [{ name: "A", price: 1000, rate: 0.01 }], { all: curve }, 103);
+  assert.equal(f.status, "on sale");
+  assert.ok(f.items[0].expectedLow < 1000, "from day 3 the price should still fall");
+  assert.ok(f.items[0].buyOn >= 103 && f.items[0].buyOn <= 114);
+  assert.equal(forecastRun({ start: 100, end: 114 }, [], { all: curve }, 118).status, "grace window");
+  assert.equal(forecastRun({ start: 100, end: 114 }, [], { all: curve }, 130).status, "over");
+  assert.equal(GRACE_DAYS, 7);
+  assert.ok(curveAt(curve, 0.2) > curveAt(curve, 0.4));
+  console.log("crate lifecycle tests passed");
+}
