@@ -33,3 +33,12 @@ This repo holds methods and shared game data. Personal data (profiles, holdings,
 
 ## Saving changes
 From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests, refuses private-looking files, commits and pushes.
+
+
+## Added in December 2026
+- **Algorithms live here**: `formulas/scroll/` (scroll value, merching, hot ways, risk, option table), `formulas/sin/` (damage, build, whole-build search), `formulas/inflation.mjs`, `formulas/market-model.mjs`, and the text of every app's Math and logic panel in `formulas/math/` (compass, sin, lab, nx, potions). Apps import them from `/formulas/...`.
+- **Endpoints**: `/api/inflation`, `/api/market-calibration`, `/api/coverage` (what the hub holds per kind of item and source), `/api/scan-plan` (what to scan), `/api/crate-queue` (history sets for the extension), `/api/prefs` and `/api/storage` (your settings and where they live).
+- **Wiki Data page** (`/hub/data.html`): coverage per kind of item and source with last-seen ages, and the scan builder.
+- **Your settings** are a JSON file in the user data folder (`work-files/userdata/MSClassicSuite/hub-user`), not the database.
+- **Extension jobs**: `list-prices`, `items-scan`, `equip-db`, `history-scan` (long history for many items from meowdb).
+- Check everything with `node scripts/doctor.mjs` in the umbrella repo.

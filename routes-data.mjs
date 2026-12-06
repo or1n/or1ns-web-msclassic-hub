@@ -96,6 +96,32 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const j = await json(join(DATA, "reference", p === "/api/fashion" ? "fashion-releases.json" : "fashion-items.json"), null);
     return send(req, res, j ? 200 : 404, j || { error: "no msclassicfashion data yet: open msclassicfashion.com/en/mystery with the extension" });
   }
+  // What the hub holds, per kind of item and per source: icons, names, current prices (cozy.markets, meso.watch), listings, sales, long history (meowdb), and when each was last seen.
+  if (req.method === "GET" && p === "/api/coverage") {
+    const rows = db.prepare(`SELECT COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') AS grp, i.site_category AS cat,
+        COUNT(*) AS items,
+        SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
+        SUM(CASE WHEN i.meowdb_id IS NOT NULL THEN 1 ELSE 0 END) AS meowdb_page,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') THEN 1 ELSE 0 END) AS history,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets') THEN 1 ELSE 0 END) AS cozy_price,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch') THEN 1 ELSE 0 END) AS meso_price,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM scans s WHERE s.item_id = i.id) THEN 1 ELSE 0 END) AS listings,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM sales y WHERE y.item_id = i.id) THEN 1 ELSE 0 END) AS sales,
+        MAX((SELECT MAX(captured_at) FROM scans s WHERE s.item_id = i.id)) AS last_listings,
+        MAX((SELECT MAX(captured_at) FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets')) AS last_cozy,
+        MAX((SELECT MAX(captured_at) FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch')) AS last_meso,
+        MAX((SELECT MAX(day) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb')) AS last_history
+      FROM items i GROUP BY grp ORDER BY items DESC`).all();
+    const one = (q) => db.prepare(q).get();
+    const sources = [
+      { source: "cozy.markets", what: "current prices, listings, sales", last: one("SELECT MAX(captured_at) AS t FROM price_points WHERE source = 'cozy.markets'")?.t, rows: one("SELECT COUNT(*) AS n FROM price_points WHERE source = 'cozy.markets'")?.n },
+      { source: "meso.watch", what: "current prices (table you open)", last: one("SELECT MAX(captured_at) AS t FROM price_points WHERE source = 'meso.watch'")?.t, rows: one("SELECT COUNT(*) AS n FROM price_points WHERE source = 'meso.watch'")?.n },
+      { source: "meowdb.com", what: "long price history, item cards", last: one("SELECT MAX(captured_at) AS t FROM daily_prices WHERE source = 'meowdb'")?.t, rows: one("SELECT COUNT(*) AS n FROM daily_prices WHERE source = 'meowdb'")?.n },
+      { source: "sales", what: "individual sales (cozy.markets)", last: one("SELECT MAX(captured_at) AS t FROM sales")?.t, rows: one("SELECT COUNT(*) AS n FROM sales")?.n },
+      { source: "listings", what: "shop listings per scan", last: one("SELECT MAX(captured_at) AS t FROM scans")?.t, rows: one("SELECT COUNT(*) AS n FROM listings")?.n },
+    ];
+    return send(req, res, 200, { updated: new Date().toISOString(), groups: rows, sources, totals: one("SELECT COUNT(*) AS items FROM items") });
+  }
   // What to scan: scrolls or equipment picked by category, class, level, stat and scroll tier, with what the hub already holds for each item.
   //   /api/scan-plan?scope=scrolls|equips&subs=Claw,Gloves&stats=critRate,critDmg&tiers=Greater,Chaos&job=Thief&lvMin=30&lvMax=60
   if (req.method === "GET" && p === "/api/scan-plan") {
