@@ -13,3 +13,16 @@
 /data/cash-portfolio-market/logs/
 *.log
 /data/research/reports/
+
+# Captured traces of other websites (cozy.markets, meowdb, meso.watch, nexon pages, potion prices) stay on this PC and out of git.
+# Item data (names, types, stats, icons, formulas, knowledge) lives in the database and in data/knowledge, data/catalog, data/icons.
+/data/cozy-markets/
+/data/research/
+/data/potion-market/
+/data/reference/meowdb/
+/data/reference/meowdb.com/
+/data/reference/meso.watch/
+/data/reference/cozy.markets/
+/data/reference/www.nexon.com/
+/data/reference/msclassicfashion.com/
+/data/reference/fashion-bundles/

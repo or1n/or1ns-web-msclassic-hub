@@ -17,6 +17,7 @@ export function jobOpenUrl(job) {
   let base = null;
   if (["list-prices", "page", "equip-db", "meso-price"].includes(job.kind)) base = p.url;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
+  if (job.kind === "card-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (job.kind === "history-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (!base) return null;
   const u = new URL(base);

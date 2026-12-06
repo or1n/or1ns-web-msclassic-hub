@@ -43,6 +43,17 @@ async function loadCards(dataRoot) {
 // crate names that meowdb lists under another name
 export const NAME_ALIAS = { "White Bandage": "White Bandage (Alt)" };
 
+/** What a meowdb item card says about an item (category, type, level, class) fills what the hub has empty or marked "Other": the accurate place comes from meowdb. */
+import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
+export function applyCard(db, card) {
+  const lvl = Number.isFinite(card.requirements?.level) ? card.requirements.level : null, job = card.requirements?.job ? String(card.requirements.job) : null;
+  db.prepare(`UPDATE items SET
+      site_category = CASE WHEN COALESCE(site_category, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_category END,
+      site_sub = CASE WHEN COALESCE(site_sub, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_sub END,
+      level = COALESCE(level, ?), job = COALESCE(job, ?), meowdb_id = COALESCE(meowdb_id, ?)
+    WHERE meowdb_id = ? OR LOWER(name) = LOWER(?)`).run(card.category || null, card.category || null, card.subtype || null, card.subtype || null, lvl, job, card.item_id, card.item_id, card.name || "");
+}
+
 export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   const rulesFile = join(DATA, "rules", "rules.json");
   if (req.method === "GET" && p === "/api/rules") return send(req, res, 200, await json(rulesFile, { rules: [] }));
@@ -102,6 +113,12 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
         COUNT(*) AS items,
         SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
         SUM(CASE WHEN i.meowdb_id IS NOT NULL THEN 1 ELSE 0 END) AS meowdb_page,
+        SUM(CASE WHEN i.level IS NOT NULL THEN 1 ELSE 0 END) AS has_level,
+        SUM(CASE WHEN i.job IS NOT NULL AND i.job <> '' THEN 1 ELSE 0 END) AS has_job,
+        SUM(CASE WHEN i.game_id IS NOT NULL THEN 1 ELSE 0 END) AS has_game_id,
+        SUM(CASE WHEN COALESCE(i.site_sub,'') NOT IN ('','Other') THEN 1 ELSE 0 END) AS has_type,
+        SUM(CASE WHEN EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) THEN 1 ELSE 0 END) AS has_card,
+        SUM(CASE WHEN i.usual IS NOT NULL THEN 1 ELSE 0 END) AS has_price,
         SUM(CASE WHEN EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') THEN 1 ELSE 0 END) AS history,
         SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets') THEN 1 ELSE 0 END) AS cozy_price,
         SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch') THEN 1 ELSE 0 END) AS meso_price,
@@ -126,6 +143,11 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   //   /api/scan-plan?scope=scrolls|equips&subs=Claw,Gloves&stats=critRate,critDmg&tiers=Greater,Chaos&job=Thief&lvMin=30&lvMax=60
   if (req.method === "GET" && p === "/api/scan-plan") {
     const sp = new URL(req.url, "http://x").searchParams, list = (k) => String(sp.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (sp.get("grp")) {   // the items of one kind (a row of the coverage table) that miss a card, icon, level, class or type
+      const grp = sp.get("grp"), rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ? AND i.meowdb_id IS NOT NULL
+          AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other'))`).all(grp);
+      return send(req, res, 200, { grp, total: rows.length, meowdb_ids: rows.map((r) => r.meowdb_id) });
+    }
     const scope = sp.get("scope") === "equips" ? "equips" : "scrolls";
     const STAT_NAME = { watk: ["Attack Scroll"], matk: ["Magic Attack"], critRate: ["Crit. Rate"], critDmg: ["Crit. Damage"], luk: [" LUK"], dex: [" DEX"], str: [" STR"], int: [" INT"], acc: ["Accuracy"], avoid: ["Evasion"], speed: [" Speed"], jump: [" Jump"], hp: [" HP"], mp: [" MP"], wdef: [" DEF", "Def."] };
     const where = [], args = [];
@@ -229,7 +251,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     if (db && d && Array.isArray(d.points) && d.itemId && /item-price-history/.test(String(body.url || ""))) {
       if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, saved: name, skipped: "world is not Windia" });
       const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
-      item = db.prepare("SELECT id FROM items WHERE meowdb_id = ? LIMIT 1").get(d.itemId) || (nm ? db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(nm) : null);
+      item = db.prepare("SELECT id FROM items WHERE meowdb_id = ? LIMIT 1").get(d.itemId) || (nm ? findItem(db, nm) : null);   // by id, else by name or any known spelling of it
+      if (item && nm) addAlias(db, item.id, nm, "meowdb");
       if (item) {
         const at = new Date().toISOString();
         const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
@@ -238,6 +261,12 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       }
     }
     return send(req, res, 200, { ok: true, saved: name, filed, item_found: !!item });
+  }
+  if (req.method === "POST" && p === "/api/aliases/rebuild") return send(req, res, 200, { ok: true, ...rebuildAliases(db) });
+  if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }
+  if (req.method === "POST" && p === "/api/fix-categories") {
+    let n = 0; for (const r of db.prepare("SELECT json FROM cards").all()) { try { applyCard(db, JSON.parse(r.json)); n++; } catch { /* skip */ } }
+    return send(req, res, 200, { ok: true, cards: n, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
   }
   if (req.method === "POST" && p === "/api/meowdb/card") {
     const body = JSON.parse(await readBody(req));
@@ -256,6 +285,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       if (card.category) stats.category_meowdb = { value: null, raw: [card.category, card.subtype].filter(Boolean).join(" / ") };
       if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats });
       if (card.name) db.prepare("UPDATE items SET meowdb_id = ?, icon_source = COALESCE(icon_source, ?) WHERE LOWER(name) = LOWER(?)").run(card.item_id, card.icon_url, card.name);
+      applyCard(db, card);
     }
     return send(req, res, 200, { ok: true, item_id: card.item_id, name: card.name, missing: card.missing });
   }
