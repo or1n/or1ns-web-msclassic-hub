@@ -204,9 +204,11 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
   }
   // 3) star sets
   const curStar = starSet(kb, state.stars?.id);
+  // the stars you want in total (about 2000): sets = enough to reach it, and the star type is chosen by cost per star, not by name
+  const want = num(state.starsTarget) || 2000;
   for (const s of kb.stars) {
     if (s.id === curStar?.id) continue;
-    const sets = num(state.stars?.sets) || s.sets_in_plan || 3;
+    const per = num(s.per_set), sets = per > 0 ? Math.ceil(want / per) : (num(state.stars?.sets) || s.sets_in_plan || 3);
     const next = cloneState(state);
     next.stars = { id: s.id, sets };
     push(`Stars: ${s.name} × ${sets} sets`, s.price_per_set * sets - (curStar ? curStar.price_per_set * num(state.stars?.sets) : 0), next, { kind: "stars", star: s.id });
