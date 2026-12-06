@@ -45,3 +45,9 @@ From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the c
 
 ## Items that share a name
 A male and a female "Black Cloth Vest", or the "Blue Moon" earring and the "Blue Moon" top, are different items. Their stats are stored per item (`name#id` in `item_stats`, see `statKey` and `itemStatsForRows` in `lib/db.mjs`); an item with a unique name keeps the plain name key. A shared meowdb id is kept only on the item whose type matches the card. If an item shows no stats after an update, read its list again (extension job `equip-db`).
+
+## What changed (December 2026)
+- Wiki NPC shops: Citizenship / Regular filter and an Area (town) filter.
+- Wiki sub-pages (Data, Algorithms) carry the header tabs and link to the matching Wiki view.
+- Per-listing stats: item stats are stored per item when names are shared (`name#id`).
+- Sin star sets: `per_set` drives the set count (Mokbi 700 per set).
