@@ -1,0 +1,95 @@
+// Draws the Buff Watch alert exactly as BWatcher's overlay window does (BWatcher/Services/AlertRender.cs follows the same steps).
+// Keep the two in step: same layout, effects and animation maths, all sized from the game window (W x H).
+//
+//   design: { text: "Recast {buff} · press {key}", font, weight, italic, size (% of W), color, opacity (%), x, y (% of W/H),
+//             effect: none|outline|double|glow|neon|shadow|3d, effectColor, effectW (px at 1080p),
+//             anim: none|pulse|blink|bob|shake|slide, speed (s), show (s),
+//             tokens: { buff: { color, weight, scale, italic }, key: { ... } } }
+
+export const DEFAULT = {
+  v: 2, text: "Recast {buff} · press {key}", font: "Segoe UI", weight: 700, italic: false, size: 3, color: "#ffd23f", opacity: 100,
+  x: 50, y: 22, effect: "outline", effectColor: "#000000", effectW: 3, anim: "pulse", speed: 0.8, show: 6,
+  tokens: { buff: { color: "#ffffff", weight: 900, scale: 1.1, italic: false }, key: { color: "#7fdbff", weight: 700, scale: 1, italic: false } },
+};
+export const EFFECTS = ["none", "outline", "double", "glow", "neon", "shadow", "3d"];
+export const ANIMS = ["none", "pulse", "blink", "bob", "shake", "slide"];
+
+/** Old designs (v1: stroke / strokeW / shadow fields) to v2. */
+export function upgrade(d) {
+  d = { ...DEFAULT, ...(d || {}) };
+  if (!d.v || d.v < 2) {
+    if (d.stroke) d.effectColor = d.stroke;
+    if (d.strokeW != null) { d.effectW = Number(d.strokeW); d.effect = Number(d.strokeW) > 0 ? "outline" : "none"; }
+    d.tokens = structuredClone(DEFAULT.tokens); d.v = 2;
+  }
+  d.tokens = { buff: { ...DEFAULT.tokens.buff, ...(d.tokens?.buff || {}) }, key: { ...DEFAULT.tokens.key, ...(d.tokens?.key || {}) } };
+  for (const k of ["weight", "size", "opacity", "x", "y", "effectW", "speed", "show"]) d[k] = Number(d[k]);
+  return d;
+}
+
+/** The text split into parts: plain text uses the base style, {buff} and {key} their own. */
+export function runs(d, values) {
+  const out = []; const re = /\{(buff|key)\}/g; let i = 0, m;
+  while ((m = re.exec(d.text))) {
+    if (m.index > i) out.push({ part: "text", text: d.text.slice(i, m.index) });
+    out.push({ part: m[1], text: values[m[1]] ?? m[1] }); i = re.lastIndex;
+  }
+  if (i < d.text.length) out.push({ part: "text", text: d.text.slice(i) });
+  return out.filter((r) => r.text.length);
+}
+export function styleOf(d, part) {
+  if (part === "text") return { color: d.color, weight: d.weight, scale: 1, italic: !!d.italic };
+  const t = d.tokens[part]; return { color: t.color, weight: Number(t.weight), scale: Number(t.scale) || 1, italic: !!t.italic };
+}
+
+/** Scale, opacity and offset (in em) of the animation at time t seconds. Same maths as AlertRender.Animate. */
+export function animate(anim, t, speed) {
+  speed = Math.max(0.2, speed); const phase = (t % speed) / speed, wave = Math.sin(phase * Math.PI * 2);
+  switch (anim) {
+    case "pulse": return { scale: 1 + 0.12 * wave, alpha: 1, dx: 0, dy: 0 };
+    case "blink": return { scale: 1, alpha: phase < 0.5 ? 1 : 0.15, dx: 0, dy: 0 };
+    case "bob": return { scale: 1, alpha: 1, dx: 0, dy: -0.3 * (wave + 1) / 2 };
+    case "shake": return { scale: 1, alpha: 1, dx: 0.12 * Math.sin(phase * Math.PI * 4), dy: 0 };
+    case "slide": { const k = Math.min(1, t / speed); return { scale: 1, alpha: k, dx: 0, dy: 0.4 * (1 - k) }; }
+    default: return { scale: 1, alpha: 1, dx: 0, dy: 0 };
+  }
+}
+
+const fontOf = (st, px, d) => `${st.italic ? "italic " : ""}${st.weight} ${px}px "${d.font}", "Segoe UI", sans-serif`;
+const withAlpha = (hex, a) => { const n = parseInt(String(hex).slice(1), 16) || 0; return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+
+/** Lays out the runs; returns boxes in canvas px (for hit testing) and draws them when draw is true. */
+export function render(ctx, W, H, d, values, t = 0, draw = true) {
+  const a = animate(d.anim, t, d.speed), unit = H / 1080, base = W * d.size / 100 * a.scale;
+  const parts = runs(d, values).map((r) => { const st = styleOf(d, r.part); const px = Math.max(6, base * st.scale); ctx.font = fontOf(st, px, d); return { ...r, st, px, w: ctx.measureText(r.text).width }; });
+  const total = parts.reduce((s, p) => s + p.w, 0), em = base;
+  let x = W * d.x / 100 - total / 2 + a.dx * em; const cy = H * d.y / 100 + a.dy * em;
+  const boxes = [];
+  if (draw) { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, d.opacity / 100 * a.alpha)); ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.miterLimit = 2; }
+  for (const p of parts) {
+    boxes.push({ part: p.part, x, y: cy - p.px * 0.6, w: p.w, h: p.px * 1.2 });
+    if (draw) drawRun(ctx, p, x, cy, d, unit);
+    x += p.w;
+  }
+  if (draw) ctx.restore();
+  return boxes;
+}
+
+function drawRun(ctx, p, x, y, d, unit) {
+  ctx.font = fontOf(p.st, p.px, d);
+  const w = Math.max(0, d.effectW) * unit, ec = d.effectColor, fill = p.st.color;
+  const stroke = (width, color) => { if (width <= 0) return; ctx.lineWidth = width; ctx.strokeStyle = color; ctx.strokeText(p.text, x, y); };
+  switch (d.effect) {
+    case "outline": stroke(2 * w, ec); break;
+    case "double": stroke(4 * w, ec); stroke(2 * w, "#ffffff"); break;
+    case "glow": case "neon": {
+      const c = d.effect === "neon" ? fill : ec, steps = 6;
+      for (let i = steps; i >= 1; i--) stroke(2 * w * i, withAlpha(c, 0.10));
+      if (d.effect === "neon") stroke(Math.max(1, unit), withAlpha("#ffffff", 0.9));
+      break;
+    }
+    case "shadow": { ctx.fillStyle = withAlpha(ec, 0.8); const n = Math.max(1, Math.round(d.effectW)); for (let i = 1; i <= n; i++) ctx.fillText(p.text, x + i * unit, y + i * unit); stroke(Math.max(1, unit), ec); break; }
+    case "3d": { ctx.fillStyle = ec; const n = Math.max(1, Math.round(d.effectW * 1.5)); for (let i = n; i >= 1; i--) ctx.fillText(p.text, x + i * unit, y + i * unit); break; }
+  }
+  ctx.fillStyle = fill; ctx.fillText(p.text, x, y);
+}

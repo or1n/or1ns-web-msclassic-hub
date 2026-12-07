@@ -96,6 +96,13 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const body = JSON.parse(await readBody(req));
     if (!body || typeof body.design !== "object" || Array.isArray(body.design)) return send(req, res, 400, { error: "design (an object) required" });
     await writeFile(join(DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: body.design }, null, 1));
+    broadcast("app", "design", body.design);   // BWatcher uses the new design at once
+    return send(req, res, 200, { ok: true });
+  }
+  // live preview while designing: BWatcher draws the design over the game until "on" is false
+  if (req.method === "POST" && p === "/api/overlay/live") {
+    const body = JSON.parse(await readBody(req));
+    broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "Haste").slice(0, 60), key: String(body?.key ?? "Alt").slice(0, 20) });
     return send(req, res, 200, { ok: true });
   }
   // Buff alerts: the Buff Watch page posts one when a buff is gone; the overlay window polls the latest one.

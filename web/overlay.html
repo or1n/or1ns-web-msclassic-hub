@@ -4,14 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/shared/design/ui.css?v=1">
-<title>MSClassic Overlay Designer</title>
+<title>MSClassic Buff Watch · Alert design</title>
 <style>
-:root { --bg:#151718; --panel:#202325; --line:#3a4048; --fg:#e6e3de; --muted:#9aa2ae; --accent:#f0952e; }
+:root { --bg:#151718; --panel:#202325; --line:#3a4048; --fg:#e6e3de; --muted:#9aa2ae; --accent:#f0952e; --guide:#3ad1ff; }
 body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui,"Segoe UI",sans-serif; }
-main { max-width:60rem; margin:0 auto; padding:1rem; display:grid; gap:1rem; }
-h1 { font-size:1.3rem; margin:.5rem 0 0; }
+main { max-width:72rem; margin:0 auto; padding:1rem; display:grid; gap:1rem; }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.75rem; display:grid; gap:.6rem; }
-.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap:.6rem; }
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap:.6rem; }
 label { display:grid; gap:.25rem; font-size:.85rem; color:var(--muted); }
 button, select, input { font:inherit; color:inherit; }
 input, select { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.3rem .5rem; min-width:0; }
@@ -19,121 +18,277 @@ input[type=color] { padding:0; height:2.2rem; width:100%; }
 button { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.4rem .8rem; cursor:pointer; }
 button.primary { background:var(--accent); border-color:var(--accent); color:#1a1206; font-weight:700; }
 .note { color:var(--muted); font-size:.85rem; margin:0; }
-.stage { position:relative; width:100%; aspect-ratio:16/9; background:linear-gradient(160deg,#1b2a3a,#0b1017); border:1px solid var(--line); border-radius:8px; overflow:hidden; container-type:inline-size; }
-/* the stage is a 16:9 picture of the game window: sizes are % of its width, so the preview scales like the overlay */
-.stage__text { position:absolute; white-space:nowrap; line-height:1; transform:translate(-50%,-50%); will-change:transform, opacity; }
 .row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
-@media (prefers-reduced-motion: reduce) { .stage__text { animation:none !important; } }
-@keyframes pulse { 50% { transform: translate(-50%,-50%) scale(1.12); } }
-@keyframes blink { 50% { opacity:.15; } }
-@keyframes bob { 50% { transform: translate(-50%,calc(-50% - .6em)); } }
-@keyframes shake { 20%,60% { transform: translate(calc(-50% - .3em),-50%); } 40%,80% { transform: translate(calc(-50% + .3em),-50%); } }
-@keyframes slide { from { opacity:0; transform: translate(-50%,-30%); } to { opacity:1; transform: translate(-50%,-50%); } }
+.tabs { display:flex; gap:.25rem; border-bottom:1px solid var(--line); }
+.tabs a { padding:.5rem 1rem; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
+.stage { position:relative; width:100%; aspect-ratio:16/9; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b1017 center/cover no-repeat; touch-action:none; user-select:none; }
+.stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+.stage.dragging { cursor:grabbing; }
+.hud { position:absolute; left:.5rem; top:.5rem; padding:.2rem .55rem; border-radius:6px; background:#000b; font-size:.8rem; opacity:0; transition:opacity .2s; pointer-events:none; }
+.hud.on { opacity:1; }
+.keys { display:grid; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr)); gap:.2rem .9rem; font-size:.82rem; color:var(--muted); }
+.keys b { color:var(--fg); font-weight:600; }
+.switch { display:inline-flex; gap:.4rem; align-items:center; font-size:.9rem; color:var(--fg); }
+.parts { display:grid; grid-template-columns:repeat(auto-fit,minmax(16rem,1fr)); gap:.6rem; }
+.part { border:1px solid var(--line); border-radius:8px; padding:.5rem; display:grid; gap:.4rem; }
+.part h3 { margin:0; font-size:.9rem; }
+.part .grid { grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); }
+.chip { display:inline-block; padding:0 .35rem; border-radius:4px; background:#ffffff14; font-family:Consolas,monospace; color:var(--fg); }
 </style>
 </head>
 <body>
 <div class="frame" data-nav="left">
   <header class="topbar">
-    <div class="brand"><span class="brand__mark" aria-hidden="true">A</span>
-      <div><h1>Overlay designer</h1><p class="brand__sub">Design the text the overlay window shows over your MapleStory window</p></div></div>
+    <div class="brand"><span class="brand__mark" aria-hidden="true">⏱</span>
+      <div><h1>Buff Watch</h1><p class="brand__sub">Buff icons from your screen, recast alerts</p></div></div>
     <div class="topbar__actions"></div>
   </header>
 <main>
+  <nav class="tabs" aria-label="Buff Watch">
+    <a href="/hub/timers.html">Watch</a>
+    <a href="/hub/overlay.html" aria-current="page">Alert design</a>
+  </nav>
+
   <section class="card" aria-label="Preview">
-    <div class="stage" id="stage" role="img" aria-label="Preview of the overlay text">
-      <div class="stage__text" id="sample">Recast Haste</div>
+    <div class="stage" id="stage" tabindex="0" aria-label="Alert preview. Drag the text to move it; see the mouse and key list below.">
+      <canvas id="cv"></canvas>
+      <div class="hud" id="hud" role="status" aria-live="polite"></div>
     </div>
-    <p class="note">The overlay window draws this on top of the MapleStory window, moves and scales with it, and never touches the game.</p>
     <div class="row">
-      <button id="test" type="button">Send a test alert</button>
+      <label class="switch" title="BWatcher shows this design over the game window while you design"><input type="checkbox" id="live" checked> Live on the game window</label>
+      <label class="switch"><input type="checkbox" id="animOn" checked> Play the animation here</label>
+      <button type="button" id="undo" title="Ctrl+Z">Undo</button>
+      <button type="button" id="redo" title="Ctrl+Y">Redo</button>
+      <span style="flex:1"></span>
+      <button type="button" id="reset">Reset</button>
       <button id="save" class="primary" type="button">Save design</button>
       <span class="note" id="msg" role="status"></span>
+    </div>
+    <div class="keys" aria-label="Mouse and keys on the preview">
+      <span><b>Drag</b> the text: move it (snaps to the centre lines)</span>
+      <span><b>Scroll</b> over the text: size</span>
+      <span><b>Left click</b> a part: bold on or off</span>
+      <span><b>Right click</b> a part: its colour</span>
+      <span><b>Middle click</b>: next animation</span>
+      <span><b>Shift + scroll</b>: outline / effect width</span>
+      <span><b>Ctrl + scroll</b>: opacity</span>
+      <span><b>Alt + click</b>: next effect · <b>Double click</b>: edit text</span>
+      <span><b>Arrow keys</b>: nudge (Shift: 5x) · <b>Ctrl+Z / Ctrl+Y</b>: undo / redo</span>
     </div>
   </section>
 
   <section class="card" aria-label="Text">
     <div class="grid">
-      <label>Text <input id="text" maxlength="120" value="Recast {buff}"></label>
+      <label>Text <input id="text" maxlength="120"></label>
       <label>Font
         <select id="font">
-          <option>Segoe UI</option><option>Arial Black</option><option>Impact</option><option>Georgia</option>
+          <option>Segoe UI</option><option>Segoe UI Black</option><option>Arial Black</option><option>Impact</option><option>Bahnschrift</option><option>Georgia</option>
           <option>Consolas</option><option>Verdana</option><option>Trebuchet MS</option><option>Comic Sans MS</option>
         </select>
       </label>
-      <label>Weight <select id="weight"><option value="400">Normal</option><option value="700" selected>Bold</option><option value="900">Heavy</option></select></label>
-      <label>Size (% of game width) <input id="size" type="range" min="1" max="12" step="0.25" value="3"><output id="sizeOut">3%</output></label>
-      <label>Colour <input id="color" type="color" value="#ffd23f"></label>
-      <label>Outline colour <input id="stroke" type="color" value="#000000"></label>
-      <label>Outline width (px) <input id="strokeW" type="range" min="0" max="8" step="1" value="3"></label>
-      <label>Shadow <input id="shadow" type="range" min="0" max="20" step="1" value="6"></label>
-      <label>Opacity <input id="opacity" type="range" min="10" max="100" step="5" value="100"></label>
+      <label>Weight <select id="weight"><option value="400">Normal</option><option value="600">Semibold</option><option value="700">Bold</option><option value="900">Heavy</option></select></label>
+      <label>Size (% of game width) <input id="size" type="range" min="1" max="12" step="0.25"></label>
+      <label>Colour <input id="color" type="color"></label>
+      <label>Opacity (%) <input id="opacity" type="range" min="10" max="100" step="5"></label>
+    </div>
+    <p class="note">Parts: <span class="chip">{buff}</span> the buff name, <span class="chip">{key}</span> your start key. Each has its own style below.</p>
+  </section>
+
+  <section class="card" aria-label="Effect">
+    <div class="grid">
+      <label>Effect
+        <select id="effect"><option value="none">None</option><option value="outline">Outline</option><option value="double">Double outline</option><option value="glow">Outer glow</option><option value="neon">Neon</option><option value="shadow">Drop shadow</option><option value="3d">3D</option></select>
+      </label>
+      <label>Effect colour <input id="effectColor" type="color"></label>
+      <label>Effect width (px at 1080p) <input id="effectW" type="range" min="0" max="12" step="0.5"></label>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Parts">
+    <div class="parts">
+      <div class="part"><h3>{buff}: buff name</h3><div class="grid">
+        <label>Colour <input id="t_buff_color" type="color"></label>
+        <label>Weight <select id="t_buff_weight"><option value="400">Normal</option><option value="700">Bold</option><option value="900">Heavy</option></select></label>
+        <label>Size × <input id="t_buff_scale" type="number" min="0.5" max="2" step="0.05"></label>
+        <label class="switch"><input id="t_buff_italic" type="checkbox"> Italic</label>
+      </div></div>
+      <div class="part"><h3>{key}: start key</h3><div class="grid">
+        <label>Colour <input id="t_key_color" type="color"></label>
+        <label>Weight <select id="t_key_weight"><option value="400">Normal</option><option value="700">Bold</option><option value="900">Heavy</option></select></label>
+        <label>Size × <input id="t_key_scale" type="number" min="0.5" max="2" step="0.05"></label>
+        <label class="switch"><input id="t_key_italic" type="checkbox"> Italic</label>
+      </div></div>
     </div>
   </section>
 
   <section class="card" aria-label="Position and animation">
     <div class="grid">
-      <label>Horizontal position (% across the game window) <input id="x" type="range" min="0" max="100" value="50"></label>
-      <label>Vertical position (% down the game window) <input id="y" type="range" min="0" max="100" value="22"></label>
-      <label>Animation
-        <select id="anim">
-          <option value="none">None</option><option value="pulse">Pulse</option><option value="blink">Blink</option>
-          <option value="bob">Bob</option><option value="shake">Shake</option><option value="slide">Slide in</option>
-        </select>
-      </label>
-      <label>Animation speed (seconds per cycle) <input id="speed" type="range" min="0.2" max="3" step="0.1" value="0.8"><output id="speedOut">0.8 s</output></label>
-      <label>Show for (seconds) <input id="show" type="range" min="1" max="30" step="1" value="6"><output id="showOut">6 s</output></label>
+      <label>Across (%) <input id="x" type="range" min="0" max="100" step="0.5"></label>
+      <label>Down (%) <input id="y" type="range" min="0" max="100" step="0.5"></label>
+      <label>Animation <select id="anim"><option value="none">None</option><option value="pulse">Pulse</option><option value="blink">Blink</option><option value="bob">Bob</option><option value="shake">Shake</option><option value="slide">Slide in</option></select></label>
+      <label>Speed (s per cycle) <input id="speed" type="range" min="0.2" max="3" step="0.1"></label>
+      <label>Show for (s) <input id="show" type="range" min="1" max="30" step="1"></label>
     </div>
-    <p class="note">Keep the text short. Use {buff} where the buff name should go.</p>
   </section>
+  <input type="color" id="picker" hidden>
 </main>
 </div>
 
 <script type="module">
 import { initShell } from "/shared/js/shell.mjs";
-initShell({ appId: "overlay", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the text of the overlay window. The overlay only draws over the game window; it does not read or change the game." } });
+import { DEFAULT, EFFECTS, ANIMS, upgrade, render } from "/hub/overlay-render.mjs";
+initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert BWatcher draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
 
 const $ = (id) => document.getElementById(id);
-const FIELDS = ["text", "font", "weight", "size", "color", "stroke", "strokeW", "shadow", "opacity", "x", "y", "anim", "speed", "show"];
+const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "effectColor", "effectW", "x", "y", "anim", "speed", "show"];
+const TOK = ["buff", "key"].flatMap((p) => ["color", "weight", "scale", "italic"].map((f) => [p, f]));
+let D = structuredClone(DEFAULT);
+const values = { buff: "Haste", key: "Alt" };
+try { const c = JSON.parse(localStorage.getItem("msc.buffWatch.recCfg.v1") || "{}"); if (c.key) values.key = c.key === " " ? "Space" : c.key; } catch {}
 
-function read() { return Object.fromEntries(FIELDS.map((f) => [f, $(f).value])); }
-function write(d) { for (const f of FIELDS) if (d[f] != null) $(f).value = d[f]; sync(); }
-function sync() {
-  $("sizeOut").textContent = $("size").value + "%";
-  $("speedOut").textContent = $("speed").value + " s";
-  $("showOut").textContent = $("show").value + " s";
-  const s = $("sample"), d = read();
-  s.textContent = d.text.replace("{buff}", "Haste");
-  s.style.fontFamily = `"${d.font}", system-ui, sans-serif`;
-  s.style.fontWeight = d.weight;
-  s.style.fontSize = d.size + "cqw";
-  s.style.color = d.color;
-  s.style.opacity = d.opacity / 100;
-  s.style.left = d.x + "%"; s.style.top = d.y + "%";
-  s.style.webkitTextStroke = d.strokeW > 0 ? `${d.strokeW}px ${d.stroke}` : "0";
-  s.style.textShadow = d.shadow > 0 ? `0 ${Math.round(d.shadow / 3)}px ${d.shadow}px #000a` : "none";
-  s.style.animation = d.anim === "none" ? "none" : `${d.anim} ${d.speed}s ${d.anim === "slide" ? "ease-out 1 both" : "ease-in-out infinite"}`;
+// ---- form <-> design ----
+function toForm() {
+  for (const k of BASE) $(k).value = D[k];
+  for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); if (el.type === "checkbox") el.checked = !!D.tokens[p][f]; else el.value = D.tokens[p][f]; }
 }
-FIELDS.forEach((f) => $(f).addEventListener("input", sync));
+function fromForm() {
+  for (const k of BASE) D[k] = ["text", "font", "color", "effect", "effectColor", "anim"].includes(k) ? $(k).value : Number($(k).value);
+  for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); D.tokens[p][f] = el.type === "checkbox" ? el.checked : f === "color" ? el.value : Number(el.value); }
+}
 
+// ---- undo / redo ----
+const past = [], future = [];
+let lastSnap = "";
+function commit() { const s = JSON.stringify(D); if (s === lastSnap) return; if (lastSnap) past.push(lastSnap); if (past.length > 100) past.shift(); future.length = 0; lastSnap = s; changed(); }
+function restore(s) { D = JSON.parse(s); lastSnap = s; toForm(); changed(); }
+$("undo").onclick = () => { if (past.length) { future.push(lastSnap); restore(past.pop()); hud("Undo"); } };
+$("redo").onclick = () => { if (future.length) { past.push(lastSnap); restore(future.pop()); hud("Redo"); } };
+
+// ---- canvas: the stage is the game window at 1920x1080, drawn by the same code BWatcher uses ----
+const cv = $("cv"), ctx = cv.getContext("2d"), stage = $("stage");
+const GW = 1920, GH = 1080;
+let boxes = [], t0 = performance.now(), guides = { x: false, y: false };
+function size() { const r = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+new ResizeObserver(size).observe(stage); size();
+function frame(now) {
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#1b2a3a"); g.addColorStop(1, "#0b1017"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // centre guides: shown while dragging; bright when the text sits on them
+  if (dragging) for (const [axis, on] of [["x", guides.x], ["y", guides.y]]) {
+    ctx.save(); ctx.strokeStyle = on ? "#3ad1ff" : "#ffffff22"; ctx.lineWidth = on ? 2 : 1; ctx.setLineDash(on ? [] : [6, 6]); ctx.beginPath();
+    if (axis === "x") { ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); } else { ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); } ctx.stroke(); ctx.restore();
+  }
+  const t = $("animOn").checked ? (now - t0) / 1000 : 0;
+  boxes = render(ctx, W, H, D, values, t);
+  if (hover && !dragging) { const b = boxes.find((x) => x.part === hover); if (b) { ctx.save(); ctx.strokeStyle = "#ffffff55"; ctx.setLineDash([4, 4]); ctx.strokeRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6); ctx.restore(); } }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---- feedback ----
+let hudTimer;
+function hud(text) { const h = $("hud"); h.textContent = text; h.classList.add("on"); clearTimeout(hudTimer); hudTimer = setTimeout(() => h.classList.remove("on"), 1200); }
+
+// ---- pointer on the stage ----
+const at = (e) => { const r = cv.getBoundingClientRect(), k = cv.width / r.width; return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; };
+const hit = (p) => boxes.find((b) => p.x >= b.x - 4 && p.x <= b.x + b.w + 4 && p.y >= b.y && p.y <= b.y + b.h)?.part || null;
+const onText = (p) => !!hit(p);
+let dragging = null, hover = null, moved = false;
+const SNAP = 1.2, RELEASE = 2.4;   // % : snaps within 1.2, lets go after 2.4 (it "sticks" a little)
+stage.addEventListener("pointermove", (e) => {
+  const p = at(e);
+  if (!dragging) { hover = hit(p); stage.style.cursor = hover ? "grab" : ""; return; }
+  moved = true;
+  let nx = dragging.x0 + (p.x - dragging.px) / cv.width * 100, ny = dragging.y0 + (p.y - dragging.py) / cv.height * 100;
+  const sx = Math.abs(nx - 50) < (guides.x ? RELEASE : SNAP), sy = Math.abs(ny - 50) < (guides.y ? RELEASE : SNAP);
+  if (sx && !guides.x) hud("Centred across"); if (sy && !guides.y) hud("Centred down");
+  guides = { x: sx, y: sy };
+  D.x = Math.round((sx ? 50 : Math.min(100, Math.max(0, nx))) * 10) / 10; D.y = Math.round((sy ? 50 : Math.min(100, Math.max(0, ny))) * 10) / 10;
+  $("x").value = D.x; $("y").value = D.y; changed(false);
+});
+stage.addEventListener("pointerdown", (e) => {
+  const p = at(e); stage.focus();
+  if (e.button === 1) { e.preventDefault(); D.anim = ANIMS[(ANIMS.indexOf(D.anim) + 1) % ANIMS.length]; toForm(); t0 = performance.now(); commit(); hud("Animation: " + D.anim); return; }
+  if (e.button !== 0 || !onText(p)) return;
+  stage.setPointerCapture(e.pointerId); dragging = { px: p.x, py: p.y, x0: D.x, y0: D.y, part: hit(p) }; moved = false; stage.classList.add("dragging");
+});
+stage.addEventListener("pointerup", (e) => {
+  if (!dragging) return;
+  const d = dragging; dragging = null; stage.classList.remove("dragging"); guides = { x: false, y: false };
+  if (moved) { commit(); return; }
+  if (e.altKey) { D.effect = EFFECTS[(EFFECTS.indexOf(D.effect) + 1) % EFFECTS.length]; toForm(); commit(); hud("Effect: " + D.effect); return; }
+  // a click without moving: bold on / off for that part
+  if (d.part === "text") { D.weight = D.weight >= 700 ? 400 : 700; hud(D.weight >= 700 ? "Text: bold" : "Text: normal"); }
+  else { const t = D.tokens[d.part]; t.weight = t.weight >= 700 ? 400 : 700; hud(`{${d.part}}: ${t.weight >= 700 ? "bold" : "normal"}`); }
+  toForm(); commit();
+});
+stage.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
+stage.addEventListener("contextmenu", (e) => {
+  e.preventDefault(); const part = hit(at(e)) || "text";
+  const pk = $("picker"); pk.value = part === "text" ? D.color : D.tokens[part].color;
+  pk.oninput = () => { if (part === "text") D.color = pk.value; else D.tokens[part].color = pk.value; toForm(); changed(false); };
+  pk.onchange = () => { commit(); hud(`${part === "text" ? "Text" : "{" + part + "}"} colour ${pk.value}`); };
+  try { pk.showPicker(); } catch { pk.click(); }
+});
+stage.addEventListener("dblclick", (e) => {
+  if (!onText(at(e))) return;
+  const v = prompt("Alert text. Use {buff} and {key}.", D.text); if (v != null && v.trim()) { D.text = v.trim().slice(0, 120); toForm(); commit(); }
+});
+stage.addEventListener("wheel", (e) => {
+  const p = at(e); if (!onText(p) && !e.shiftKey && !e.ctrlKey) return;
+  e.preventDefault();
+  // one step per wheel notch (100 units), however finely the mouse or touchpad reports it
+  wheelAcc += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  if (Math.abs(wheelAcc) < 100) return;
+  const up = wheelAcc < 0 ? 1 : -1; wheelAcc = 0;
+  if (e.ctrlKey) { D.opacity = Math.min(100, Math.max(10, D.opacity + up * 5)); hud(`Opacity ${D.opacity}%`); }
+  else if (e.shiftKey) { D.effectW = Math.min(12, Math.max(0, D.effectW + up * 0.5)); hud(`Effect width ${D.effectW}px`); }
+  else { D.size = Math.min(12, Math.max(1, Math.round((D.size + up * 0.25) * 100) / 100)); hud(`Size ${D.size}%`); }
+  toForm(); clearTimeout(wheelCommit); wheelCommit = setTimeout(commit, 400); changed(false);
+}, { passive: false });
+let wheelCommit, wheelAcc = 0;
+stage.addEventListener("keydown", (e) => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (d) { e.preventDefault(); const s = e.shiftKey ? 2.5 : 0.5; D.x = Math.min(100, Math.max(0, D.x + d[0] * s)); D.y = Math.min(100, Math.max(0, D.y + d[1] * s)); toForm(); commit(); hud(`${D.x}% · ${D.y}%`); }
+});
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.target.matches("input[type=text], input:not([type])")) return;
+  if (e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); $("undo").click(); }
+  if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) { e.preventDefault(); $("redo").click(); }
+});
+
+// ---- form controls ----
+document.querySelectorAll("main input:not(#picker):not(#live):not(#animOn), main select").forEach((el) => {
+  el.addEventListener("input", () => { fromForm(); changed(false); });
+  el.addEventListener("change", () => { fromForm(); if (el.id === "anim") t0 = performance.now(); commit(); });
+});
+
+// ---- live on the game window (through BWatcher) ----
+let liveTimer, livePending = false;
+function changed(isCommit = true) { if (!$("live").checked) return; if (liveTimer) { livePending = true; return; } sendLive(); liveTimer = setTimeout(() => { liveTimer = null; if (livePending) { livePending = false; sendLive(); } }, 80); }
+function sendLive(on = $("live").checked) {
+  fetch("/api/overlay/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on, design: D, buff: values.buff, key: values.key }), keepalive: true }).catch(() => {});
+}
+$("live").addEventListener("change", () => { sendLive(); hud($("live").checked ? "Live on the game window" : "Live preview off"); });
+addEventListener("pagehide", () => sendLive(false));
+document.addEventListener("visibilitychange", () => { if (document.hidden) sendLive(false); else if ($("live").checked) sendLive(true); });
+
+// ---- load / save ----
 async function load() {
-  try { const r = await fetch("/api/overlay"); const j = await r.json(); if (j.design) write(j.design); else sync(); }
-  catch { sync(); $("msg").textContent = "The hub is not running: the design is kept on this page only."; }
+  try { const j = await (await fetch("/api/overlay")).json(); D = upgrade(j.design); } catch { D = upgrade(null); $("msg").textContent = "The hub is not running: the design stays on this page."; }
+  toForm(); lastSnap = JSON.stringify(D); changed();
 }
 $("save").addEventListener("click", async () => {
   $("msg").textContent = "Saving…";
   try {
-    const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: read() }) });
+    const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: D }) });
     if (!r.ok) throw new Error("HTTP " + r.status);
-    $("msg").textContent = "Saved. The overlay window picks it up within a few seconds.";
+    $("msg").textContent = "Saved. BWatcher uses it for every alert."; hud("Saved");
   } catch (e) { $("msg").textContent = "Not saved: " + e.message; }
 });
-$("test").addEventListener("click", async () => {
-  try {
-    const r = await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: read().text.replace("{buff}", "Haste") }) });
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    $("msg").textContent = "Test sent to the overlay window.";
-  } catch (e) { $("msg").textContent = "Test not sent: " + e.message; }
-});
+$("reset").addEventListener("click", () => { D = structuredClone(DEFAULT); toForm(); commit(); hud("Reset to the default design"); });
 load();
 </script>
 </body>

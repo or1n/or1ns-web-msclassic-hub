@@ -47,6 +47,9 @@ summary { cursor:pointer; font-weight:700; }
 .rv.nomatch { border-color:var(--warn); }
 .rv.off { opacity:.35; }
 .rv b { font-size:.7rem; color:var(--fg); min-height:1em; }
+.tabs { display:flex; gap:.25rem; border-bottom:1px solid var(--line); }
+.tabs a { padding:.5rem 1rem; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
 .rv-gap { align-self:center; font-size:.72rem; color:var(--warn); padding:0 .3rem; }
 </style>
 </head>
@@ -58,6 +61,10 @@ summary { cursor:pointer; font-weight:700; }
     <div class="topbar__actions"></div>
   </header>
 <main>
+  <nav class="tabs" aria-label="Buff Watch">
+    <a href="/hub/timers.html" aria-current="page">Watch</a>
+    <a href="/hub/overlay.html">Alert design</a>
+  </nav>
   <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It only reads the picture you share: it does not read the game's files or memory, sends nothing to the game, and you press the keys yourself. A buff is "up" while its icon is on screen. When the icon goes, the sound repeats until it is back or you tap the banner.</p>
 
   <section class="card" aria-label="Screen">
