@@ -331,10 +331,10 @@ function setIconPx(px) {
 // cross-correlation compares the pattern of light and dark, so the exact pixels and brightness do not matter).
 let lastScaleSweep = 0;
 function sweepScale(refs) {
-  if (!refs.length || Date.now() - lastScaleSweep < 30000) return false;
+  if (!refs.length || Date.now() - lastScaleSweep < 10000) return false;
   lastScaleSweep = Date.now();
   const keep = ICON_PX; let best = { score: -1, px: keep };
-  for (let px = 16; px <= 72; px += 2) {
+  for (let px = 16; px <= 72; px += 1) {
     ICON_PX = px; if (!takeArea(true)) break;
     for (const r of refs) { const h = find(r); if (h.score > best.score) best = { score: h.score, px }; }
   }
@@ -651,7 +651,7 @@ function saveReview() {
   const b = preset().buffs[review.i], fr = review.frames.filter((f) => f.keep && !f.deleted);
   if (fr.length < 2) { banner("Keep at least two frames"); return; }
   // the whole icon as recorded: its picture (outline included) becomes what the buff is recognised by, at its real size
-  if (review.box) { const px = Math.round(review.box.s * ICON_PX / ICON); b.ref = Array.from(fr[0].p); b.full = fr[0].img; b.px = px; setIconPx(px); }
+  if (review.box) { const px = Math.round((review.box.s - 2) * ICON_PX / ICON); b.ref = Array.from(fr[0].p); b.full = fr[0].img; b.px = px; setIconPx(px); }
   b.mask = btoa(String.fromCharCode(...iconMask(fr[0].p))); b.fullClean = true;
   finishRecording(b, fr, fr[0].t, review.pos, review.every || 1000);
   review = null; drawReview();
@@ -691,7 +691,7 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
 // gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
 const GONE_MS = 900, TICK_MS = 300;
-let seenAt = {};
+let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false;
 async function tick() {
@@ -700,7 +700,7 @@ async function tick() {
     const buffs = preset().buffs;
     // nothing seen for a while although buffs are learned: maybe the resolution changed, so look for the icons at other sizes
     const learned = buffs.filter((b) => b.ref && !b.off);
-    if (learned.length && !rec && !buffs.some((b, i) => was[i]) && Date.now() - (window.__lastSeen || 0) > 15000) sweepScale(learned.map((b) => Float32Array.from(b.ref)));
+    if (learned.length && !rec && !buffs.some((b, i) => was[i]) && Date.now() - (window.__lastSeen || 0) > 6000) sweepScale(learned.map((b) => Float32Array.from(b.ref)));
     for (let i = 0; i < buffs.length; i++) {
       const b = buffs[i];
       if (b.off) { setStatus(i, "grey", "off"); continue; }
@@ -709,7 +709,7 @@ async function tick() {
       // where it is: the spot it was last seen, else search the corner with its picture
       let p = null, present = false;
       if (pos[i]) { p = patchAt(pos[i].x, pos[i].y); present = stillThere(b, p, lastLook[i]); }
-      if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref), maskOf(b)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
+      if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref), maskOf(b)); if (hit.score > -1) best[i] = hit.score; if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
       if (present) {
         miss[i] = 0; seenAt[i] = Date.now(); lastLook[i] = p; if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
@@ -724,7 +724,7 @@ async function tick() {
       } else if (was[i] && Date.now() - (seenAt[i] || 0) >= GONE_MS) {
         setStatus(i, "gone", "recast"); lastSec[i] = null; was[i] = false; pos[i] = null; lastLook[i] = null;
         recast(b.name, i);
-      } else if (!was[i]) setStatus(i, "grey", "not up");
+      } else if (!was[i]) setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up");
     }
   } catch (e) { console.warn(e); } finally { busy = false; }
 }
@@ -751,7 +751,14 @@ function pushState() {
     postJson("/api/buffwatch/state", state);
   }, 60);
 }
-setInterval(pushState, 1000);   // heartbeat, so BWatcher knows the page is open
+// Chrome slows timers in background tabs to about once a minute, which stalled watching and the BWatcher heartbeat.
+// A worker's timer is not slowed, so it drives both.
+const bgTimer = (() => {
+  const w = new Worker("/hub/tick-worker.js");
+  const fns = {}; let n = 0; w.onmessage = (e) => fns[e.data]?.();
+  return { every(fn, ms) { const id = ++n; fns[id] = fn; w.postMessage({ id, ms }); return id; }, stop(id) { if (id) { w.postMessage({ id, stop: true }); delete fns[id]; } } };
+})();
+bgTimer.every(pushState, 1000);   // heartbeat, so BWatcher knows the page is open
 // commands and start-key presses arrive at once over Server-Sent Events (the browser reconnects by itself)
 const events = new EventSource("/api/buffwatch/events?for=page");
 events.addEventListener("command", (e) => runCommand(JSON.parse(e.data)));
@@ -1074,12 +1081,12 @@ $("share").addEventListener("click", async () => {
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
-    loop = setInterval(tick, TICK_MS);
+    loop = bgTimer.every(tick, TICK_MS);
   } catch { banner("Sharing was not started"); }
 });
 // ends the screen share completely: the capture, the video element and the watch loop
 function endShare() {
-  clearInterval(loop); loop = null; stopNags();
+  bgTimer.stop(loop); loop = null; stopNags();
   if (stream) stream.getTracks().forEach((t) => { t.removeEventListener("ended", endShare); t.stop(); });
   video.pause(); video.srcObject = null; stream = null; frameGrey = null;
   $("share").disabled = false; $("stop").disabled = true; $("shareNote").textContent = "Sharing stopped.";
