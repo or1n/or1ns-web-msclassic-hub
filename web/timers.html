@@ -86,6 +86,14 @@ summary { cursor:pointer; font-weight:700; }
         <label>Width % <input id="areaW" type="number" min="2" max="100" step="0.5"></label>
         <label>Height % <input id="areaH" type="number" min="2" max="100" step="0.5"></label>
         <button type="button" id="areaReset">Top-right (default)</button>
+        <label>Anchor <select id="areaAnchor"><option value="tl">Top-left</option><option value="tr">Top-right</option><option value="bl">Bottom-left</option><option value="br">Bottom-right</option></select></label>
+        <label>Width % from anchor <input id="anchorW" type="number" min="2" max="100" step="0.5"></label>
+        <label>Height % from anchor <input id="anchorH" type="number" min="2" max="100" step="0.5"></label>
+        <label title="Measured from the icon's black outline when you learn a picture; set it by hand if needed">Icon size px <input id="iconPx" type="number" min="12" max="96" step="1"></label>
+      </div>
+      <p class="note">Keyboard: click the picture, then arrow keys move the area (Shift + arrows: size; Alt: 5x steps).
+        Tip: teach a new icon on a flat, single-colour background first; whatever changes in the area is then the whole icon.</p>
+      <div class="row">
       </div>
     </details>
     <canvas id="preview" width="10" height="10" aria-label="Watched area of the window"></canvas>
@@ -244,16 +252,34 @@ const gctx = grab.getContext("2d", { willReadFrequently: true });
 const prev = $("preview"), pctx = prev.getContext("2d");
 let stream = null, loop = null, frameGrey = null, frameW = 0, frameH = 0;
 
+// Real icon size on screen (it grows with the game resolution). The area is scaled so one icon is always ICON pixels for matching.
+const ICONPX_KEY = "msc.buffWatch.iconPx.v1";
+let ICON_PX = Number(localStorage.getItem(ICONPX_KEY)) || ICON;
+function setIconPx(px) {
+  ICON_PX = Math.max(12, Math.min(96, Math.round(px))); try { localStorage.setItem(ICONPX_KEY, String(ICON_PX)); } catch {}
+  const el = document.getElementById("iconPx"); if (el) el.value = ICON_PX;
+  if (typeof pos !== "undefined") { pos = {}; lastLook = {}; }
+}
 function takeArea() {
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return false;
-  const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), w = Math.round(AREA.w * vw), h = Math.round(AREA.h * vh);
-  grab.width = w; grab.height = h; gctx.drawImage(video, x0, y0, w, h, 0, 0, w, h);
+  const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
+  const k = ICON / ICON_PX, w = Math.max(ICON, Math.round(sw * k)), h = Math.max(ICON, Math.round(sh * k));
+  grab.width = w; grab.height = h; gctx.drawImage(video, x0, y0, sw, sh, 0, 0, w, h);
   const d = gctx.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
   frameGrey = g; frameW = w; frameH = h;
   if (prev.width !== w || prev.height !== h) { prev.width = w; prev.height = h; }
   pctx.drawImage(grab, 0, 0);
   return true;
+}
+// From a point inside an icon, walk out to the dark outline on each side; returns its centre and size, or null if none is clear.
+function outlineBox(cx, cy) {
+  const dark = (x, y) => frameGrey[y * frameW + x] < 45, lim = ICON * 3;
+  const walk = (dx, dy) => { for (let n = 2; n < lim; n++) { const x = cx + dx * n, y = cy + dy * n; if (x < 0 || y < 0 || x >= frameW || y >= frameH) return null; if (dark(x, y)) return n; } return null; };
+  const l = walk(-1, 0), r = walk(1, 0), u = walk(0, -1), d = walk(0, 1);
+  if (l == null || r == null || u == null || d == null) return null;
+  const w = l + r + 1, h = u + d + 1; if (Math.abs(w - h) > Math.max(3, w * .2)) return null;
+  return { cx: Math.round(cx + (r - l) / 2), cy: Math.round(cy + (d - u) / 2), size: Math.round((w + h) / 2) };
 }
 function patchAt(x, y) { const p = new Float32Array(ICON * ICON); for (let j = 0; j < ICON; j++) for (let i = 0; i < ICON; i++) p[j * ICON + i] = frameGrey[(y + j) * frameW + x + i]; return p; }
 function ncc(a, b) {
@@ -494,6 +520,7 @@ async function tick() {
     const buffs = preset().buffs;
     for (let i = 0; i < buffs.length; i++) {
       const b = buffs[i];
+      if (b.off) { setStatus(i, "grey", "off"); continue; }
       if (!b.ref) { setStatus(i, "grey", "learn it first"); continue; }
       if (rec && rec.i === i) { recordTick(b, i); continue; }
       // where it is: the spot it was last seen, else search the corner with its picture
@@ -600,6 +627,7 @@ function drawBuffs() {
   pushState();
   const buffs = preset().buffs;
   $("slots").innerHTML = buffs.length ? buffs.map((b, i) => `<div class="slot">
+    <label title="Off: not checked and no sound, also while recording"><input type="checkbox" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"> On</label>
     <div class="nm">${b.icon ? `<img src="${esc(b.icon)}" alt="">` : ""}<span>${esc(b.name)}</span></div>
     <label>Countdown from
       <select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((c) => `<option value="${c}" ${Number(b.countAt ?? COUNT_DEFAULT) === c ? "selected" : ""}>${c ? c + " s" : "off"}</option>`).join("")}</select>
@@ -634,6 +662,8 @@ $("pjob").addEventListener("change", (e) => { preset().job = e.target.value.trim
 
 let pendingLearn = null;
 $("slots").addEventListener("change", (e) => {
+  const on = e.target.dataset.on;
+  if (on != null) { const b = preset().buffs[on]; b.off = !e.target.checked; save(); clearInterval(nags[on]); delete nags[on]; was[on] = false; pos[on] = null; drawBuffs(); return; }
   const i = e.target.dataset.count; if (i == null) return;
   preset().buffs[i].countAt = Number(e.target.value); save();
 });
@@ -660,6 +690,22 @@ $("slots").addEventListener("click", (e) => {
   full.addEventListener("pointerup", () => { if (!dragFrom) return; const a = dragFrom.now; dragFrom = null; if (a.w > .02 && a.h > .02) setArea(a); else drawFull(); });
   for (const k of ["areaX", "areaY", "areaW", "areaH"]) $(k).addEventListener("change", () => setArea({ x: $("areaX").value / 100, y: $("areaY").value / 100, w: $("areaW").value / 100, h: $("areaH").value / 100 }));
   $("areaReset").addEventListener("click", () => setArea({ ...AREA_DEFAULT }));
+  // anchor + size in % from that corner
+  const anchorApply = () => {
+    const a = $("areaAnchor").value, w = $("anchorW").value / 100, h = $("anchorH").value / 100; if (!(w > 0 && h > 0)) return;
+    setArea({ x: a[1] === "r" ? 1 - w : 0, y: a[0] === "b" ? 1 - h : 0, w, h });
+  };
+  for (const k of ["areaAnchor", "anchorW", "anchorH"]) $(k).addEventListener("change", anchorApply);
+  $("iconPx").value = ICON_PX; $("iconPx").addEventListener("change", () => setIconPx(Number($("iconPx").value) || ICON));
+  $("anchorW").value = Math.round(AREA.w * 1000) / 10; $("anchorH").value = Math.round(AREA.h * 1000) / 10;
+  // arrow keys on the picture: move, Shift = resize, Alt = bigger steps
+  full.tabIndex = 0;
+  full.addEventListener("keydown", (e) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+    e.preventDefault(); const s = (e.altKey ? 5 : 1) * .005;
+    if (e.shiftKey) setArea({ ...AREA, w: AREA.w + d[0] * s, h: AREA.h + d[1] * s });
+    else setArea({ ...AREA, x: AREA.x + d[0] * s, y: AREA.y + d[1] * s });
+  });
   $("areaBox").addEventListener("toggle", drawFull);
   setInterval(() => { if (!dragFrom && !document.hidden) drawFull(); }, 2000);
   setArea(AREA);
@@ -688,7 +734,14 @@ $("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
 prev.addEventListener("click", (e) => {
   if (pendingLearn == null || !frameGrey) return;
   const r = prev.getBoundingClientRect();
-  const cx = Math.round((e.clientX - r.left) * prev.width / r.width), cy = Math.round((e.clientY - r.top) * prev.height / r.height);
+  let cx = Math.round((e.clientX - r.left) * prev.width / r.width), cy = Math.round((e.clientY - r.top) * prev.height / r.height);
+  // measure the icon by its dark outline around the click; if the size differs, rescale and take the picture again
+  const box = outlineBox(cx, cy);
+  if (box && Math.abs(box.size - ICON) > 2) {
+    const old = ICON_PX; setIconPx(ICON_PX * box.size / ICON); takeArea();
+    const f = old / ICON_PX; cx = Math.round(box.cx * f); cy = Math.round(box.cy * f);
+    banner(`Icon size measured: ${ICON_PX} px. Learn your other buffs again at this size.`);
+  } else if (box) { cx = box.cx; cy = box.cy; }
   const x = Math.min(frameW - ICON, Math.max(0, Math.round(cx - ICON / 2))), y = Math.min(frameH - ICON, Math.max(0, Math.round(cy - ICON / 2)));
   const b = preset().buffs[pendingLearn];
   b.ref = Array.from(patchAt(x, y)); banner(`Learned ${b.name}`); pendingLearn = null; was = {}; save(); drawBuffs();
