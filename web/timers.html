@@ -32,7 +32,7 @@ input[type=number] { width:6rem; }
 .cand { display:flex; gap:.5rem; align-items:center; padding:.2rem .3rem; border-radius:6px; }
 .cand:hover { background:#0002; }
 .cand small { color:var(--muted); margin-left:auto; }
-#preview { width:100%; max-width:30rem; image-rendering:pixelated; border:1px solid var(--line); border-radius:6px; background:#0005; cursor:crosshair; }
+#preview { width:100%; max-width:30rem; image-rendering:auto; border:1px solid var(--line); border-radius:6px; background:#0005; cursor:crosshair; }
 #banner { position:fixed; left:50%; top:1rem; transform:translateX(-50%); background:var(--warn); color:#fff; padding:.7rem 1.2rem; border-radius:10px; font-size:1.1rem; font-weight:700; display:none; box-shadow:0 8px 24px #0008; z-index:10; cursor:pointer; }
 #banner.on { display:block; }
 #count { font-size:3rem; font-weight:800; font-variant-numeric:tabular-nums; text-align:center; min-height:3.5rem; }
@@ -714,8 +714,8 @@ function takeNative() {
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
   NW = Math.max(1, Math.round(sw * HALF)); NH = Math.max(1, Math.round(sh * HALF));
   nat.width = NW; nat.height = NH; nctx.drawImage(video, x0, y0, sw, sh, 0, 0, NW, NH);
-  const d = nctx.getImageData(0, 0, NW, NH).data; NG = new Float32Array(NW * NH);
-  for (let i = 0; i < NG.length; i++) NG[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
+  const d = nctx.getImageData(0, 0, NW, NH).data; NG = new Float32Array(NW * NH * 3);
+  for (let i = 0; i < NW * NH; i++) { NG[i * 3] = d[i * 4]; NG[i * 3 + 1] = d[i * 4 + 1]; NG[i * 3 + 2] = d[i * 4 + 2]; }
   // the preview shows the area at full resolution
   if (prev.width !== NW || prev.height !== NH) { prev.width = NW; prev.height = NH; }
   pctx.drawImage(nat, 0, 0);
@@ -744,18 +744,22 @@ async function loadTemplates(b) {
     if (!img) continue;
     const w = Math.max(8, Math.round(img.width / 4 * HALF)), c = document.createElement("canvas"); c.width = c.height = w;
     const cx = c.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, w);
-    const d = cx.getImageData(0, 0, w, w).data, g = new Float32Array(w * w), m = new Uint8Array(w * w);
-    for (let k = 0; k < g.length; k++) { g[k] = .3 * d[k * 4] + .59 * d[k * 4 + 1] + .11 * d[k * 4 + 2]; m[k] = d[k * 4 + 3] > 128 ? 1 : 0; }
+    const d = cx.getImageData(0, 0, w, w).data, g = new Float32Array(w * w * 3), m = new Uint8Array(w * w);
+    for (let k = 0; k < w * w; k++) { g[k * 3] = d[k * 4]; g[k * 3 + 1] = d[k * 4 + 1]; g[k * 3 + 2] = d[k * 4 + 2]; m[k] = d[k * 4 + 3] > 128 ? 1 : 0; }
     const over = b.frameLeft?.[x.f];   // edited by hand: what this frame means
     out.push({ f: x.f, t: x.t - t0, left: over ?? Math.max(0, tEnd - x.t), w, g, m, src: img.src });
   }
   b.px = Math.round(out[0]?.w / HALF) || b.px; return TPL[b.name] = out;
 }
+// Colour-aware, scale-free comparison: the icon and the screen spot are compared on the same grid (the frames are resampled
+// to the size found on screen), per colour channel with its own mean and contrast removed, so brightness, scaling blur and
+// small shifts in shade do not matter, only the pattern of colours. Score = correlation over the three channels together.
 function nccAt(tp, x, y) {
-  const w = tp.w; let n = 0, ma = 0, mb = 0;
-  for (let j = 0; j < w; j++) { const r = (y + j) * NW + x; for (let i = 0; i < w; i++) if (tp.m[j * w + i]) { ma += NG[r + i]; mb += tp.g[j * w + i]; n++; } }
-  if (!n) return 0; ma /= n; mb /= n; let num = 0, da = 0, db = 0;
-  for (let j = 0; j < w; j++) { const r = (y + j) * NW + x; for (let i = 0; i < w; i++) if (tp.m[j * w + i]) { const a = NG[r + i] - ma, c = tp.g[j * w + i] - mb; num += a * c; da += a * a; db += c * c; } }
+  const w = tp.w; let n = 0; const ma = [0, 0, 0], mb = [0, 0, 0];
+  for (let j = 0; j < w; j++) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i++) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { ma[c] += NG[p + c]; mb[c] += tp.g[q + c]; } n++; } }
+  if (!n) return 0; for (let c = 0; c < 3; c++) { ma[c] /= n; mb[c] /= n; }
+  let num = 0, da = 0, db = 0;
+  for (let j = 0; j < w; j++) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i++) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { const a = NG[p + c] - ma[c], e = tp.g[q + c] - mb[c]; num += a * e; da += a * a; db += e * e; } } }
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 // whole area: every 2nd pixel with a few frames, then the best spot exactly with all frames
@@ -775,13 +779,13 @@ const SCALED = {};
 function atSize(name, tpls, w) {
   const key = name + "@" + w; if (SCALED[key]) return SCALED[key];
   return SCALED[key] = tpls.map((tp) => {
-    const g = new Float32Array(w * w), m = new Uint8Array(w * w), k = tp.w / w;
+    const g = new Float32Array(w * w * 3), m = new Uint8Array(w * w), k = tp.w / w;
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
       // box average over the source pixels (cleaner than nearest when shrinking)
       const x0 = Math.floor(i * k), x1 = Math.max(x0 + 1, Math.floor((i + 1) * k)), y0 = Math.floor(j * k), y1 = Math.max(y0 + 1, Math.floor((j + 1) * k));
-      let sum = 0, n = 0, on = 0;
-      for (let y = y0; y < y1 && y < tp.w; y++) for (let x = x0; x < x1 && x < tp.w; x++) { sum += tp.g[y * tp.w + x]; on += tp.m[y * tp.w + x]; n++; }
-      g[j * w + i] = n ? sum / n : 0; m[j * w + i] = on * 2 > n ? 1 : 0;
+      const sum = [0, 0, 0]; let n = 0, on = 0;
+      for (let y = y0; y < y1 && y < tp.w; y++) for (let x = x0; x < x1 && x < tp.w; x++) { const q = (y * tp.w + x) * 3; sum[0] += tp.g[q]; sum[1] += tp.g[q + 1]; sum[2] += tp.g[q + 2]; on += tp.m[y * tp.w + x]; n++; }
+      const o = (j * w + i) * 3; for (let c = 0; c < 3; c++) g[o + c] = n ? sum[c] / n : 0; m[j * w + i] = on * 2 > n ? 1 : 0;
     }
     return { ...tp, w, g, m };
   });
@@ -1208,7 +1212,9 @@ $("addSel").addEventListener("click", () => {
 $("share").addEventListener("click", async () => {
   try {
     // icons change once a second: ask for 1 frame a second, which keeps the browser light
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1, max: 2 } }, audio: false });
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1, max: 2 }, width: { ideal: 7680 }, height: { ideal: 4320 }, resizeMode: "none" }, audio: false });
+    // full native resolution: without this Chrome may send a scaled-down screen
+    try { await stream.getVideoTracks()[0].applyConstraints({ width: { ideal: 7680 }, height: { ideal: 4320 }, resizeMode: "none" }); } catch {}
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
