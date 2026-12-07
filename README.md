@@ -1,5 +1,7 @@
 # MSClassic Wiki (hub, database and game data)
 
+> **How this is made:** I am a software developer (or1n). I build and learn in the open, and I use Claude (Anthropic) as a coding assistant: for drafting, reviewing and explaining code. I write, test and decide on every change myself. This is stated openly, not hidden.
+
 > The local database, API, Wiki web app and game data for everything MapleStory Classic: items by category, parameters, prices, listings, sales, buffs, NPC shops, formulas and guides.
 
 Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-hub-msclassic-wiki` · app, database and data in one place
