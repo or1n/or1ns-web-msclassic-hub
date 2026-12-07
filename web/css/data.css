@@ -19,3 +19,5 @@
 .sb-btn:hover:not(:disabled) { border-color: var(--accent, #e8912d); } .sb-btn:disabled { opacity: .55; cursor: default; }
 .sb-btn__fill { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--good, #2a7) 22%, transparent); z-index: 0; }
 .sb-btn > span, .sb-btn > strong { position: relative; z-index: 1; } .sb-btn small { opacity: .75; }
+.cov-btn { all: unset; display: block; cursor: pointer; border-radius: 6px; padding: 2px 4px; margin: -2px -4px; }
+.cov-btn:hover { background: color-mix(in srgb, var(--accent, #e8912d) 16%, transparent); } .cov-btn:focus-visible { outline: 2px solid var(--accent, Highlight); } .cov-btn:disabled { opacity: .5; cursor: progress; }

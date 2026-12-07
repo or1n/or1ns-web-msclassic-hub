@@ -192,6 +192,23 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     ];
     return send(req, res, 200, { updated: new Date().toISOString(), groups: rows, sources, totals: one("SELECT COUNT(*) AS items FROM items") });
   }
+  // One cell of the coverage table: the items of one kind that miss one field, with the ids each source needs.
+  //   /api/gap-ids?grp=Gloves&field=icons   (grp "All items" = every kind)
+  if (req.method === "GET" && p === "/api/gap-ids") {
+    const sp = new URL(req.url, "http://x").searchParams, grp = sp.get("grp") || "", field = sp.get("field") || "";
+    const MISSING = {
+      icons: "i.icon_url IS NULL OR i.icon_url = ''", meowdb_page: "i.meowdb_id IS NULL", has_level: "i.level IS NULL", has_job: "i.job IS NULL OR i.job = ''", has_game_id: "i.game_id IS NULL",
+      has_type: "COALESCE(i.site_sub,'') IN ('','Other')", has_card: "NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id)",
+      history: "NOT EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb')",
+      cozy_price: "NOT EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets')",
+      meso_price: "NOT EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch')",
+      listings: "NOT EXISTS (SELECT 1 FROM scans s WHERE s.item_id = i.id)", sales: "NOT EXISTS (SELECT 1 FROM sales y WHERE y.item_id = i.id)",
+    };
+    if (!MISSING[field]) return send(req, res, 400, { error: "unknown field" });
+    const all = !grp || grp === "All items";
+    const rows = db.prepare(`SELECT i.id, i.meowdb_id, i.game_id FROM items i WHERE (${MISSING[field]}) ${all ? "" : "AND COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ?"}`).all(...(all ? [] : [grp]));
+    return send(req, res, 200, { grp, field, total: rows.length, ids: rows.map((r) => r.id), meowdb_ids: rows.map((r) => r.meowdb_id).filter((x) => x != null), game_ids: rows.map((r) => r.game_id).filter((x) => x != null) });
+  }
   // What to scan: scrolls or equipment picked by category, class, level, stat and scroll tier, with what the hub already holds for each item.
   //   /api/scan-plan?scope=scrolls|equips&subs=Claw,Gloves&stats=critRate,critDmg&tiers=Greater,Chaos&job=Thief&lvMin=30&lvMax=60
   if (req.method === "GET" && p === "/api/scan-plan") {
