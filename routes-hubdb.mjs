@@ -84,11 +84,19 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => r.sub === sub);
     if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));
+    // every parameter of the scope: how many items hold it at all (a potion has no level or class) and how many of those have it
+    const npc = new Set(db.prepare("SELECT DISTINCT name_key FROM item_stats WHERE stat IN ('npc_price','npc_sell_back_per_unit') AND value IS NOT NULL").all().map((s) => s.name_key));
+    const nk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const hasLevel = (r) => r.top === "Equip" || /^(Throwing Star|Arrow|Bullet)$/.test(r.sub || "");
+    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null], npc: [(r) => npc.has(nk(r.name))], listings: [(r) => r.listings != null], card: [(r) => r.has_card], history: [(r) => r.has_history] };
+    const noPrice = new Set((Array.isArray(body.no_price) ? body.no_price : []).map((n) => String(n).toLowerCase()));
+    FIELDS.price[1] = (r) => !noPrice.has(String(r.name).toLowerCase());
+    const fields = Object.fromEntries(Object.entries(FIELDS).map(([k, [has, applies = () => true]]) => { const app = rows.filter(applies); return [k, { have: app.filter(has).length, total: app.length }]; }));
     const part = (has, idOf = (r) => r.id) => { const miss = rows.filter((r) => !has(r)); return { have: rows.length - miss.length, total: rows.length, ids: miss.map(idOf).filter((x) => x != null), no_id: miss.filter((r) => idOf(r) == null).length }; };
     return send(req, res, 200, {
-      scope: { top: top || null, sub: sub || null }, total: rows.length,
+      scope: { top: top || null, sub: sub || null }, total: rows.length, fields,
       icon: part((r) => !!r.icon_url),
-      price: part((r) => r.usual != null),
+      price: (() => { const skip = rows.filter((r) => noPrice.has(String(r.name).toLowerCase())).length, p = part((r) => r.usual != null || noPrice.has(String(r.name).toLowerCase())); return { ...p, have: p.have - skip, total: p.total - skip, skip }; })(),
       history: part((r) => r.has_history, (r) => r.meowdb_id),
       card: part((r) => r.has_card, (r) => r.meowdb_id),
     });

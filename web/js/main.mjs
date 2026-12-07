@@ -74,12 +74,8 @@ function drawTable() {
   ];
   const rowsNow = S.rows || [];
   const n = rowsNow.length;
-  const chips = PARAMS.map(([, label, has, applies]) => {
-    const app = rowsNow.filter(applies).length;
-    const ok = rowsNow.filter((r) => applies(r) && has(r)).length + (n - app);
-    const pct = n ? Math.round((ok / n) * 100) : 0;
-    return `<span class="scan-chip" title="${ok} of ${n} items have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
-  }).join("");
+  // counts for the whole (sub)category come from the hub (filled in by fillGapButtons), not from the 100 rows loaded so far
+  const chips = PARAMS.map(([key, label]) => `<span class="scan-chip" data-field="${key}"><small>${label}</small><b>…</b><span class="scan-bar"><i style="width:0%"></i></span><small></small></span>`).join("");
   const scope = `${esc(S.top || "All items")}${S.sub ? " · " + esc(S.sub) : ""}`;
   const actions = gapBar({ top: S.top || null, sub: S.sub || null });
   const panel = n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${scope}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span></div><div class="scan-panel__params">${chips}</div>${actions}</div>` : "";
@@ -105,18 +101,26 @@ function gapBar(scope) {
       <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
       <button class="btn btn--sm" type="button" data-gap="history" title="Price history from meowdb, through the extension">Get price history</button>
       <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
-      <a class="btn btn--sm btn--ghost" href="https://cozy.markets/items" target="_blank" rel="noopener">cozy.markets ↗</a>
-      <a class="btn btn--sm btn--ghost" href="https://meowdb.com/msclassic/item-db" target="_blank" rel="noopener">meowdb ↗</a>
       <span class="small muted" data-gap-msg role="status"></span></div>`;
 }
 async function fillGapButtons() {
   const label = { icon: "Get icons", price: "Get price", history: "Get price history", card: "Get parameters" };
   for (const bar of document.querySelectorAll("[data-gaps]")) {
     try { bar._gaps = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: bar.dataset.scope }).then((x) => x.json()); } catch { continue; }
+    // parameter chips of the same panel: the real count of items that have it, of the items that can have it
+    bar.closest(".scan-panel")?.querySelectorAll("[data-field]").forEach((c) => {
+      const f = bar._gaps.fields?.[c.dataset.field]; if (!f) return;
+      if (!f.total) { c.hidden = true; return; }
+      const pct = Math.round((100 * f.have) / f.total);
+      c.querySelector("b").textContent = pct + "%"; c.querySelector("i").style.width = pct + "%";
+      c.querySelector("small:last-child").textContent = `${fmt(f.have)} of ${fmt(f.total)}`;
+      c.title = `${fmt(f.have)} of the ${fmt(f.total)} items that can have it`;
+    });
     bar.querySelectorAll("[data-gap]").forEach((b) => {
       const g = bar._gaps[b.dataset.gap]; if (!g) return;
       const pct = g.total ? Math.round((100 * g.have) / g.total) : 100;
       b.textContent = `${label[b.dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
+      b.title = `${fmt(g.have)} of ${fmt(g.total)} items have it${g.ids.length ? `; ${fmt(g.ids.length)} to fetch` : ""}${g.skip ? `; ${fmt(g.skip)} cannot have it (not sold or no source)` : ""}`;
       b.disabled = !g.ids.length;
       if (g.no_id) b.title += ` · ${g.no_id} of the missing items have no meowdb id yet`;
     });
@@ -125,20 +129,25 @@ async function fillGapButtons() {
 async function runGap(kind, say, GAPS) {
   const g = GAPS?.[kind]; if (!g?.ids.length) return say("Nothing to fetch here.");
   const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+  let summary = "";
   if (kind === "icon") {
-    let done = 0;
-    for (const part of chunk(g.ids, 300)) {
-      const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: part, limit: 300 }) }).then((x) => x.json());
-      done += part.length; say(`Icons: ${fmt(done)} of ${fmt(g.ids.length)} tried, ${fmt(r.found)} found this round (${fmt(r.meowdb)} from meowdb)`);
+    let done = 0, found = 0, meow = 0;
+    for (const part of chunk(g.ids, 100)) {
+      say(`Icons: looking up ${fmt(done + 1)}–${fmt(done + part.length)} of ${fmt(g.ids.length)} on maplestory.io (meowdb when it has none)…`);
+      const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: part, limit: part.length }) }).then((x) => x.json());
+      done += part.length; found += r.found || 0; meow += r.meowdb || 0;
     }
+    summary = `Icons: ${fmt(found)} of ${fmt(g.ids.length)} found (${fmt(meow)} from meowdb); ${fmt(g.ids.length - found)} have no picture on maplestory.io or meowdb under this name.`;
   } else {
-    const job = { price: ["items-scan", "ids", 60], history: ["history-scan", "meowdb_ids", 100], card: ["card-scan", "meowdb_ids", 100] }[kind];
-    const parts = chunk(g.ids, job[2]); let i = 0;
-    for (const part of parts) {
-      i++; await getNewData({ kind: job[0], params: { [job[1]]: part } }, { onProgress: (t) => say(`Part ${i} of ${parts.length}: ${t}`) });
-    }
+    // one job with every missing item: the extension paces it and shows "n of N"; splitting it made only the first part run
+    const job = { price: ["items-scan", "ids"], history: ["history-scan", "meowdb_ids"], card: ["card-scan", "meowdb_ids"] }[kind];
+    const r = await getNewData({ kind: job[0], params: { [job[1]]: g.ids } }, { onProgress: (t) => say(t) });
+    const res = r?.result || r || {};
+    summary = `Done: ${fmt(res.count ?? 0)} of ${fmt(g.ids.length)} saved${res.failed?.length || res.skipped?.length ? `, ${fmt((res.failed || res.skipped).length)} failed (try again later)` : ""}.`;
   }
-  say("Done. Reloading the table with the new data.");
+  say(summary + " Updating…");
+  await fillGapButtons();
+  say(summary);
   const v = document.querySelector(".view.is-active")?.id?.replace("view-", "");
   if (v === "items") { await loadItems(); drawTable(); } else if (v) switchView(v);
 }
@@ -184,7 +193,9 @@ async function openItem(id) {
 // ---------- buffs ----------
 async function renderBuffs() {
   const { buffs } = await get("/api/buffs");
-  $("#view-buffs").innerHTML = tile("Buffs", scanPanel("Buffs", buffs, buffs.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Duration", (r) => r.duration_min != null]], { names: buffs.map((b) => b.name) }) + table({ columns: [
+  // a buff nobody can buy or loot (GM and inkwell buffs, Cider with no known source) has no market price: it never counts as missing one
+  const sold = (b) => !/\b(GM|inkwell)\b/i.test(b.name) && (b.buy.length > 0 || b.drops.length > 0 || b.price != null);
+  $("#view-buffs").innerHTML = tile("Buffs", scanPanel("Buffs", buffs, buffs.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null, sold], ["Duration", (r) => r.duration_min != null]], { names: buffs.map((b) => b.name), no_price: buffs.filter((b) => !sold(b)).map((b) => b.name) }) + table({ columns: [
     { key: "name", label: "Buff", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` },
     { key: "effects", label: "Effect", cell: (r) => esc(r.effects.map((e) => `${e.label} +${e.value}${e.pct ? "%" : ""}`).join(", ")), value: (r) => r.effects[0]?.value ?? 0 },
     { key: "duration_min", label: "Lasts", num: true, cell: (r) => r.duration_min + " min" },
@@ -218,11 +229,15 @@ async function renderCrates() {
 function missingBtn(missing) { return missing ? `<button class="btn btn--sm" data-missing="${esc(missing)}" type="button">Get missing data</button>` : ""; }
 function scanPanel(title, rows, total, fields, missing = "") {
   const n = rows.length;
-  const chips = fields.map(([label, has, applies]) => {
+  // with a scope, icon and price are counted by the hub on the buttons below: no second, different number above them
+  const scopedNow = missing && typeof missing === "object";
+  const chips = fields.filter(([label]) => !(scopedNow && /^(Icon|Price)$/.test(label))).map(([label, has, applies]) => {
+    // the real count: rows that have it, of the rows that can have it (rows that cannot are left out, never counted as done)
     const app = applies ? rows.filter(applies).length : n;
-    const ok = rows.filter((r) => (!applies || applies(r)) && has(r)).length + (n - app);
-    const pct = n ? Math.round((ok / n) * 100) : 0;
-    return `<span class="scan-chip" title="${ok} of ${n} rows have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
+    if (!app) return "";
+    const ok = rows.filter((r) => (!applies || applies(r)) && has(r)).length;
+    const pct = Math.round((ok / app) * 100);
+    return `<span class="scan-chip" title="${ok} of the ${app} rows that can have it"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${fmt(ok)} of ${fmt(app)}</small></span>`;
   }).join("");
   // `missing` is a scope ({ names } or { ids }) for the per-table buttons, or a word for a source with no automatic fetch (skills)
   const scoped = missing && typeof missing === "object";
