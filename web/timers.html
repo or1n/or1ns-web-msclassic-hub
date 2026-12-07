@@ -261,7 +261,23 @@ function setIconPx(px) {
   const el = document.getElementById("iconPx"); if (el) el.value = ICON_PX;
   if (typeof pos !== "undefined") { pos = {}; lastLook = {}; }
 }
-function takeArea() {
+// The game can run at any resolution (800x600 up to 3840x2160, windowed or full screen), so icon size is never assumed:
+// when the learned icons are not found, every size from 16 to 72 px is tried and the best match wins (normalised
+// cross-correlation compares the pattern of light and dark, so the exact pixels and brightness do not matter).
+let lastScaleSweep = 0;
+function sweepScale(refs) {
+  if (!refs.length || Date.now() - lastScaleSweep < 30000) return false;
+  lastScaleSweep = Date.now();
+  const keep = ICON_PX; let best = { score: -1, px: keep };
+  for (let px = 16; px <= 72; px += 2) {
+    ICON_PX = px; if (!takeArea(true)) break;
+    for (const r of refs) { const h = find(r); if (h.score > best.score) best = { score: h.score, px }; }
+  }
+  ICON_PX = keep;
+  if (best.score >= THRESHOLD && best.px !== keep) { setIconPx(best.px); takeArea(); banner(`Icon size found: ${best.px} px (game resolution changed)`); return true; }
+  takeArea(); return false;
+}
+function takeArea(quiet = false) {
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return false;
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
   const k = ICON / ICON_PX, w = Math.max(ICON, Math.round(sw * k)), h = Math.max(ICON, Math.round(sh * k));
@@ -269,6 +285,7 @@ function takeArea() {
   const d = gctx.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
   frameGrey = g; frameW = w; frameH = h;
+  if (quiet) return true;
   if (prev.width !== w || prev.height !== h) { prev.width = w; prev.height = h; }
   pctx.drawImage(grab, 0, 0);
   return true;
@@ -519,6 +536,9 @@ async function tick() {
   if (busy || !takeArea()) return; busy = true;
   try {
     const buffs = preset().buffs;
+    // nothing seen for a while although buffs are learned: maybe the resolution changed, so look for the icons at other sizes
+    const learned = buffs.filter((b) => b.ref && !b.off);
+    if (learned.length && !rec && !buffs.some((b, i) => was[i]) && Date.now() - (window.__lastSeen || 0) > 15000) sweepScale(learned.map((b) => Float32Array.from(b.ref)));
     for (let i = 0; i < buffs.length; i++) {
       const b = buffs[i];
       if (b.off) { setStatus(i, "grey", "off"); continue; }
@@ -529,7 +549,7 @@ async function tick() {
       if (pos[i]) { p = patchAt(pos[i].x, pos[i].y); present = stillThere(b, p, lastLook[i]); }
       if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
       if (present) {
-        miss[i] = 0; lastLook[i] = p; if (!was[i]) upSince[i] = Date.now();
+        miss[i] = 0; lastLook[i] = p; if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         clearInterval(nags[i]); delete nags[i];
         let t = readTime(b, p);
         // no digit read: predict from the recorded duration and when it came up
