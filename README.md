@@ -30,7 +30,7 @@ Node.js 22+, SQLite, vanilla JavaScript on the shared UI.
 | Repo | Relation |
 | --- | --- |
 | [or1ns-web-hub](https://github.com/or1n/or1ns-web-hub) | umbrella: links every repo as a submodule |
-| [or1ns-web-hub-shared](https://github.com/or1n/or1ns-web-hub-shared) | used by this repo (UI and UX) |
+| [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | used by this repo (UI and UX) |
 | [or1ns-web-msclassic-sin-builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder), [scroll-lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab), [nx-portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio), [potions](https://github.com/or1n/or1ns-web-msclassic-potions) | use this repo |
 | [or1ns-web-msclassic-market-chromium-extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) | fills this repo with captured pages |
 
