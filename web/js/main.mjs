@@ -10,7 +10,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const HUB = "http://127.0.0.1:8770";
 const get = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); };
 const status = (t) => { $("#status").textContent = t; };
-const icon = (i, cls = "") => (i.icon_url ? `<img class="${cls}" src="${esc(HUB + i.icon_url)}" alt="" loading="lazy">` : `<span class="noicon ${cls}" title="No icon yet">?</span>`);
+const iconSrc = (u) => (/^https?:/.test(u) ? u : HUB + u);   // icons from meowdb or cozy are full links; ours are relative
+const icon = (i, cls = "") => (i.icon_url ? `<img class="${cls}" src="${esc(iconSrc(i.icon_url))}" alt="" loading="lazy">` : `<span class="noicon ${cls}" title="No icon yet">?</span>`);
 
 const S = { open: new Set(["Equip"]), top: "Equip", sub: null, q: "", job: "", lvmin: "", lvmax: "", only: "", sort: "name", dir: "asc", offset: 0, limit: 100, rows: [], total: 0, tree: null };
 
