@@ -114,7 +114,6 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <button id="stop" type="button" disabled>Stop</button>
       <label>Sound <select id="sound"></select></label>
       <button id="test" type="button">Test sound</button>
-      <label><span><input id="speak" type="checkbox"> Also say it out loud</span></label>
     </div>
     <div class="row">
       <label class="grow">Repeat the recast sound every
@@ -122,6 +121,9 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       </label>
       <label>ms <input id="repeatMs" type="number" min="250" max="10000" step="50"></label>
       <output id="repeatOut" class="note"></output>
+    </div>
+    <div class="row">
+      <label>Pause between voice repeats (after it is fully said) ms <input id="voiceMs" type="number" min="0" max="20000" step="100"></label>
     </div>
     <p class="note" id="shareNote">Pick the MapleStory window in the dialog. Choose "Window", not "Entire screen", if you can.</p>
     <details id="areaBox">
@@ -145,7 +147,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       </div>
     </details>
     <canvas id="preview" width="10" height="10" aria-label="Watched area of the window"></canvas>
-    <div id="count" aria-live="polite"></div>
+    <div id="count" hidden></div>
   </section>
 
   <section class="card" aria-label="Preset">
@@ -314,7 +316,7 @@ const playTone = (tone) => { if (tone !== "none") play(SOUNDS[tone] || SOUNDS.ch
 function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove("on"), 8000); }
 const nags = {};
 const nagFn = {}, stops = {};
-function endAlert(i) { clearInterval(nags[i]); delete nags[i]; delete nagFn[i]; clearTimeout(stops[i]); delete stops[i]; }
+function endAlert(i) { const had = i in nags || i in voices; clearInterval(nags[i]); delete nags[i]; clearTimeout(voices[i]); delete voices[i]; if (had) { try { speechSynthesis.cancel(); } catch {} clearAlert(preset().buffs[i]?.name || ""); } delete nagFn[i]; clearTimeout(stops[i]); delete stops[i]; }
 function stopNags() { for (const k of Object.keys(nags)) endAlert(k); $("banner").classList.remove("on"); }
 $("banner").addEventListener("click", stopNags);
 $("test").addEventListener("click", () => { playChosen(); banner("Test: this is the recast sound"); });
@@ -493,7 +495,7 @@ if (recCfg.gone == null || recCfg.autoStop !== undefined) { recCfg.gone = 0; del
 const cfgOf = (b) => ({
   key: b?.hotkey ?? recCfg.key, secs: b?.recSecs ?? recCfg.secs, every: b?.recEvery ?? recCfg.every, stop: b?.alertStop ?? 0,
   // alerts: each can be on or off per buff; sound "none" = silent
-  sound: b?.soundOn !== false, voice: b?.voiceOn ?? $("speak").checked, visual: b?.visualOn !== false,
+  sound: b?.soundOn !== false, voice: b?.voiceOn ?? false, visual: b?.visualOn !== false,
   tone: b?.sound || soundSel.value || "chime", voiceName: b?.voiceName || "", pitch: b?.pitch ?? 1, rate: b?.rate ?? 1,
 });
 const saveRecCfg = () => { try { localStorage.setItem(REC_CFG_KEY, JSON.stringify(recCfg)); } catch {} };
@@ -701,7 +703,7 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
 // gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
-const GONE_MS = 2500, TICK_MS = 1000;
+const GONE_MS = 0, TICK_MS = 200;
 let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false;
@@ -936,23 +938,35 @@ function runCommand(c) {
 function countdownStep(b, secs) {
   const c = cfgOf(b);
   if (c.sound) play(TICK);
-  $("count").textContent = `${b.name}: ${secs}`;
   if (c.visual) postAlert(`${b.name} ${secs}`, b.name, b.icon || b.full || "", c.key);
 }
 // ---- recast: sound that repeats until the icon is back, banner, speech, overlay alert ----
+// The sound repeats every "repeat" ms; the voice is said fully, then waits its own pause; the overlay stays on the game
+// until the buff is up again. The buff's stop time ends all three.
+const voices = {};
+function sayThen(text, c, done) {
+  if (!("speechSynthesis" in window)) return;
+  try { const u = new SpeechSynthesisUtterance(text); u.pitch = c.pitch; u.rate = c.rate; const v = speechSynthesis.getVoices().find((x) => x.name === c.voiceName); if (v) u.voice = v; u.onend = done; u.onerror = done; speechSynthesis.speak(u); } catch {}
+}
 function recast(name, i) {
   const text = `Recast ${name}`, b = preset().buffs[i], c = cfgOf(b);
-  banner(text); $("count").textContent = text;
-  if (c.voice) say(text, c);
-  // the sound and the overlay repeat together until the buff is back (or the buff's stop time), so the alert never ends before the sound
-  const fire = () => { if (c.sound) playTone(c.tone); if (c.visual) postAlert(text, name, b?.icon || b?.full || "", c.key); };
-  endAlert(i); nagFn[i] = fire; fire(); nags[i] = setInterval(fire, repeatMs);
+  endAlert(i);
+  const fire = () => { if (c.sound) playTone(c.tone); };
+  nagFn[i] = fire; fire(); nags[i] = setInterval(fire, repeatMs);
+  if (c.voice) { const loop = () => { if (!(i in nags)) return; voices[i] = setTimeout(() => { if (i in nags) sayThen(text, c, loop); }, voiceMs); }; voices[i] = 0; sayThen(text, c, loop); }
+  if (c.visual) postAlert(text, name, b?.icon || b?.full || "", c.key, true);
   if (c.stop > 0) stops[i] = setTimeout(() => endAlert(i), c.stop * 1000);
 }
 // The hub passes the alert to BWatcher, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
-async function postAlert(text, buff = "", icon = "", key = "") {
-  try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon: icon && !icon.startsWith("data:") ? new URL(icon, location.href).href : icon, key }) }); } catch {}
+async function postAlert(text, buff = "", icon = "", key = "", hold = false) {
+  try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon: icon && !icon.startsWith("data:") ? new URL(icon, location.href).href : icon, key, hold }) }); } catch {}
 }
+// the buff is up again (or its stop time came): the overlay goes away
+function clearAlert(buff) { fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clear: true, buff }) }).catch(() => {}); }
+let voiceMs = 1500;
+try { voiceMs = Number(localStorage.getItem("msc.buffWatch.voiceMs")) || 1500; } catch {}
+$("voiceMs").value = voiceMs;
+$("voiceMs").addEventListener("change", (e) => { voiceMs = Math.max(0, Number(e.target.value) || 0); try { localStorage.setItem("msc.buffWatch.voiceMs", String(voiceMs)); } catch {} });
 
 // ---- repeat delay: slider and millisecond box, kept in this browser ----
 let repeatMs = 2500;

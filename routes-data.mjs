@@ -110,10 +110,11 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   // Buff alerts: the Buff Watch page posts one when a buff is gone; the overlay window polls the latest one.
   if (req.method === "POST" && p === "/api/overlay/alert") {
     const body = JSON.parse(await readBody(req));
-    const text = String(body?.text ?? "").slice(0, 120);
-    if (!text) return send(req, res, 400, { error: "text required" });
+    const text = String(body?.text ?? "").slice(0, 120), clear = !!body?.clear;
+    if (!text && !clear) return send(req, res, 400, { error: "text required" });
     const icon = String(body?.icon ?? "");
-    overlayAlert = { id: ++overlayAlertSeq, text, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "", at: Date.now() };
+    // hold: stays on the game until a clear for the same buff comes
+    overlayAlert = { id: ++overlayAlertSeq, text, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "", hold: !!body?.hold, clear, at: Date.now() };
     broadcast("app", "alert", overlayAlert);
     return send(req, res, 200, { ok: true, id: overlayAlert.id });
   }
