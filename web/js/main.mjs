@@ -149,6 +149,18 @@ async function renderCrates() {
   drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
 }
 
+// The scan panel for any table: how many rows, and the share of rows that have each field. A row that does not hold a field counts as complete.
+function scanPanel(title, rows, total, fields) {
+  const n = rows.length;
+  const chips = fields.map(([label, has, applies]) => {
+    const app = applies ? rows.filter(applies).length : n;
+    const ok = rows.filter((r) => (!applies || applies(r)) && has(r)).length + (n - app);
+    const pct = n ? Math.round((ok / n) * 100) : 0;
+    return `<span class="scan-chip" title="${ok} of ${n} rows have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
+  }).join("");
+  return n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(title)}</b> <span class="muted small">${fmt(n)} of ${fmt(total ?? n)} rows</span> <a class="btn btn--sm" href="/hub/data.html">Get missing data</a></div><div class="scan-panel__params">${chips}</div></div>` : "";
+}
+
 // ---------- crafting recipes ----------
 async function renderCrafting() {
   const host = $("#view-crafting");
@@ -156,7 +168,7 @@ async function renderCrafting() {
   const st = { key: "level", dir: 1 }; let disc = "";
   const cols = [{ key: "name", label: "Recipe", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
     { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x) => `<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${esc(x.name)} ×${x.qty}</span>`).join("<br>"), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.cost))}</span>` }];
-  const draw = () => { $("#cf-table").innerHTML = table({ columns: cols, rows: d.recipes.filter((r) => !disc || r.discipline === disc), sort: st }); };
+  const draw = () => { const rs = d.recipes.filter((r) => !disc || r.discipline === disc); $("#cf-table").innerHTML = scanPanel(disc || "All recipes", rs, d.recipes.length, [["Icon", (r) => !!r.icon_url], ["Ingredients with icon", (r) => r.ingredients.every((x) => x.icon_url), (r) => r.ingredients.length > 0], ["Fee", (r) => r.cost != null]]) + table({ columns: cols, rows: rs, sort: st }); };
   host.innerHTML = tile("Crafting recipes", `<div class="chips-row" id="cf-disc">${["", ...new Set(d.recipes.map((r) => r.discipline))].map((x) => `<button type="button" class="chip-btn${x === "" ? " is-on" : ""}" data-disc="${esc(x)}">${x || "All"}</button>`).join("")}</div><div id="cf-table"></div>`, { sub: `${d.recipes.length} recipes (level 10 is not open yet). Source: meowdb.` });
   draw(); bindSort($("#cf-table"), st, draw);
   $("#cf-disc").addEventListener("click", (e) => { const b = e.target.closest("[data-disc]"); if (!b) return; disc = b.dataset.disc; $("#cf-disc").querySelectorAll(".chip-btn").forEach((x) => x.classList.toggle("is-on", x === b)); draw(); });
@@ -176,7 +188,7 @@ async function renderShops() {
   const towns = [...new Set(rows.map((r) => r.town).filter(Boolean))].sort();
   const draw = () => {
     const shown = rows.filter((r) => (kind === "all" || (kind === "citizen" ? r.rank !== "—" : r.rank === "—")) && (area === "all" || r.town === area));
-    $("#sh-table").innerHTML = table({ columns: cols, rows: shown, sort: st });
+    $("#sh-table").innerHTML = scanPanel(kind === "all" ? "All shops" : kind === "citizen" ? "Citizenship shops" : "Regular shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", (r) => kind === "citizen"]]) + table({ columns: cols, rows: shown, sort: st });
     $("#sh-count").textContent = `${shown.length} items shown`;
   };
   host.innerHTML = tile("NPC shops", `<div class="filters" id="sh-filters"><span class="seg" role="group" aria-label="Kind of shop"><button type="button" class="seg__btn is-active" data-kind="all">All</button><button type="button" class="seg__btn" data-kind="citizen">Citizenship</button><button type="button" class="seg__btn" data-kind="regular">Regular</button></span><label class="field"><span class="field__label">Area (town)</span><select id="sh-area"><option value="all">All areas</option>${towns.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></label><span id="sh-count" class="small muted"></span></div><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` });
