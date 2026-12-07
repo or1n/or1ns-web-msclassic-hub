@@ -145,7 +145,7 @@ async function renderCrates() {
   const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => esc(day(r.released)), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? +(r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => esc(r.crates.join(", ")) }];
   host.innerHTML = tile("Crates", '<div id="cr-table"></div>', { sub: "From nexon.com: each crate ran for two weeks (7 days to open afterwards). Items stay in the game for good and can be sold when unworn." })
     + tile("Items", '<div id="ci-table"></div>', { sub: `${idx.items.length} items from ${idx.crates.length} crate runs.` });
-  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = table({ columns: icols, rows: idx.items, sort: si }); };
+  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = scanPanel("Cash shop items", idx.items, idx.items.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null || r.usual != null], ["Level", (r) => r.level != null, (r) => r.level != null]]) + table({ columns: icols, rows: idx.items, sort: si }); };
   drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
 }
 
