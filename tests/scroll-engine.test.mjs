@@ -13,8 +13,9 @@ const raw = m.price(0, 21).value;
 assert.ok(raw < 50000, `interpolated 0 slots +1 should stay near 30K, got ${raw}`);
 
 // cost to make: never more than a clean item plus one 100% scroll
-const strict = strictMarket(m, { scrolls });
+const strict = strictMarket(m, { scrolls, capByMake: true });
 const v = strict.price(0, 21).value;
+assert.ok(strictMarket(m, { scrolls }).price(0, 21).value >= v, "without capByMake there is no ceiling from the make cost");
 assert.ok(v <= 50000 + 55000, `0 slots +1 capped by clean + one 100% scroll, got ${v}`);
 assert.equal(strict.price(7, 20).value, 50000, "a listed clean item keeps its price");
 console.log("scroll engine: passed", Math.round(raw), Math.round(v));

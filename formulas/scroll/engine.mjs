@@ -194,10 +194,12 @@ export function makeCost(listed, scrolls = []) {
     return best;
   };
 }
-export function strictMarket(market, { npc = 0, estimates = true, scrolls = [] } = {}) {
+// capByMake: off by default. A clean item can be listed far below its worth, and the 100% scroll price is not always known or
+// considered by buyers, so "clean + sure scrolls" is a hint, not a hard ceiling. Turn it on only where both prices are reliable.
+export function strictMarket(market, { npc = 0, estimates = true, scrolls = [], capByMake = false } = {}) {
   const listed = market.cells.filter((c) => c.n >= 3).map((c) => ({ s: c.s, g: c.g, v: market.price(c.s, c.g).value })).filter((c) => c.v != null);
   const cache = new Map();
-  const made = makeCost(listed, scrolls);
+  const made = capByMake ? makeCost(listed, scrolls) : () => Infinity;
   const cap = (s, g, v) => Math.min(v, made(s, g), ...listed.filter((c) => c.s >= s && c.g >= g && !(c.s === s && c.g === g)).map((c) => c.v));
   return { ...market, npc, price: (s, g) => {
     const p = market.price(s, g);
