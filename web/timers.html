@@ -758,22 +758,24 @@ async function loadTemplates(b) {
 // Colour-aware, scale-free comparison: the icon and the screen spot are compared on the same grid (the frames are resampled
 // to the size found on screen), per colour channel with its own mean and contrast removed, so brightness, scaling blur and
 // small shifts in shade do not matter, only the pattern of colours. Score = correlation over the three channels together.
-function nccAt(tp, x, y) {
+function nccAt(tp, x, y, st = 1) {
   const w = tp.w; let n = 0; const ma = [0, 0, 0], mb = [0, 0, 0];
-  for (let j = 0; j < w; j++) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i++) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { ma[c] += NG[p + c]; mb[c] += tp.g[q + c]; } n++; } }
+  for (let j = 0; j < w; j += st) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i += st) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { ma[c] += NG[p + c]; mb[c] += tp.g[q + c]; } n++; } }
   if (!n) return 0; for (let c = 0; c < 3; c++) { ma[c] /= n; mb[c] /= n; }
   let num = 0, da = 0, db = 0;
-  for (let j = 0; j < w; j++) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i++) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { const a = NG[p + c] - ma[c], e = tp.g[q + c] - mb[c]; num += a * e; da += a * a; db += e * e; } } }
+  for (let j = 0; j < w; j += st) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i += st) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { const a = NG[p + c] - ma[c], e = tp.g[q + c] - mb[c]; num += a * e; da += a * a; db += e * e; } } }
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
-// whole area: every 2nd pixel with a few frames, then the best spot exactly with all frames
+// Whole area, cheap: places every ~1/8 icon apart with every 3rd pixel of one frame; then the best few places exactly
+// with all frames. Near the last place: a few pixels around it, exactly.
 function searchTpl(tpls, near = null) {
   const w = tpls[0].w; let best = { s: -1, x: 0, y: 0, k: 0 };
-  const xs = near ? [near.x - 2, near.x + 2] : [0, NW - w], ys = near ? [near.y - 2, near.y + 2] : [0, NH - w], step = near ? 1 : 2;
-  const some = near ? tpls : tpls.filter((_, k) => k % Math.ceil(tpls.length / 4) === 0);
-  for (let y = Math.max(0, ys[0]); y <= Math.min(NH - w, ys[1]); y += step) for (let x = Math.max(0, xs[0]); x <= Math.min(NW - w, xs[1]); x += step)
-    for (let k = 0; k < some.length; k++) { const sc = nccAt(some[k], x, y); if (sc > best.s) best = { s: sc, x, y, k: tpls.indexOf(some[k]) }; }
-  if (!near && best.s > 0) return searchTpl(tpls, best);
+  const exact = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0); y <= Math.min(NH - w, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(NW - w, x1); x++) for (let k = 0; k < tpls.length; k++) { const sc = nccAt(tpls[k], x, y); if (sc > best.s) best = { s: sc, x, y, k }; } };
+  if (near) { exact(near.x - 2, near.x + 2, near.y - 2, near.y + 2); return best; }
+  const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 3 : 1, mid = tpls[Math.floor(tpls.length / 2)], top = [];
+  for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { const sc = Math.max(nccAt(tpls[0], x, y, sub), nccAt(mid, x, y, sub)); top.push({ sc, x, y }); }
+  top.sort((a, b) => b.sc - a.sc);
+  const h = Math.ceil(st / 2); for (const c of top.slice(0, 3)) exact(c.x - h, c.x + h, c.y - h, c.y + h);
   return best;
 }
 const MATCH = .8;   // the countdown numbers look alike on every icon; the sprite behind them must match too
@@ -1255,9 +1257,9 @@ $("addSel").addEventListener("click", () => {
 $("share").addEventListener("click", async () => {
   try {
     // icons change once a second: ask for 1 frame a second, which keeps the browser light
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 }, resizeMode: "none" }, audio: false });
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 10, max: 15 }, resizeMode: "none" }, audio: false });
     // full native resolution: without this Chrome may send a scaled-down screen
-    try { await stream.getVideoTracks()[0].applyConstraints({ resizeMode: "none", frameRate: { ideal: 15, max: 30 } }); } catch {}
+    try { await stream.getVideoTracks()[0].applyConstraints({ resizeMode: "none", frameRate: { ideal: 10, max: 15 } }); } catch {}
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
