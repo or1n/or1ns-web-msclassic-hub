@@ -54,7 +54,28 @@ function drawTable() {
     { key: "flags", label: "Data", cell: (r) => `${r.has_card ? '<span class="pill pill--ok" title="meowdb card">card</span> ' : ""}${r.has_history ? '<span class="pill pill--ok" title="market history">history</span>' : ""}`, value: (r) => (r.has_card ? 1 : 0) + (r.has_history ? 1 : 0) },
   ];
   const sorts = { key: S.sort, dir: S.dir === "asc" ? 1 : -1 };
-  $("#items-table").innerHTML = table({ columns: cols, rows: S.rows, sort: null, empty: "No item matches these filters." });
+  // the scan panel: how many items, and for each parameter the share that has it. An item that does not hold a parameter at all
+  // (a potion has no level or class) counts as complete for that parameter, so it never drags the share down.
+  const PARAMS = [
+    ["icon", "Icon", (r) => !!r.icon_url, () => true],
+    ["level", "Level", (r) => r.level != null, (r) => !/^(Use|Etc|Setup|Cash)$/.test(String(r.group || ""))],
+    ["job", "Class", (r) => !!r.job, (r) => !/^(Use|Etc|Setup|Cash)$/.test(String(r.group || ""))],
+    ["price", "Usual price", (r) => r.usual != null, () => true],
+    ["npc", "NPC price", (r) => r.npc_price != null, () => true],
+    ["listings", "Listings", (r) => r.listings != null, () => true],
+    ["card", "meowdb card", (r) => !!r.has_card, () => true],
+    ["history", "History", (r) => !!r.has_history, () => true],
+  ];
+  const rowsNow = S.rows || [];
+  const n = rowsNow.length;
+  const chips = PARAMS.map(([, label, has, applies]) => {
+    const app = rowsNow.filter(applies).length;
+    const ok = rowsNow.filter((r) => applies(r) && has(r)).length + (n - app);
+    const pct = n ? Math.round((ok / n) * 100) : 0;
+    return `<span class="scan-chip" title="${ok} of ${n} items have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
+  }).join("");
+  const panel = n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(S.top || "All items")}${S.sub ? " · " + esc(S.sub) : ""}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span> <a class="btn btn--sm" href="/hub/data.html">Get missing data</a></div><div class="scan-panel__params">${chips}</div></div>` : "";
+  $("#items-table").innerHTML = panel + table({ columns: cols, rows: S.rows, sort: null, empty: "No item matches these filters." });
   const tb = $("#items-table table"); if (!tb) return;
   tb.querySelectorAll("tbody tr").forEach((tr, i) => { tr.classList.add("row-click"); tr.tabIndex = 0; tr.dataset.id = S.rows[i].id; });
   tb.querySelectorAll("th .tt-sort").forEach((b) => b.addEventListener("click", async () => { const k = b.dataset.sort; S.dir = S.sort === k && S.dir === "asc" ? "desc" : "asc"; S.sort = k; await loadItems(); drawTable(); }));

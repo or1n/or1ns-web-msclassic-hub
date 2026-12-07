@@ -23,3 +23,12 @@
 .ref-text { white-space: pre-wrap; font-family: var(--font-mono); font-size: var(--text-xs); max-height: 70vh; overflow: auto; padding: var(--space-3); background: var(--bg-2); }
 .more-row { display: flex; justify-content: center; padding: var(--space-3); }
 .cat-chev { display: inline-block; width: .45rem; height: .45rem; margin-right: .5rem; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; } .cat-chev.is-open { transform: rotate(45deg); }
+
+/* scan panel above a table: the share of items with each parameter (items that do not hold one count as complete) */
+.scan-panel { display: grid; gap: .5rem; margin-bottom: .6rem; padding: .6rem .7rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.scan-panel__head { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: center; }
+.scan-panel__params { display: flex; flex-wrap: wrap; gap: .4rem; }
+.scan-chip { display: grid; grid-template-columns: auto auto 4rem auto; gap: .3rem; align-items: center; padding: .25rem .5rem; border: 1px solid var(--border); border-radius: 999px; font-size: var(--text-xs); }
+.scan-chip b { font-variant-numeric: tabular-nums; }
+.scan-bar { height: .35rem; border-radius: 99px; background: var(--border); overflow: hidden; }
+.scan-bar i { display: block; height: 100%; background: var(--accent); }
