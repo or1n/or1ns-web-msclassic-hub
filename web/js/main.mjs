@@ -166,9 +166,11 @@ async function renderCrafting() {
 async function renderShops() {
   const host = $("#view-shops");
   let d; try { d = await get("/api/npc-shops"); } catch { host.innerHTML = tile("NPC shops", '<p class="empty">No shop data yet: open meowdb.com/msclassic/npc-shops with the extension.</p>'); return; }
-  const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
+  // the icon of each item: from the hub's item list by name (shop lines carry only the name)
+  let iconByName = {}; try { for (const it of (await get("/api/items?limit=4000")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
+  const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, icon_url: iconByName[String(it.name).toLowerCase()] || null, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
   const st = { key: "item", dir: 1 };
-  const cols = [{ key: "item", label: "Item" }, { key: "price", label: "Price", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.price))}</span>` }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
+  const cols = [{ key: "item", label: "Item", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.item)}</b></span>` }, { key: "price", label: "Price", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.price))}</span>` }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
   // two filters: citizenship shops (the item needs a citizenship grade) or regular ones, and the town (the area)
   let kind = "all", area = "all";
   const towns = [...new Set(rows.map((r) => r.town).filter(Boolean))].sort();
