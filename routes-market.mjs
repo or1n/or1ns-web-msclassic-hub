@@ -278,7 +278,15 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "POST" && p === "/api/icons/resolve") {
     const b = await json().catch(() => ({}));
     const { resolveIcons } = await import("./lib/icons.mjs");
-    return send(req, res, 200, await resolveIcons(db, DATA, { limit: Math.min(Number(b?.limit) || 150, 600), only: Number(b?.item_id) || null, ids: Array.isArray(b?.ids) ? b.ids : null }));
+    const opts = { limit: Math.min(Number(b?.limit) || 150, 6000), only: Number(b?.item_id) || null, ids: Array.isArray(b?.ids) ? b.ids : null };
+    if (b?.stream) {
+      // one JSON line per item as it finishes, then the summary: the page shows "n of N" live
+      res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+      const sum = await resolveIcons(db, DATA, { ...opts, onItem: (x) => res.write(JSON.stringify(x) + "\n") });
+      res.end(JSON.stringify({ summary: sum }) + "\n");
+      return true;
+    }
+    return send(req, res, 200, await resolveIcons(db, DATA, opts));
   }
   // Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.
   if (req.method === "POST" && p === "/api/item-places") {

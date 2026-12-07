@@ -131,13 +131,20 @@ async function runGap(kind, say, GAPS) {
   const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
   let summary = "";
   if (kind === "icon") {
-    let done = 0, found = 0, meow = 0;
-    for (const part of chunk(g.ids, 100)) {
-      say(`Icons: looking up ${fmt(done + 1)}–${fmt(done + part.length)} of ${fmt(g.ids.length)} on maplestory.io (meowdb when it has none)…`);
-      const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: part, limit: part.length }) }).then((x) => x.json());
-      done += part.length; found += r.found || 0; meow += r.meowdb || 0;
+    // streamed: one line per item, so the message counts every item as it is done
+    const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: g.ids, limit: g.ids.length, stream: true }) });
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", sum = null;
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line) continue;
+        const x = JSON.parse(line);
+        if (x.summary) sum = x.summary;
+        else say(`Icons: ${fmt(x.done)} of ${fmt(x.of)} (${Math.round((100 * x.done) / x.of)}%) · ${fmt(x.found)} found · last: ${x.name} ${x.source ? "✓ " + x.source : "✗"}`);
+      }
     }
-    summary = `Icons: ${fmt(found)} of ${fmt(g.ids.length)} found (${fmt(meow)} from meowdb); ${fmt(g.ids.length - found)} have no picture on maplestory.io or meowdb under this name.`;
+    summary = `Icons: ${fmt(sum?.found ?? 0)} of ${fmt(g.ids.length)} found (${fmt(sum?.meowdb ?? 0)} from meowdb); ${fmt(sum?.missed ?? 0)} have no picture under this name yet.`;
   } else {
     // one job with every missing item: the extension paces it and shows "n of N"; splitting it made only the first part run
     const job = { price: ["items-scan", "ids"], history: ["history-scan", "meowdb_ids"], card: ["card-scan", "meowdb_ids"] }[kind];
