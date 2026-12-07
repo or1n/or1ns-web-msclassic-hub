@@ -154,7 +154,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "GET" && p === "/api/hunt") {
     const q = url.searchParams;
     if (!q.get("category") || !q.get("stat")) return send(req, res, 400, { error: "category and stat required" });
-    return send(req, res, 200, hunt(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 500), sort: q.get("sort") || "price" }));
+    return send(req, res, 200, hunt(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 500), sort: q.get("sort") || "price", job: q.get("job") || null }));
   }
   // Base stats, level, stat ranges and the game's item id for one item (from the site's item data).
   if (req.method === "POST" && p === "/api/item-detail") {
