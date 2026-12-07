@@ -30,6 +30,6 @@ Level 9(1 recipe)Steel Avarice
 Cost50,000 meso`;
 const r = parseCrafting(t);
 assert.equal(r.length, 5);
-assert.deepEqual(r[2], { discipline: "Smithing", kind: "Equipment", level: 1, name: "Metal Koif", exp: 20, ingredients: [{ name: "Bronze Koif", qty: 1 }, { name: "Iron Ingot", qty: 2 }], cost: 1000, available: true });
+assert.deepEqual(r[2], { discipline: "Smithing", kind: "Equipment", level: 1, name: "Metal Koif", exp: 20, ingredients: [{ name: "Bronze Koif", qty: 1 }, { name: "Iron Ingot", qty: 2 }], cost: 1000, available: true, makes: 1 });
 assert.equal(r[3].available, false); assert.equal(r[4].discipline, "Weaponcrafting");
 console.log("crafting: passed");
