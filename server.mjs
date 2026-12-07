@@ -158,16 +158,6 @@ async function latestScans(req, res) {
   return send(req, res, 200, { items });
 }
 
-const ROOT_PAGE = `<!doctype html><meta charset="utf-8"><title>MSClassic hub</title>
-<body style="font:16px system-ui;background:#14171d;color:#eef1f6;padding:28px;max-width:720px;margin:auto">
-<h1>MSClassic hub</h1>
-<p>The local server behind your MapleStory apps and the Chrome extension.</p>
-<ul>
-  <li><a style="color:#8ab8ff" href="/sin-builder/">Sin Builder</a> (this server)</li>
-  <li><a style="color:#8ab8ff" href="http://127.0.0.1:8765/">Potion Market</a> (needs it switched on in the tray)</li>
-  <li><a style="color:#8ab8ff" href="http://127.0.0.1:8766/">NX Portfolio</a> (needs it switched on in the tray)</li>
-  <li><a style="color:#8ab8ff" href="/api/overview">Data overview</a> · <a style="color:#8ab8ff" href="/health">Health</a></li>
-</ul></body>`;
 
 const server = createServer(async (req, res) => {
   if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
@@ -254,7 +244,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
     if (req.method !== "GET") return send(req, res, 405, { error: "method not allowed" });
 
-    if (p === "/") return send(req, res, 200, ROOT_PAGE, "text/html; charset=utf-8");
+    if (p === "/") { res.writeHead(302, { Location: "/sin-builder/" }); return res.end(); }   // the first app of the suite; the hub has no page of its own
     for (const prefix of ["/sin-builder/", "/sin-funding/"]) {
       if (p === prefix.slice(0, -1)) { res.writeHead(302, { Location: prefix }); return res.end(); }
       if (p.startsWith(prefix)) return await serveFile(req, res, SIN, p.slice(prefix.length) || "index.html");
