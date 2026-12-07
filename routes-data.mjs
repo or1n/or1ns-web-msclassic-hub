@@ -13,6 +13,7 @@ async function json(file, fallback) {
 let overlayAlert = null, overlayAlertSeq = 0;
 // Buff Watch start key (in memory): which key is armed, and the latest press BWatcher saw
 let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
+let buffState = { at: 0, seq: 0 }, buffCmd = { id: 0, cmd: "", i: null, at: 0 };
 async function writeJson(file, value) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file + ".tmp", JSON.stringify(value, null, 1) + "\n", "utf8");
@@ -140,6 +141,21 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     if (buffArm.armed) buffPress = { id: buffPress.id + 1, at: Date.now() };
     return send(req, res, 200, { ok: true, press: buffPress });
   }
+  // Live link between the Buff Watch page and the BWatcher window: the page posts its state, BWatcher posts commands the page runs.
+  if (req.method === "POST" && p === "/api/buffwatch/state") {
+    const body = JSON.parse(await readBody(req));
+    buffState = { ...body, at: Date.now(), seq: buffState.seq + 1 };
+    return send(req, res, 200, { ok: true, seq: buffState.seq });
+  }
+  if (req.method === "GET" && p === "/api/buffwatch/state") return send(req, res, 200, { ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
+  if (req.method === "POST" && p === "/api/buffwatch/command") {
+    const body = JSON.parse(await readBody(req));
+    const cmd = String(body.cmd || "");
+    if (!["record", "stop", "cancel", "test"].includes(cmd)) return send(req, res, 400, { error: "unknown cmd" });
+    buffCmd = { id: buffCmd.id + 1, cmd, i: Number.isInteger(body.i) ? body.i : null, at: Date.now() };
+    return send(req, res, 200, { ok: true, ...buffCmd });
+  }
+  if (req.method === "GET" && p === "/api/buffwatch/command") return send(req, res, 200, buffCmd);
   if (req.method === "GET" && p === "/api/alerts") {
     const rules = await json(rulesFile, { rules: [] });
     const scans = await loadScans(DATA);

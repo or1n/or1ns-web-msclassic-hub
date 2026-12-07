@@ -76,7 +76,19 @@ summary { cursor:pointer; font-weight:700; }
       <output id="repeatOut" class="note"></output>
     </div>
     <p class="note" id="shareNote">Pick the MapleStory window in the dialog. Choose "Window", not "Entire screen", if you can.</p>
-    <canvas id="preview" width="10" height="10" aria-label="Top-right area of the window"></canvas>
+    <details id="areaBox">
+      <summary>Watched area</summary>
+      <p class="note">Drag a box on the window below around where your buff icons appear (normally the top-right). Only that part is watched.</p>
+      <canvas id="full" width="480" height="270" style="width:100%;max-width:30rem;border:1px solid var(--line);border-radius:6px;cursor:crosshair;touch-action:none" aria-label="Whole shared window; drag to choose the watched area"></canvas>
+      <div class="row">
+        <label>Left % <input id="areaX" type="number" min="0" max="100" step="0.5"></label>
+        <label>Top % <input id="areaY" type="number" min="0" max="100" step="0.5"></label>
+        <label>Width % <input id="areaW" type="number" min="2" max="100" step="0.5"></label>
+        <label>Height % <input id="areaH" type="number" min="2" max="100" step="0.5"></label>
+        <button type="button" id="areaReset">Top-right (default)</button>
+      </div>
+    </details>
+    <canvas id="preview" width="10" height="10" aria-label="Watched area of the window"></canvas>
     <div id="count" aria-live="polite"></div>
   </section>
 
@@ -157,7 +169,27 @@ const SOUNDS = {
 const TICK = [[1200, 0, .08]];           // one short tick per second of countdown
 const LABEL = { chime: "Chime", beep: "Three beeps", alarm: "Alarm", low: "Low tone" };
 // Where to look: the top-right corner of the shared window (fractions of its size).
-const AREA = { x: .80, y: 0, w: .20, h: .14 };
+// the part of the shared window that is watched (fractions of its width and height); set by dragging on the full view, kept in this browser
+const AREA_KEY = "msc.buffWatch.area.v1", AREA_DEFAULT = { x: .80, y: 0, w: .20, h: .14 };
+let AREA = (() => { try { const a = JSON.parse(localStorage.getItem(AREA_KEY)); return a && a.w > .01 && a.h > .01 ? a : { ...AREA_DEFAULT }; } catch { return { ...AREA_DEFAULT }; } })();
+function setArea(a) {
+  const c = (v) => Math.min(1, Math.max(0, v));
+  AREA = { x: c(a.x), y: c(a.y), w: Math.max(.02, Math.min(1 - c(a.x), a.w)), h: Math.max(.02, Math.min(1 - c(a.y), a.h)) };
+  try { localStorage.setItem(AREA_KEY, JSON.stringify(AREA)); } catch {}
+  for (const k of ["areaX", "areaY", "areaW", "areaH"]) { const el = document.getElementById(k); if (el) el.value = Math.round(AREA[{ areaX: "x", areaY: "y", areaW: "w", areaH: "h" }[k]] * 1000) / 10; }
+  if (typeof pos !== "undefined") { pos = {}; lastLook = {}; }   // icons are searched again inside the new area
+  drawFull();
+}
+// the whole shared window, small, with the watched area drawn on it; drag on it to choose a new area
+let dragFrom = null;
+function drawFull() {
+  const c = document.getElementById("full"); if (!c || typeof video === "undefined" || !video.videoWidth || !c.closest("details")?.open) return;
+  const vw = video.videoWidth, vh = video.videoHeight; c.width = 480; c.height = Math.round(480 * vh / vw);
+  const cx = c.getContext("2d"); cx.drawImage(video, 0, 0, c.width, c.height);
+  const a = dragFrom?.now || AREA;
+  cx.strokeStyle = "#f0952e"; cx.lineWidth = 2; cx.setLineDash(dragFrom ? [5, 4] : []);
+  cx.strokeRect(a.x * c.width, a.y * c.height, a.w * c.width, a.h * c.height);
+}
 const ICON = 24;          // a buff icon is matched as a 24x24 picture
 const THRESHOLD = .6;     // how alike a picture must be (1 = identical)
 const COUNT_CHOICES = [0, 10, 5, 4, 3, 2, 1];   // 0 = no countdown
@@ -477,7 +509,47 @@ async function tick() {
     }
   } catch (e) { console.warn(e); } finally { busy = false; }
 }
-function setStatus(i, cls, text) { const el = document.querySelector(`[data-status="${i}"]`); if (el) { el.className = "status " + cls; el.textContent = text; } }
+const statusOf = {};
+function setStatus(i, cls, text) {
+  const el = document.querySelector(`[data-status="${i}"]`); if (el) { el.className = "status " + cls; el.textContent = text; }
+  if (statusOf[i]?.text !== text || statusOf[i]?.cls !== cls) { statusOf[i] = { cls, text }; pushState(); }
+}
+
+// ---- live link with the BWatcher window (through the hub): state goes out on every change, commands come in ----
+let pushPending = false, lastCmd = null;
+function pushState() {
+  if (pushPending) return; pushPending = true;
+  setTimeout(() => {
+    pushPending = false;
+    const p = preset();
+    const state = {
+      preset: p.name, sharing: !!stream, count: $("count")?.textContent || "",
+      buffs: p.buffs.map((b, i) => ({ i, name: b.name, learned: !!b.ref, duration: b.duration || 0, cls: statusOf[i]?.cls || "grey", status: statusOf[i]?.text || (b.ref ? "waiting" : "learn it first") })),
+      rec: rec ? { i: rec.i, name: p.buffs[rec.i]?.name, armed: !!rec.armed, secs: rec.t0 ? Math.round((Date.now() - rec.t0) / 1000) : 0, frames: rec.frames.length, session: rec.session || "" } : null,
+      review: review ? { name: p.buffs[review.i]?.name, frames: review.frames.length, kept: review.frames.filter((f) => f.keep && !f.deleted).length, session: review.session || "" } : null,
+      cfg: recCfg,
+    };
+    postJson("/api/buffwatch/state", state);
+  }, 60);
+}
+setInterval(pushState, 1000);   // heartbeat, so BWatcher knows the page is open
+setInterval(async () => {
+  try {
+    const c = await (await fetch("/api/buffwatch/command")).json();
+    if (lastCmd === null) { lastCmd = c.id; return; }   // ignore what was queued before this page opened
+    if (c.id === lastCmd) return; lastCmd = c.id;
+    if (c.cmd === "stop" || c.cmd === "cancel") { stopRecording(); return; }
+    if (c.cmd === "test") { recast("Test", -1); clearInterval(nags[-1]); delete nags[-1]; return; }
+    if (c.cmd === "record" && c.i != null) {
+      const b = preset().buffs[c.i];
+      if (!b) return;
+      if (!stream) { banner("Share the MapleStory window first"); return; }
+      if (!b.ref) { banner(`Learn the ${b.name} picture first`); return; }
+      if (rec) { banner("Already recording"); return; }
+      review = null; drawReview(); armRecording(c.i); drawBuffs();
+    }
+  } catch {}
+}, 200);
 
 // ---- countdown: one tick and one line on screen per second, from the trigger point down to 1 ----
 function countdownStep(name, secs) {
@@ -513,6 +585,7 @@ $("repeatMs").addEventListener("change", (e) => setRepeat(e.target.value));
 
 // ---- the buff list of the active preset ----
 function drawBuffs() {
+  pushState();
   const buffs = preset().buffs;
   $("slots").innerHTML = buffs.length ? buffs.map((b, i) => `<div class="slot">
     <div class="nm">${b.icon ? `<img src="${esc(b.icon)}" alt="">` : ""}<span>${esc(b.name)}</span></div>
@@ -567,6 +640,18 @@ $("slots").addEventListener("click", (e) => {
   if (!stream) { banner("Share the MapleStory window first"); return; }
   pendingLearn = Number(b.dataset.learn); banner(`Now click the ${preset().buffs[pendingLearn].name} icon in the preview`);
 });
+// watched area: drag on the full view, or type the numbers
+{
+  const full = $("full"), at = (e) => { const r = full.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+  full.addEventListener("pointerdown", (e) => { full.setPointerCapture(e.pointerId); const p = at(e); dragFrom = { ...p, now: { x: p.x, y: p.y, w: 0, h: 0 } }; });
+  full.addEventListener("pointermove", (e) => { if (!dragFrom) return; const p = at(e); dragFrom.now = { x: Math.min(p.x, dragFrom.x), y: Math.min(p.y, dragFrom.y), w: Math.abs(p.x - dragFrom.x), h: Math.abs(p.y - dragFrom.y) }; drawFull(); });
+  full.addEventListener("pointerup", () => { if (!dragFrom) return; const a = dragFrom.now; dragFrom = null; if (a.w > .02 && a.h > .02) setArea(a); else drawFull(); });
+  for (const k of ["areaX", "areaY", "areaW", "areaH"]) $(k).addEventListener("change", () => setArea({ x: $("areaX").value / 100, y: $("areaY").value / 100, w: $("areaW").value / 100, h: $("areaH").value / 100 }));
+  $("areaReset").addEventListener("click", () => setArea({ ...AREA_DEFAULT }));
+  $("areaBox").addEventListener("toggle", drawFull);
+  setInterval(() => { if (!dragFrom) drawFull(); }, 500);
+  setArea(AREA);
+}
 // review of a recording: tick/untick frames, then save or discard
 $("reviewGrid").addEventListener("change", (e) => { const k = e.target.dataset.rv; if (k == null || !review) return; review.frames[k].keep = e.target.checked; drawReview(); });
 $("rvAll").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = true); drawReview(); });
