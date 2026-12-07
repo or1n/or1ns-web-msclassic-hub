@@ -154,8 +154,8 @@ async function renderCrafting() {
   const host = $("#view-crafting");
   let d; try { d = await get("/api/crafting"); } catch { host.innerHTML = tile("Crafting", '<p class="empty">No recipes yet: open meowdb.com/msclassic/crafting with every discipline expanded.</p>'); return; }
   const st = { key: "level", dir: 1 }; let disc = "";
-  const cols = [{ key: "name", label: "Recipe" }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
-    { key: "ingredients", label: "Ingredients", cell: (r) => esc(r.ingredients.map((x) => `${x.name} ×${x.qty}`).join(", ")), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.cost))}</span>` }];
+  const cols = [{ key: "name", label: "Recipe", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
+    { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x) => `<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${esc(x.name)} ×${x.qty}</span>`).join("<br>"), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.cost))}</span>` }];
   const draw = () => { $("#cf-table").innerHTML = table({ columns: cols, rows: d.recipes.filter((r) => !disc || r.discipline === disc), sort: st }); };
   host.innerHTML = tile("Crafting recipes", `<div class="chips-row" id="cf-disc">${["", ...new Set(d.recipes.map((r) => r.discipline))].map((x) => `<button type="button" class="chip-btn${x === "" ? " is-on" : ""}" data-disc="${esc(x)}">${x || "All"}</button>`).join("")}</div><div id="cf-table"></div>`, { sub: `${d.recipes.length} recipes (level 10 is not open yet). Source: meowdb.` });
   draw(); bindSort($("#cf-table"), st, draw);

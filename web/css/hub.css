@@ -32,3 +32,6 @@
 .scan-chip b { font-variant-numeric: tabular-nums; }
 .scan-bar { height: .35rem; border-radius: 99px; background: var(--border); overflow: hidden; }
 .scan-bar i { display: block; height: 100%; background: var(--accent); }
+/* crafting: each ingredient with its own icon */
+.icon-sm { width: 1.1rem; height: 1.1rem; vertical-align: middle; }
+.icon-cell--sm { gap: .25rem; font-size: var(--text-xs); }
