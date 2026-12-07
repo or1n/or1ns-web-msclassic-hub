@@ -42,6 +42,11 @@ function renderItems() {
   const apply = async () => { S.q = $("#f-q").value; S.job = $("#f-job").value; S.lvmin = $("#f-lv1").value; S.lvmax = $("#f-lv2").value; S.only = $("#f-only").value; await loadItems(); drawTable(); $("#view-items .tile__sub").textContent = `${fmt(S.total)} items match`; };
   let t = null; host.querySelector(".filters").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 250); }); host.querySelector(".filters").addEventListener("change", apply);
 }
+// Which parameters an item can hold, by category and sub-category. A parameter that does not hold is not a column and never counts as missing.
+const PARAM_RULES = {
+  level: (r) => r.top === "Equip" || /^(Throwing Star|Arrow|Bullet)$/.test(String(r.sub || "")),
+  job: (r) => r.top === "Equip",
+};
 function drawTable() {
   const cols = [
     { key: "name", label: "Item", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` },
@@ -59,8 +64,8 @@ function drawTable() {
   // (a potion has no level or class) counts as complete for that parameter, so it never drags the share down.
   const PARAMS = [
     ["icon", "Icon", (r) => !!r.icon_url, () => true],
-    ["level", "Level", (r) => r.level != null, (r) => !/^(Use|Etc|Setup|Cash)$/.test(String(r.group || ""))],
-    ["job", "Class", (r) => !!r.job, (r) => !/^(Use|Etc|Setup|Cash)$/.test(String(r.group || ""))],
+    ["level", "Level", (r) => r.level != null, (r) => PARAM_RULES.level(r)],
+    ["job", "Class", (r) => !!r.job, (r) => PARAM_RULES.job(r)],
     ["price", "Usual price", (r) => r.usual != null, () => true],
     ["npc", "NPC price", (r) => r.npc_price != null, () => true],
     ["listings", "Listings", (r) => r.listings != null, () => true],
@@ -75,8 +80,21 @@ function drawTable() {
     const pct = n ? Math.round((ok / n) * 100) : 0;
     return `<span class="scan-chip" title="${ok} of ${n} items have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
   }).join("");
-  const panel = n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(S.top || "All items")}${S.sub ? " · " + esc(S.sub) : ""}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span> <a class="btn btn--sm" href="/hub/data.html">Get missing data</a></div><div class="scan-panel__params">${chips}</div></div>` : "";
-  $("#items-table").innerHTML = panel + table({ columns: cols, rows: S.rows, sort: null, empty: "No item matches these filters." });
+  const scope = `${esc(S.top || "All items")}${S.sub ? " · " + esc(S.sub) : ""}`;
+  const actions = `<div class="scan-actions cluster" data-gaps>
+      <button class="btn btn--sm" type="button" data-gap="icon">Get icons</button>
+      <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
+      <button class="btn btn--sm" type="button" data-gap="history" title="Price history from meowdb, through the extension">Get price history</button>
+      <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
+      <a class="btn btn--sm btn--ghost" href="https://cozy.markets/items" target="_blank" rel="noopener">cozy.markets ↗</a>
+      <a class="btn btn--sm btn--ghost" href="https://meowdb.com/msclassic/item-db" target="_blank" rel="noopener">meowdb ↗</a>
+      <span class="small muted" data-gap-msg role="status"></span></div>`;
+  const panel = n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${scope}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span></div><div class="scan-panel__params">${chips}</div>${actions}</div>` : "";
+  // columns that do not hold for anything shown (a potion has no level or class) are left out
+  const holds = (key) => !PARAMS.find((p) => p[0] === key) || rowsNow.some(PARAMS.find((p) => p[0] === key)[3]);
+  const shown = cols.filter((c) => !({ level: "level", job: "job" })[c.key] || holds(c.key));
+  $("#items-table").innerHTML = panel + table({ columns: shown, rows: S.rows, sort: null, empty: "No item matches these filters." });
+  if (n) fillGapButtons();
   const tb = $("#items-table table"); if (!tb) return;
   tb.querySelectorAll("tbody tr").forEach((tr, i) => { tr.classList.add("row-click"); tr.tabIndex = 0; tr.dataset.id = S.rows[i].id; });
   tb.querySelectorAll("th .tt-sort").forEach((b) => b.addEventListener("click", async () => { const k = b.dataset.sort; S.dir = S.sort === k && S.dir === "asc" ? "desc" : "asc"; S.sort = k; await loadItems(); drawTable(); }));
@@ -85,6 +103,47 @@ function drawTable() {
   $("#more").innerHTML = S.rows.length < S.total ? `<button class="btn" id="more-btn">Show more (${fmt(S.total - S.rows.length)} left)</button>` : "";
   $("#more-btn")?.addEventListener("click", async () => { await loadItems(true); drawTable(); });
 }
+
+// ---------- per (sub)category: get icons, prices, price history and parameters for exactly what is on screen ----------
+let GAPS = null;
+const gapQuery = () => `top=${encodeURIComponent(S.top || "")}&sub=${encodeURIComponent(S.sub || "")}`;
+async function fillGapButtons() {
+  try { GAPS = await get(`/api/hub/gaps?${gapQuery()}`); } catch { return; }
+  const label = { icon: "Get icons", price: "Get price", history: "Get price history", card: "Get parameters" };
+  document.querySelectorAll("[data-gap]").forEach((b) => {
+    const g = GAPS[b.dataset.gap]; if (!g) return;
+    const pct = g.total ? Math.round((100 * g.have) / g.total) : 100;
+    b.textContent = `${label[b.dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
+    b.disabled = !g.ids.length;
+    if (g.no_id) b.title = `${g.no_id} of the missing items have no meowdb id yet, so they cannot be fetched from meowdb`;
+  });
+}
+async function runGap(kind, say) {
+  const g = GAPS?.[kind]; if (!g?.ids.length) return say("Nothing to fetch here.");
+  const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+  if (kind === "icon") {
+    let done = 0;
+    for (const part of chunk(g.ids, 300)) {
+      const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: part, limit: 300 }) }).then((x) => x.json());
+      done += part.length; say(`Icons: ${fmt(done)} of ${fmt(g.ids.length)} tried, ${fmt(r.found)} found this round (${fmt(r.meowdb)} from meowdb)`);
+    }
+  } else {
+    const job = { price: ["items-scan", "ids", 60], history: ["history-scan", "meowdb_ids", 100], card: ["card-scan", "meowdb_ids", 100] }[kind];
+    const parts = chunk(g.ids, job[2]); let i = 0;
+    for (const part of parts) {
+      i++; await getNewData({ kind: job[0], params: { [job[1]]: part } }, { onProgress: (t) => say(`Part ${i} of ${parts.length}: ${t}`) });
+    }
+  }
+  say("Done. The table shows the new data now.");
+  await loadItems(); drawTable();
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-gap]"); if (!b) return;
+  const msg = b.closest("[data-gaps]")?.querySelector("[data-gap-msg]");
+  const say = (t) => { if (msg) msg.textContent = t; };
+  b.disabled = true;
+  try { await runGap(b.dataset.gap, say); } catch (err) { say(err.message); } finally { b.disabled = false; }
+});
 
 // ---------- one item, everything the hub knows ----------
 async function openItem(id) {

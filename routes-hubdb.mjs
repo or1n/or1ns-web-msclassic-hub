@@ -68,6 +68,24 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     return send(req, res, 200, { total: rows.length, offset, items: rows.slice(offset, offset + limit) });
   }
 
+  // What a (sub)category is missing, per kind of data, with the ids to fetch. Drives the per-category buttons on the Wiki.
+  if (p === "/api/hub/gaps") {
+    const q = url.searchParams, top = q.get("top"), sub = q.get("sub");
+    const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
+    const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
+    let rows = db.prepare("SELECT * FROM items").all().map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    if (top) rows = rows.filter((r) => r.top === top);
+    if (sub) rows = rows.filter((r) => r.sub === sub);
+    const part = (has, idOf = (r) => r.id) => { const miss = rows.filter((r) => !has(r)); return { have: rows.length - miss.length, total: rows.length, ids: miss.map(idOf).filter((x) => x != null), no_id: miss.filter((r) => idOf(r) == null).length }; };
+    return send(req, res, 200, {
+      scope: { top: top || null, sub: sub || null }, total: rows.length,
+      icon: part((r) => !!r.icon_url),
+      price: part((r) => r.usual != null),
+      history: part((r) => r.has_history, (r) => r.meowdb_id),
+      card: part((r) => r.has_card, (r) => r.meowdb_id),
+    });
+  }
+
   const m = p.match(/^[/]api[/]hub[/]item[/](\d+)$/);
   if (m) {
     const id = Number(m[1]);
