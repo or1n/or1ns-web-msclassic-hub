@@ -776,7 +776,7 @@ function searchTpl(tpls, near = null) {
   if (!near && best.s > 0) return searchTpl(tpls, best);
   return best;
 }
-const MATCH = .6;
+const MATCH = .8;   // the countdown numbers look alike on every icon; the sprite behind them must match too
 // The game may run at another size than when it was recorded (windowed vs full screen): the frames are resampled to the size
 // the icon has now. That size is found by trying every size and kept per buff (b.tplW).
 const SCALED = {};
@@ -1255,9 +1255,9 @@ $("addSel").addEventListener("click", () => {
 $("share").addEventListener("click", async () => {
   try {
     // icons change once a second: ask for 1 frame a second, which keeps the browser light
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1, max: 2 }, resizeMode: "none" }, audio: false });
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 }, resizeMode: "none" }, audio: false });
     // full native resolution: without this Chrome may send a scaled-down screen
-    try { await stream.getVideoTracks()[0].applyConstraints({ resizeMode: "none", frameRate: { ideal: 1, max: 1 } }); } catch {}
+    try { await stream.getVideoTracks()[0].applyConstraints({ resizeMode: "none", frameRate: { ideal: 15, max: 30 } }); } catch {}
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
