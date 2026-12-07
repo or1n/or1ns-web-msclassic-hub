@@ -370,11 +370,9 @@ function armRecording(i) {
   banner(`${preset().buffs[i].name}: armed. Press ${recCfg.key} (in the game with BWatcher running, or here) when you cast it.`);
   postJson("/api/buffwatch/arm", { key: recCfg.key, armed: true }).then((j) => { armBase = j?.press?.id ?? 0; });
   fetch("/api/buffwatch/arm").then((r) => r.json()).then((j) => { armBase = j.press?.id ?? armBase; }).catch(() => {});
-  armPoll = setInterval(async () => {
-    try { const j = await (await fetch("/api/buffwatch/arm")).json(); if (rec?.armed && j.press?.id > armBase) beginRecording(); } catch {}
-  }, 150);
+  armPoll = true;   // presses arrive over the event stream
 }
-function disarm() { clearInterval(armPoll); armPoll = null; postJson("/api/buffwatch/arm", { key: "", armed: false }); }
+function disarm() { armPoll = null; postJson("/api/buffwatch/arm", { key: "", armed: false }); }
 document.addEventListener("keydown", (e) => {
   if (!rec?.armed || !recCfg.key || e.target.closest?.("input, select, textarea")) return;
   if (e.key === recCfg.key || e.code === recCfg.key) beginRecording();
@@ -533,10 +531,13 @@ function pushState() {
   }, 60);
 }
 setInterval(pushState, 1000);   // heartbeat, so BWatcher knows the page is open
-setInterval(async () => {
+// commands and start-key presses arrive at once over Server-Sent Events (the browser reconnects by itself)
+const events = new EventSource("/api/buffwatch/events?for=page");
+events.addEventListener("command", (e) => runCommand(JSON.parse(e.data)));
+events.addEventListener("press", (e) => { const p = JSON.parse(e.data); if (rec?.armed && p.id > armBase) beginRecording(); });
+events.addEventListener("open", pushState);
+function runCommand(c) {
   try {
-    const c = await (await fetch("/api/buffwatch/command")).json();
-    if (lastCmd === null) { lastCmd = c.id; return; }   // ignore what was queued before this page opened
     if (c.id === lastCmd) return; lastCmd = c.id;
     if (c.cmd === "stop" || c.cmd === "cancel") { stopRecording(); return; }
     if (c.cmd === "test") { recast("Test", -1); clearInterval(nags[-1]); delete nags[-1]; return; }
@@ -548,8 +549,8 @@ setInterval(async () => {
       if (rec) { banner("Already recording"); return; }
       review = null; drawReview(); armRecording(c.i); drawBuffs();
     }
-  } catch {}
-}, 200);
+  } catch (err) { console.warn(err); }
+}
 
 // ---- countdown: one tick and one line on screen per second, from the trigger point down to 1 ----
 function countdownStep(name, secs) {

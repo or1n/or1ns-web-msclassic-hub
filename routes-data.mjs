@@ -14,6 +14,12 @@ let overlayAlert = null, overlayAlertSeq = 0;
 // Buff Watch start key (in memory): which key is armed, and the latest press BWatcher saw
 let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
 let buffState = { at: 0, seq: 0 }, buffCmd = { id: 0, cmd: "", i: null, at: 0 };
+const buffClients = new Set();
+const stateOut = () => ({ ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
+function broadcast(who, event, data) {
+  const line = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const c of buffClients) if (c.who === who) { try { c.res.write(line); } catch { buffClients.delete(c); } }
+}
 async function writeJson(file, value) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file + ".tmp", JSON.stringify(value, null, 1) + "\n", "utf8");
@@ -98,6 +104,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const text = String(body?.text ?? "").slice(0, 120);
     if (!text) return send(req, res, 400, { error: "text required" });
     overlayAlert = { id: ++overlayAlertSeq, text, at: Date.now() };
+    broadcast("app", "alert", overlayAlert);
     return send(req, res, 200, { ok: true, id: overlayAlert.id });
   }
   if (req.method === "GET" && p === "/api/overlay/alert") {
@@ -134,17 +141,31 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   if (req.method === "POST" && p === "/api/buffwatch/arm") {
     const body = JSON.parse(await readBody(req));
     buffArm = { key: String(body.key || "").slice(0, 20), armed: !!body.armed };
+    broadcast("app", "arm", buffArm);
     return send(req, res, 200, { ok: true, ...buffArm });
   }
   if (req.method === "GET" && p === "/api/buffwatch/arm") return send(req, res, 200, { ...buffArm, press: buffPress });
   if (req.method === "POST" && p === "/api/buffwatch/press") {
-    if (buffArm.armed) buffPress = { id: buffPress.id + 1, at: Date.now() };
+    if (buffArm.armed) { buffPress = { id: buffPress.id + 1, at: Date.now() }; broadcast("page", "press", buffPress); }
     return send(req, res, 200, { ok: true, press: buffPress });
   }
   // Live link between the Buff Watch page and the BWatcher window: the page posts its state, BWatcher posts commands the page runs.
+  // Server-Sent Events: BWatcher gets every state change at once ("state"), the page gets every command at once ("command").
+  if (req.method === "GET" && p === "/api/buffwatch/events") {
+    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+    res.write("retry: 1000\n\n");
+    const who = new URL(req.url, "http://x").searchParams.get("for") === "page" ? "page" : "app";
+    const client = { res, who };
+    buffClients.add(client);
+    if (who === "app" && buffState.at) res.write(`event: state\ndata: ${JSON.stringify(stateOut())}\n\n`);
+    const ping = setInterval(() => res.write(": ping\n\n"), 15000);
+    req.on("close", () => { clearInterval(ping); buffClients.delete(client); });
+    return;
+  }
   if (req.method === "POST" && p === "/api/buffwatch/state") {
     const body = JSON.parse(await readBody(req));
     buffState = { ...body, at: Date.now(), seq: buffState.seq + 1 };
+    broadcast("app", "state", stateOut());
     return send(req, res, 200, { ok: true, seq: buffState.seq });
   }
   if (req.method === "GET" && p === "/api/buffwatch/state") return send(req, res, 200, { ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
@@ -153,6 +174,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const cmd = String(body.cmd || "");
     if (!["record", "stop", "cancel", "test"].includes(cmd)) return send(req, res, 400, { error: "unknown cmd" });
     buffCmd = { id: buffCmd.id + 1, cmd, i: Number.isInteger(body.i) ? body.i : null, at: Date.now() };
+    broadcast("page", "command", buffCmd);
     return send(req, res, 200, { ok: true, ...buffCmd });
   }
   if (req.method === "GET" && p === "/api/buffwatch/command") return send(req, res, 200, buffCmd);
