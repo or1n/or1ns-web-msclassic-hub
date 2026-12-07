@@ -314,7 +314,7 @@ const playTone = (tone) => { if (tone !== "none") play(SOUNDS[tone] || SOUNDS.ch
 function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove("on"), 8000); }
 const nags = {};
 const nagFn = {}, stops = {};
-function endAlert(i) { endAlert(i); delete nagFn[i]; clearTimeout(stops[i]); delete stops[i]; }
+function endAlert(i) { clearInterval(nags[i]); delete nags[i]; delete nagFn[i]; clearTimeout(stops[i]); delete stops[i]; }
 function stopNags() { for (const k of Object.keys(nags)) endAlert(k); $("banner").classList.remove("on"); }
 $("banner").addEventListener("click", stopNags);
 $("test").addEventListener("click", () => { playChosen(); banner("Test: this is the recast sound"); });
