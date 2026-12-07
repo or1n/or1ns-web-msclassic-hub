@@ -1092,6 +1092,7 @@ function showTab(which) {
   for (const el of main.children) if (el.tagName !== "NAV" && el !== fr && el.id !== "banner") el.hidden = design ? (el.dataset.wasHidden = String(el.hidden), true) : el.dataset.wasHidden === "true";
   if (design && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
   fr.hidden = !design;
+  main.style.width = design ? "100%" : "";   // with the Watch cards hidden, main would shrink to the frame's minimum width
   $("tabWatch").setAttribute("aria-selected", String(!design)); $("tabDesign").setAttribute("aria-selected", String(design));
   if (design) { $("tabWatch").removeAttribute("aria-current"); $("tabDesign").setAttribute("aria-current", "page"); } else { $("tabDesign").removeAttribute("aria-current"); $("tabWatch").setAttribute("aria-current", "page"); }
   try { fr.contentWindow?.postMessage({ designVisible: design }, location.origin); } catch {}

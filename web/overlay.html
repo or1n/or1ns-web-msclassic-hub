@@ -8,8 +8,17 @@
 <style>
 :root { --bg:#151718; --panel:#202325; --line:#3a4048; --fg:#e6e3de; --muted:#9aa2ae; --accent:#f0952e; --guide:#3ad1ff; }
 body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui,"Segoe UI",sans-serif; }
-main { max-width:72rem; margin:0 auto; padding:1rem; display:grid; gap:1rem; grid-template-columns:repeat(auto-fit, minmax(30rem, 1fr)); align-items:start; }
-main > .card:first-of-type, main > .tabs, main > .note { grid-column:1 / -1; }
+main { max-width:72rem; margin:0 auto; padding:1rem; display:grid; gap:1rem; grid-template-columns:repeat(12, minmax(0, 1fr)); align-items:stretch; }
+main > * { grid-column:1 / -1; }
+/* wide: Text | {buff} {key} {icon} on one row, Effect | Position and animation on the next */
+@media (min-width:44rem) {
+  main > [aria-label="Text"] { grid-column:span 4; order:1; }
+  main > [aria-label="Parts"] { grid-column:span 8; order:2; }
+  main > [aria-label="Effect"] { grid-column:span 6; order:3; }
+  main > [aria-label="Position and animation"] { grid-column:span 6; order:4; }
+  main > [aria-label="Text"] ~ *:not(.card) { order:5; }
+  .parts { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+}
 .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.75rem; display:grid; gap:.6rem; }
 .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap:.6rem; }
 label { display:grid; gap:.25rem; font-size:.85rem; color:var(--muted); }
