@@ -22,7 +22,7 @@ export function sinMath() {
         { name: "Whole-build search", formula: "for each slot, every option: keep, wear nothing, or any market piece (clean, pre-scrolled, finished) with the best scroll mix\nbeam search over slots, keeping the best 'average damage for each cost bucket' (150 buckets)\nresult: most damage for the budget, damage you can count on, cheapest build for each damage level", note: "Tested against brute force and against the build calculator (computeBuild)." },
       ] },
       { title: "Prices over time (inflation and deflation)", items: [
-        { name: "Where to look", formula: "Market Compass: inflation per day from the whole history, the price curve of a crate (buy at the low, sell after the sale ends), and which items beat inflation.", note: "Gear and scroll prices inflate with the market; crate fashion deflates while a crate is on sale and recovers after." },
+        { name: "Where to look", formula: "Market: inflation per day from the whole history, the price curve of a crate (buy at the low, sell after the sale ends), and which items beat inflation.", note: "Gear and scroll prices inflate with the market; crate fashion deflates while a crate is on sale and recovers after." },
       ] },
     ] });
 }

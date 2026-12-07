@@ -1,4 +1,4 @@
-// Market Compass: the equations behind inflation, the crate forecast and the plays, with live values from /api/inflation.
+// Market: the equations behind inflation, the crate forecast and the plays, with live values from /api/inflation.
 import { mathLogicHtml } from "/shared/js/math-logic.mjs";
 
 export function compassMath(INF) {

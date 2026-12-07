@@ -11,7 +11,7 @@ import { potionsMath } from "/formulas/math/potions.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const APPS = [
-  ["compass", "Market Compass", "Inflation, crate forecast, what to do with each item", async () => compassMath(await hub("/api/inflation", { ttl: 0 }))],
+  ["compass", "Market", "Inflation, crate forecast, what to do with each item", async () => compassMath(await hub("/api/inflation", { ttl: 0 }))],
   ["lab", "Scroll Lab", "Scroll value, merching, hot ways, risk", async () => { let cal = null; try { cal = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } return labMath(cal); }],
   ["sin", "Sin Builder", "Damage, upgrade ranking, whole-build search", async () => sinMath()],
   ["nx", "NX Portfolio", "Portfolio value, crate expected value, inflation line", async () => nxMath()],
