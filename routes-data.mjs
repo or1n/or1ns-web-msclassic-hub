@@ -63,6 +63,20 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     await writeJson(rulesFile, { rules: body.rules });
     return send(req, res, 200, { ok: true, count: body.rules.length });
   }
+  // The full skill catalog (every skill of the Classic world, from meowdb's skill pages): read by the Wiki and the Buff Watch.
+  if (req.method === "GET" && p === "/api/skills") {
+    const j = await json(join(DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
+    return send(req, res, 200, j);
+  }
+  if (req.method === "POST" && p === "/api/skills") {
+    const body = JSON.parse(await readBody(req));
+    if (!Array.isArray(body.skills) || !body.skills.length) return send(req, res, 400, { error: "skills (a list) required" });
+    const skills = body.skills.slice(0, 2000).map((x) => ({ name: String(x.name || "").slice(0, 80), job: String(x.job || "").slice(0, 40), rank: String(x.rank || "").slice(0, 20), max_level: Number(x.max_level) || null, cooldown: x.cooldown ? String(x.cooldown).slice(0, 40) : null, duration: x.duration ? String(x.duration).slice(0, 60) : null, description: String(x.description || "").slice(0, 600), prerequisite: x.prerequisite ? String(x.prerequisite).slice(0, 200) : null, icon_url: x.icon_url ? String(x.icon_url).slice(0, 300) : null, source_url: x.source_url ? String(x.source_url).slice(0, 200) : null, source: "meowdb.com" }));
+    const out = { updated_at: new Date().toISOString(), source: "https://meowdb.com/msclassic/skills", count: skills.length, skills };
+    await mkdir(join(DATA, "reference"), { recursive: true });
+    await writeFile(join(DATA, "reference", "skills-catalog.json"), JSON.stringify(out, null, 1));
+    return send(req, res, 200, { ok: true, count: skills.length });
+  }
   if (req.method === "GET" && p === "/api/alerts") {
     const rules = await json(rulesFile, { rules: [] });
     const scans = await loadScans(DATA);

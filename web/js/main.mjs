@@ -228,7 +228,7 @@ async function renderHealth() {
 function switchView(v) {
   document.querySelectorAll(".hub-tabs .tab").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
-  if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
+  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 async function main() {
@@ -236,6 +236,38 @@ async function main() {
   document.querySelector(".hub-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) switchView(b.dataset.view); });
   status("Loading…");
   try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }
-  const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health"].includes(h)) switchView(h);
+  const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills"].includes(h)) switchView(h);
 }
 main().catch((e) => { console.error(e); status("Error: " + e.message); });
+
+// ---------- the full skill catalog (every skill of the Classic world, from meowdb) ----------
+async function renderSkills() {
+  const host = $("#view-skills");
+  let d; try { d = await get("/api/skills"); } catch { host.innerHTML = tile("Skills", '<p class="empty">The skill catalog is not in the hub yet.</p>'); return; }
+  const skills = d.skills || [];
+  if (!skills.length) { host.innerHTML = tile("Skills", '<p class="empty">No skills saved yet.</p>'); return; }
+  const jobs = ["", ...new Set(skills.map((s) => s.job).filter(Boolean))];
+  const st = { key: "job", dir: 1 };
+  let job = "", q = "", buffsOnly = false;
+  const cols = [
+    { key: "name", label: "Skill", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` },
+    { key: "job", label: "Job", cell: (r) => esc(r.job || "—") },
+    { key: "rank", label: "Rank", cell: (r) => esc(r.rank || "—") },
+    { key: "max_level", label: "Max lv", num: true, cell: (r) => r.max_level ?? "—" },
+    { key: "cooldown", label: "Cooldown", cell: (r) => esc(r.cooldown || "—") },
+    { key: "duration", label: "Duration", cell: (r) => esc(r.duration || "—") },
+    { key: "description", label: "What it does", cell: (r) => esc(r.description || "—") },
+  ];
+  const isBuff = (r) => /(booster|haste|sight|blessing|meditation|rage|boost|shout|magic guard|mastery|potion)/i.test(r.name) || !!r.duration || /for d+ (sec|min)/i.test(r.description || "");
+  const draw = () => {
+    const rows = skills.filter((r) => (!job || r.job === job) && (!q || r.name.toLowerCase().includes(q.toLowerCase())) && (!buffsOnly || isBuff(r)));
+    $("#sk-table").innerHTML = scanPanel(job || "All skills", rows, skills.length, [["Icon", (r) => !!r.icon_url], ["Max level", (r) => r.max_level != null], ["Description", (r) => !!r.description]]) + table({ columns: cols, rows, sort: st });
+  };
+  host.innerHTML = tile("Skills", `<div class="filters"><label class="field"><span class="field__label">Search</span><input id="sk-q" type="search" placeholder="name…"></label>
+    <label class="field"><span class="field__label">Job</span><select id="sk-job">${jobs.map((j) => `<option value="${esc(j)}">${j ? esc(j) : "All jobs"}</option>`).join("")}</select></label>
+    <label class="check"><input type="checkbox" id="sk-buff"> Buffs and timed skills only</label></div><div id="sk-table"></div>`, { sub: `${skills.length} skills from meowdb (${d.updated_at ? "saved " + ago(d.updated_at) : ""})` });
+  $("#sk-q").addEventListener("input", (e) => { q = e.target.value; draw(); });
+  $("#sk-job").addEventListener("change", (e) => { job = e.target.value; draw(); });
+  $("#sk-buff").addEventListener("change", (e) => { buffsOnly = e.target.checked; draw(); });
+  draw(); enhanceInputs(host);
+}
