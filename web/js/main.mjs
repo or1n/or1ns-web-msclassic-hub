@@ -81,14 +81,7 @@ function drawTable() {
     return `<span class="scan-chip" title="${ok} of ${n} items have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
   }).join("");
   const scope = `${esc(S.top || "All items")}${S.sub ? " · " + esc(S.sub) : ""}`;
-  const actions = `<div class="scan-actions cluster" data-gaps>
-      <button class="btn btn--sm" type="button" data-gap="icon">Get icons</button>
-      <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
-      <button class="btn btn--sm" type="button" data-gap="history" title="Price history from meowdb, through the extension">Get price history</button>
-      <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
-      <a class="btn btn--sm btn--ghost" href="https://cozy.markets/items" target="_blank" rel="noopener">cozy.markets ↗</a>
-      <a class="btn btn--sm btn--ghost" href="https://meowdb.com/msclassic/item-db" target="_blank" rel="noopener">meowdb ↗</a>
-      <span class="small muted" data-gap-msg role="status"></span></div>`;
+  const actions = gapBar({ top: S.top || null, sub: S.sub || null });
   const panel = n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${scope}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span></div><div class="scan-panel__params">${chips}</div>${actions}</div>` : "";
   // columns that do not hold for anything shown (a potion has no level or class) are left out
   const holds = (key) => !PARAMS.find((p) => p[0] === key) || rowsNow.some(PARAMS.find((p) => p[0] === key)[3]);
@@ -105,20 +98,31 @@ function drawTable() {
 }
 
 // ---------- per (sub)category: get icons, prices, price history and parameters for exactly what is on screen ----------
-let GAPS = null;
-const gapQuery = () => `top=${encodeURIComponent(S.top || "")}&sub=${encodeURIComponent(S.sub || "")}`;
-async function fillGapButtons() {
-  try { GAPS = await get(`/api/hub/gaps?${gapQuery()}`); } catch { return; }
-  const label = { icon: "Get icons", price: "Get price", history: "Get price history", card: "Get parameters" };
-  document.querySelectorAll("[data-gap]").forEach((b) => {
-    const g = GAPS[b.dataset.gap]; if (!g) return;
-    const pct = g.total ? Math.round((100 * g.have) / g.total) : 100;
-    b.textContent = `${label[b.dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
-    b.disabled = !g.ids.length;
-    if (g.no_id) b.title = `${g.no_id} of the missing items have no meowdb id yet, so they cannot be fetched from meowdb`;
-  });
+// One bar of buttons for any table. `scope` is { top, sub } for a category, or { ids } / { names } for exactly the rows shown.
+function gapBar(scope) {
+  return `<div class="scan-actions cluster" data-gaps data-scope="${esc(JSON.stringify(scope))}">
+      <button class="btn btn--sm" type="button" data-gap="icon" title="Pictures from maplestory.io, or meowdb when maplestory.io has none">Get icons</button>
+      <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
+      <button class="btn btn--sm" type="button" data-gap="history" title="Price history from meowdb, through the extension">Get price history</button>
+      <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
+      <a class="btn btn--sm btn--ghost" href="https://cozy.markets/items" target="_blank" rel="noopener">cozy.markets ↗</a>
+      <a class="btn btn--sm btn--ghost" href="https://meowdb.com/msclassic/item-db" target="_blank" rel="noopener">meowdb ↗</a>
+      <span class="small muted" data-gap-msg role="status"></span></div>`;
 }
-async function runGap(kind, say) {
+async function fillGapButtons() {
+  const label = { icon: "Get icons", price: "Get price", history: "Get price history", card: "Get parameters" };
+  for (const bar of document.querySelectorAll("[data-gaps]")) {
+    try { bar._gaps = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: bar.dataset.scope }).then((x) => x.json()); } catch { continue; }
+    bar.querySelectorAll("[data-gap]").forEach((b) => {
+      const g = bar._gaps[b.dataset.gap]; if (!g) return;
+      const pct = g.total ? Math.round((100 * g.have) / g.total) : 100;
+      b.textContent = `${label[b.dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
+      b.disabled = !g.ids.length;
+      if (g.no_id) b.title += ` · ${g.no_id} of the missing items have no meowdb id yet`;
+    });
+  }
+}
+async function runGap(kind, say, GAPS) {
   const g = GAPS?.[kind]; if (!g?.ids.length) return say("Nothing to fetch here.");
   const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
   if (kind === "icon") {
@@ -134,15 +138,16 @@ async function runGap(kind, say) {
       i++; await getNewData({ kind: job[0], params: { [job[1]]: part } }, { onProgress: (t) => say(`Part ${i} of ${parts.length}: ${t}`) });
     }
   }
-  say("Done. The table shows the new data now.");
-  await loadItems(); drawTable();
+  say("Done. Reloading the table with the new data.");
+  const v = document.querySelector(".view.is-active")?.id?.replace("view-", "");
+  if (v === "items") { await loadItems(); drawTable(); } else if (v) switchView(v);
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-gap]"); if (!b) return;
-  const msg = b.closest("[data-gaps]")?.querySelector("[data-gap-msg]");
+  const bar = b.closest("[data-gaps]"), msg = bar?.querySelector("[data-gap-msg]");
   const say = (t) => { if (msg) msg.textContent = t; };
   b.disabled = true;
-  try { await runGap(b.dataset.gap, say); } catch (err) { say(err.message); } finally { b.disabled = false; }
+  try { await runGap(b.dataset.gap, say, bar?._gaps); } catch (err) { say(err.message); } finally { b.disabled = false; }
 });
 
 // ---------- one item, everything the hub knows ----------
@@ -179,7 +184,7 @@ async function openItem(id) {
 // ---------- buffs ----------
 async function renderBuffs() {
   const { buffs } = await get("/api/buffs");
-  $("#view-buffs").innerHTML = tile("Buffs", table({ columns: [
+  $("#view-buffs").innerHTML = tile("Buffs", scanPanel("Buffs", buffs, buffs.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Duration", (r) => r.duration_min != null]], { names: buffs.map((b) => b.name) }) + table({ columns: [
     { key: "name", label: "Buff", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` },
     { key: "effects", label: "Effect", cell: (r) => esc(r.effects.map((e) => `${e.label} +${e.value}${e.pct ? "%" : ""}`).join(", ")), value: (r) => r.effects[0]?.value ?? 0 },
     { key: "duration_min", label: "Lasts", num: true, cell: (r) => r.duration_min + " min" },
@@ -204,7 +209,7 @@ async function renderCrates() {
   const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => esc(day(r.released)), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? +(r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => esc(r.crates.join(", ")) }];
   host.innerHTML = tile("Crates", '<div id="cr-table"></div>', { sub: "From nexon.com: each crate ran for two weeks (7 days to open afterwards). Items stay in the game for good and can be sold when unworn." })
     + tile("Items", '<div id="ci-table"></div>', { sub: `${idx.items.length} items from ${idx.crates.length} crate runs.` });
-  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = scanPanel("Cash shop items", idx.items, idx.items.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null || r.usual != null], ["Level", (r) => r.level != null, (r) => r.level != null]], "items") + table({ columns: icols, rows: idx.items, sort: si }); };
+  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = scanPanel("Cash shop items", idx.items, idx.items.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null || r.usual != null], ["Level", (r) => r.level != null, (r) => r.level != null]], { names: idx.items.map((i) => i.name) }) + table({ columns: icols, rows: idx.items, sort: si }); };
   drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
 }
 
@@ -219,7 +224,10 @@ function scanPanel(title, rows, total, fields, missing = "") {
     const pct = n ? Math.round((ok / n) * 100) : 0;
     return `<span class="scan-chip" title="${ok} of ${n} rows have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
   }).join("");
-  return n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(title)}</b> <span class="muted small">${fmt(n)} of ${fmt(total ?? n)} rows</span> ${missingBtn(missing)}</div><div class="scan-panel__params">${chips}</div></div>` : "";
+  // `missing` is a scope ({ names } or { ids }) for the per-table buttons, or a word for a source with no automatic fetch (skills)
+  const scoped = missing && typeof missing === "object";
+  if (scoped && n) setTimeout(fillGapButtons, 0);
+  return n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(title)}</b> <span class="muted small">${fmt(n)} of ${fmt(total ?? n)} rows</span> ${scoped ? "" : missingBtn(missing)}</div><div class="scan-panel__params">${chips}</div>${scoped ? gapBar(missing) : ""}</div>` : "";
 }
 
 // ---------- crafting recipes ----------
@@ -229,7 +237,7 @@ async function renderCrafting() {
   const st = { key: "level", dir: 1 }; let disc = "";
   const cols = [{ key: "name", label: "Recipe", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
     { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x) => `<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${esc(x.name)} ×${x.qty}</span>`).join("<br>"), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => (r.cost != null ? meso(r.cost) : "—") }];
-  const draw = () => { const rs = d.recipes.filter((r) => !disc || r.discipline === disc); $("#cf-table").innerHTML = scanPanel(disc || "All recipes", rs, d.recipes.length, [["Icon", (r) => !!r.icon_url], ["Ingredients with icon", (r) => r.ingredients.every((x) => x.icon_url), (r) => r.ingredients.length > 0], ["Fee", (r) => r.cost != null]], "ingredients") + table({ columns: cols, rows: rs, sort: st }); };
+  const draw = () => { const rs = d.recipes.filter((r) => !disc || r.discipline === disc); $("#cf-table").innerHTML = scanPanel(disc || "All recipes", rs, d.recipes.length, [["Icon", (r) => !!r.icon_url], ["Ingredients with icon", (r) => r.ingredients.every((x) => x.icon_url), (r) => r.ingredients.length > 0], ["Fee", (r) => r.cost != null]], { names: [...new Set(rs.flatMap((r) => [r.name, ...r.ingredients.map((x) => x.name)]))] }) + table({ columns: cols, rows: rs, sort: st }); };
   host.innerHTML = tile("Crafting recipes", `<div class="chips-row" id="cf-disc">${["", ...new Set(d.recipes.map((r) => r.discipline))].map((x) => `<button type="button" class="chip-btn${x === "" ? " is-on" : ""}" data-disc="${esc(x)}">${x || "All"}</button>`).join("")}</div><div id="cf-table"></div>`, { sub: `${d.recipes.length} recipes (level 10 is not open yet). Source: meowdb.` });
   draw(); bindSort($("#cf-table"), st, draw);
   $("#cf-disc").addEventListener("click", (e) => { const b = e.target.closest("[data-disc]"); if (!b) return; disc = b.dataset.disc; $("#cf-disc").querySelectorAll(".chip-btn").forEach((x) => x.classList.toggle("is-on", x === b)); draw(); });
@@ -249,7 +257,7 @@ async function renderShops() {
   const towns = [...new Set(rows.map((r) => r.town).filter(Boolean))].sort();
   const draw = () => {
     const shown = rows.filter((r) => (kind === "all" || (kind === "citizen" ? r.rank !== "—" : r.rank === "—")) && (area === "all" || r.town === area));
-    $("#sh-table").innerHTML = scanPanel(kind === "all" ? "All shops" : kind === "citizen" ? "Citizenship shops" : "Regular shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", (r) => kind === "citizen"]], "shops") + table({ columns: cols, rows: shown, sort: st });
+    $("#sh-table").innerHTML = scanPanel(kind === "all" ? "All shops" : kind === "citizen" ? "Citizenship shops" : "Regular shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", (r) => kind === "citizen"]], { names: [...new Set(shown.map((r) => r.item))] }) + table({ columns: cols, rows: shown, sort: st });
     $("#sh-count").textContent = `${shown.length} items shown`;
   };
   host.innerHTML = tile("NPC shops", `<div class="filters" id="sh-filters"><span class="seg" role="group" aria-label="Kind of shop"><button type="button" class="seg__btn is-active" data-kind="all">All</button><button type="button" class="seg__btn" data-kind="citizen">Citizenship</button><button type="button" class="seg__btn" data-kind="regular">Regular</button></span><label class="field"><span class="field__label">Area (town)</span><select id="sh-area"><option value="all">All areas</option>${towns.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></label><span id="sh-count" class="small muted"></span></div><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` });

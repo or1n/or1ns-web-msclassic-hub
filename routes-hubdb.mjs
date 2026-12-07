@@ -33,7 +33,8 @@ const toRow = (r, stats = {}) => {
 };
 
 export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
-  if (req.method !== "GET" || !p.startsWith("/api/hub/")) return null;
+  if (!p.startsWith("/api/hub/")) return null;
+  if (req.method !== "GET" && !(req.method === "POST" && p === "/api/hub/gaps")) return null;
 
   if (p === "/api/hub/tree") {
     const rows = db.prepare("SELECT id, name, category, site_category, site_sub FROM items").all();
@@ -69,13 +70,20 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
   }
 
   // What a (sub)category is missing, per kind of data, with the ids to fetch. Drives the per-category buttons on the Wiki.
+  // GET ?top=&sub= for a category, or POST { ids, names } for exactly the rows a table shows (buffs, cash shop, crafting, shops).
   if (p === "/api/hub/gaps") {
-    const q = url.searchParams, top = q.get("top"), sub = q.get("sub");
+    const q = url.searchParams;
+    let body = {};
+    if (req.method === "POST") { let s = ""; for await (const c of req) s += c; try { body = JSON.parse(s || "{}"); } catch { body = {}; } }
+    const top = body.top ?? q.get("top"), sub = body.sub ?? q.get("sub");
+    const ids = Array.isArray(body.ids) ? new Set(body.ids.map(Number)) : null;
+    const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
     let rows = db.prepare("SELECT * FROM items").all().map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => r.sub === sub);
+    if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));
     const part = (has, idOf = (r) => r.id) => { const miss = rows.filter((r) => !has(r)); return { have: rows.length - miss.length, total: rows.length, ids: miss.map(idOf).filter((x) => x != null), no_id: miss.filter((r) => idOf(r) == null).length }; };
     return send(req, res, 200, {
       scope: { top: top || null, sub: sub || null }, total: rows.length,
