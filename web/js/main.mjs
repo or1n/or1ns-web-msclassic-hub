@@ -83,8 +83,9 @@ function drawTable() {
   // columns that do not hold for anything shown (a potion has no level or class) are left out
   const holds = (key) => !PARAMS.find((p) => p[0] === key) || rowsNow.some(PARAMS.find((p) => p[0] === key)[3]);
   const shown = cols.filter((c) => !({ level: "level", job: "job" })[c.key] || holds(c.key));
-  $("#items-table").innerHTML = panel + table({ columns: shown, rows: S.rows, sort: null, empty: "No item matches these filters." });
+  $("#items-table").innerHTML = panel + table({ columns: shown, rows: S.rows, sort: null, filters: false, empty: "No item matches these filters." });
   if (n) fillGapButtons();
+  $("#items-table").dataset.sortBound = "1";   // sorted by the hub (every page of results), not in the page
   const tb = $("#items-table table"); if (!tb) return;
   tb.querySelectorAll("tbody tr").forEach((tr, i) => { tr.classList.add("row-click"); tr.tabIndex = 0; tr.dataset.id = S.rows[i].id; });
   tb.querySelectorAll("th .tt-sort").forEach((b) => b.addEventListener("click", async () => { const k = b.dataset.sort; S.dir = S.sort === k && S.dir === "asc" ? "desc" : "asc"; S.sort = k; await loadItems(); drawTable(); }));
