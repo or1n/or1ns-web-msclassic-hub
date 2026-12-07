@@ -44,7 +44,10 @@ export function buildMarket(listings, { stat = "watk", maxSlots = 7, sellQuantil
     if (row?.length) {
       const lo = [...row].reverse().find((c) => c.g < g), hi = row.find((c) => c.g > g);
       const cap = (v) => (thin && thin.sell != null ? Math.min(v, thin.sell) : v);
-      if (lo && hi) return { value: after(cap(lo.sell + (hi.sell - lo.sell) * ((g - lo.g) / (hi.g - lo.g)))), conf: "interpolated", n: thin?.n ?? 0 };
+      // prices grow roughly by a factor per stat point, not by a fixed amount: interpolate in log space, so a state one point above a
+      // failed item is priced near the failed item, not a straight share of the way to a god-scrolled one
+      const t = (g - lo?.g) / (hi?.g - lo?.g);
+      if (lo && hi) return { value: after(cap(lo.sell > 0 && hi.sell > 0 ? lo.sell * Math.pow(hi.sell / lo.sell, t) : lo.sell + (hi.sell - lo.sell) * t)), conf: "interpolated", n: thin?.n ?? 0 };
       // outside the well-supported range: never price above the nearest lower state, and below the lowest state price at that state
       const near = lo || hi;
       if (near) return { value: after(cap(lo ? lo.sell : hi.sell * 0.5)), conf: "nearest", n: thin?.n ?? 0 };
@@ -173,10 +176,29 @@ export function routeTable(built) {
  * Also never above what a strictly better state (at least as many slots AND at least as much of the stat) sells for:
  * a state's price also depends on stats the lab does not track, so one expensive cell must not lift a cheaper, better one.
  */
-export function strictMarket(market, { npc = 0, estimates = true } = {}) {
+/**
+ * With `scrolls`, also never above what it costs to MAKE that state: a listed item with more slots plus the sure (100%) scrolls needed to reach
+ * the stat, using up the extra slots. Nobody pays more for "0 slots, +1" than for a clean item and one 100% scroll.
+ */
+export function makeCost(listed, scrolls = []) {
+  const sure = scrolls.filter((x) => x.success >= 0.999 && !(x.destroyOnFail > 0) && x.gain > 0 && x.price > 0).sort((a, b) => a.price / a.gain - b.price / b.gain)[0];
+  return (s, g) => {
+    let best = Infinity;
+    for (const c of listed) {
+      if (c.s < s) continue;
+      if (c.g >= g) { best = Math.min(best, c.v); continue; }
+      if (!sure) continue;
+      const k = Math.ceil((g - c.g) / sure.gain);
+      if (k <= c.s - s) best = Math.min(best, c.v + k * sure.price);
+    }
+    return best;
+  };
+}
+export function strictMarket(market, { npc = 0, estimates = true, scrolls = [] } = {}) {
   const listed = market.cells.filter((c) => c.n >= 3).map((c) => ({ s: c.s, g: c.g, v: market.price(c.s, c.g).value })).filter((c) => c.v != null);
   const cache = new Map();
-  const cap = (s, g, v) => Math.min(v, ...listed.filter((c) => c.s >= s && c.g >= g && !(c.s === s && c.g === g)).map((c) => c.v));
+  const made = makeCost(listed, scrolls);
+  const cap = (s, g, v) => Math.min(v, made(s, g), ...listed.filter((c) => c.s >= s && c.g >= g && !(c.s === s && c.g === g)).map((c) => c.v));
   return { ...market, npc, price: (s, g) => {
     const p = market.price(s, g);
     const k = s + "|" + g;
