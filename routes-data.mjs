@@ -133,6 +133,15 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     await writeFile(join(recRoot, session, file), Buffer.from(png, "base64"));
     return send(req, res, 200, { ok: true });
   }
+  if (req.method === "GET" && p === "/api/buffwatch/sessions") {
+    let dirs = []; try { dirs = (await readdir(recRoot, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name).sort(); } catch {}
+    return send(req, res, 200, { sessions: dirs });
+  }
+  if (req.method === "GET" && p === "/api/buffwatch/file") {
+    const q = new URL(req.url, "http://x").searchParams, session = safeSession(q.get("session")), file = safeFile(q.get("file"));
+    if (!session || !file.endsWith(".png")) return send(req, res, 400, { error: "session and file required" });
+    try { const buf = await readFile(join(recRoot, session, file)); res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "max-age=86400" }); return res.end(buf); } catch { return send(req, res, 404, { error: "not found" }); }
+  }
   if (req.method === "GET" && p === "/api/buffwatch/frames") {
     const session = safeSession(new URL(req.url, "http://x").searchParams.get("session"));
     if (!session) return send(req, res, 400, { error: "session required" });

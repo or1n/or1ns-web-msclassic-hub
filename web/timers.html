@@ -166,6 +166,14 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>
+    <dialog id="tplDlg" class="dlg" aria-labelledby="tplHead">
+      <form method="dialog" class="dlg-body">
+        <h2 id="tplHead">Test icon</h2>
+        <p class="note">These recorded frames recognise the buff. Under each: how many seconds are left on that frame. Change any that are wrong, then Save.</p>
+        <div id="tplGrid" class="rv-grid"></div>
+        <div class="row"><button type="submit" class="primary" value="save">Save</button><button type="submit" value="close">Close</button></div>
+      </form>
+    </dialog>
     <dialog id="recDlg" class="dlg" aria-labelledby="recDlgHead">
       <form method="dialog" class="dlg-body">
         <h2 id="recDlgHead">Record</h2>
@@ -654,6 +662,7 @@ function saveReview() {
   if (review.box) { const px = Math.round((review.box.s - 2) * ICON_PX / ICON); b.ref = Array.from(fr[0].p); b.full = fr[0].img; b.px = px; setIconPx(px); }
   b.mask = btoa(String.fromCharCode(...iconMask(fr[0].p))); b.fullClean = true;
   finishRecording(b, fr, fr[0].t, review.pos, review.every || 1000);
+  delete TPL[b.name];
   review = null; drawReview();
 }
 // smart helpers for the review
@@ -694,39 +703,110 @@ const GONE_MS = 900, TICK_MS = 300;
 let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false;
+// ---- full-resolution matching from the recordings ----
+// Each buff is recognised by its own recorded frames (data/buffwatch/recordings/<session>), at the size they really are on
+// screen, in half-resolution grey (fast, still ~32 px per icon). The best matching frame also says how much time is left.
+const HALF = .5;
+const nat = document.createElement("canvas"), nctx = nat.getContext("2d", { willReadFrequently: true });
+let NG = null, NW = 0, NH = 0;
+function takeNative() {
+  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return false;
+  const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
+  NW = Math.max(1, Math.round(sw * HALF)); NH = Math.max(1, Math.round(sh * HALF));
+  nat.width = NW; nat.height = NH; nctx.drawImage(video, x0, y0, sw, sh, 0, 0, NW, NH);
+  const d = nctx.getImageData(0, 0, NW, NH).data; NG = new Float32Array(NW * NH);
+  for (let i = 0; i < NG.length; i++) NG[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
+  return true;
+}
+// the folder of a buff: the one it recorded into, else the newest folder named after it
+let SESSIONS = null;
+async function sessionOf(b) {
+  if (b.session) return b.session;
+  SESSIONS ??= await fetch("/api/buffwatch/sessions").then((r) => r.json()).then((j) => j.sessions || []).catch(() => []);
+  const slug = (b.name || "").replace(/[^A-Za-z0-9]+/g, "-");
+  const hit = SESSIONS.filter((x) => x.endsWith("_" + slug)).pop(); if (hit) { b.session = hit; save(); } return hit || null;
+}
+const TPL = {};   // per buff name: [{ t, left, w, g, m, src }]
+async function loadTemplates(b) {
+  const ses = await sessionOf(b); if (!ses) return null;
+  const files = (await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || [];
+  const timed = files.map((f) => ({ f, t: Number((f.match(/_(\d+(?:\.\d+)?)s/) || [])[1]) })).filter((x) => Number.isFinite(x.t) && !/_gone/.test(x.f));
+  if (!timed.length) return null;
+  const t0 = timed[0].t, tEnd = timed[timed.length - 1].t + 1;
+  // every 5 s, and every second of the last 12 s (for the countdown)
+  const pick = timed.filter((x, k) => k === 0 || tEnd - x.t <= 12 || Math.round(x.t - t0) % 5 === 0);
+  const out = [];
+  for (const x of pick) {
+    const img = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `/api/buffwatch/file?session=${encodeURIComponent(ses)}&file=${encodeURIComponent(x.f)}`; });
+    if (!img) continue;
+    const w = Math.max(8, Math.round(img.width / 4 * HALF)), c = document.createElement("canvas"); c.width = c.height = w;
+    const cx = c.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, w);
+    const d = cx.getImageData(0, 0, w, w).data, g = new Float32Array(w * w), m = new Uint8Array(w * w);
+    for (let k = 0; k < g.length; k++) { g[k] = .3 * d[k * 4] + .59 * d[k * 4 + 1] + .11 * d[k * 4 + 2]; m[k] = d[k * 4 + 3] > 128 ? 1 : 0; }
+    const over = b.frameLeft?.[x.f];   // edited by hand: what this frame means
+    out.push({ f: x.f, t: x.t - t0, left: over ?? Math.max(0, tEnd - x.t), w, g, m, src: img.src });
+  }
+  b.px = Math.round(out[0]?.w / HALF) || b.px; return TPL[b.name] = out;
+}
+function nccAt(tp, x, y) {
+  const w = tp.w; let n = 0, ma = 0, mb = 0;
+  for (let j = 0; j < w; j++) { const r = (y + j) * NW + x; for (let i = 0; i < w; i++) if (tp.m[j * w + i]) { ma += NG[r + i]; mb += tp.g[j * w + i]; n++; } }
+  if (!n) return 0; ma /= n; mb /= n; let num = 0, da = 0, db = 0;
+  for (let j = 0; j < w; j++) { const r = (y + j) * NW + x; for (let i = 0; i < w; i++) if (tp.m[j * w + i]) { const a = NG[r + i] - ma, c = tp.g[j * w + i] - mb; num += a * c; da += a * a; db += c * c; } }
+  return da && db ? num / Math.sqrt(da * db) : 0;
+}
+// whole area: every 2nd pixel with a few frames, then the best spot exactly with all frames
+function searchTpl(tpls, near = null) {
+  const w = tpls[0].w; let best = { s: -1, x: 0, y: 0, k: 0 };
+  const xs = near ? [near.x - 2, near.x + 2] : [0, NW - w], ys = near ? [near.y - 2, near.y + 2] : [0, NH - w], step = near ? 1 : 2;
+  const some = near ? tpls : tpls.filter((_, k) => k % Math.ceil(tpls.length / 4) === 0);
+  for (let y = Math.max(0, ys[0]); y <= Math.min(NH - w, ys[1]); y += step) for (let x = Math.max(0, xs[0]); x <= Math.min(NW - w, xs[1]); x += step)
+    for (let k = 0; k < some.length; k++) { const sc = nccAt(some[k], x, y); if (sc > best.s) best = { s: sc, x, y, k: tpls.indexOf(some[k]) }; }
+  if (!near && best.s > 0) return searchTpl(tpls, best);
+  return best;
+}
+const MATCH = .6;
+let busy_ = false;
 async function tick() {
-  if (busy || !takeArea()) return; busy = true;
+  if (busy || !takeArea() || !takeNative()) return; busy = true;
   try {
     const buffs = preset().buffs;
-    // nothing seen for a while although buffs are learned: maybe the resolution changed, so look for the icons at other sizes
-    const learned = buffs.filter((b) => b.ref && !b.off);
-    if (learned.length && !rec && !buffs.some((b, i) => was[i]) && Date.now() - (window.__lastSeen || 0) > 6000) sweepScale(learned.map((b) => Float32Array.from(b.ref)));
     for (let i = 0; i < buffs.length; i++) {
       const b = buffs[i];
       if (b.off) { setStatus(i, "grey", "off"); continue; }
-      if (!b.ref) { setStatus(i, "grey", "learn it first"); continue; }
       if (rec && rec.i === i) { recordTick(b, i); continue; }
-      // where it is: the spot it was last seen, else search the corner with its picture
-      let p = null, present = false;
-      if (pos[i]) { p = patchAt(pos[i].x, pos[i].y); present = stillThere(b, p, lastLook[i]); }
-      if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref), maskOf(b)); if (hit.score > -1) best[i] = hit.score; if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
-      if (present) {
-        miss[i] = 0; seenAt[i] = Date.now(); lastLook[i] = p; if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+      const tpls = TPL[b.name];
+      if (tpls === undefined) { TPL[b.name] = null; loadTemplates(b).then((t) => { if (!t) TPL[b.name] = false; }); continue; }
+      if (!tpls) { setStatus(i, "grey", tpls === false ? "record it first" : "loading frames…"); continue; }
+      // where it is: near the spot it was last seen (fast), else the whole area at most every 1.5 s
+      let hit = pos[i] ? searchTpl(tpls, pos[i]) : null;
+      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 1500 || !pos[i]) { lastSearch[i] = Date.now(); hit = searchTpl(tpls); } }
+      if (hit) best[i] = hit.s;
+      if (hit && hit.s >= MATCH) {
+        pos[i] = { x: hit.x, y: hit.y }; seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
-        let t = readTime(b, p);
-        // no digit read: predict from the recorded duration and when it came up
-        if (!t && b.duration && upSince[i]) { const left = b.duration - (Date.now() - upSince[i]) / 1000; if (left > 0) t = left < 60 ? { secs: Math.max(1, Math.round(left)), guess: true } : { mins: Math.floor(left / 60), guess: true }; }
-        if (!t && b.countAt && !Object.keys(LIB.sec).length) { const s = await readSeconds(pos[i].x, pos[i].y); if (s != null) t = { secs: s }; }   // no library yet: the old text reader
-        if (t?.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
-        if (t?.secs != null && !samples[i]) samples[i] = secsCanvas(pos[i].x, pos[i].y).toDataURL("image/png");
-        setStatus(i, "on", t ? (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + (t.guess ? " (predicted)" : "") : "up");
+        const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
+        if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
+        setStatus(i, "on", (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + ` · ${Math.round(hit.s * 100)}%`);
         was[i] = true;
       } else if (was[i] && Date.now() - (seenAt[i] || 0) >= GONE_MS) {
-        setStatus(i, "gone", "recast"); lastSec[i] = null; was[i] = false; pos[i] = null; lastLook[i] = null;
+        setStatus(i, "gone", "recast"); lastSec[i] = null; was[i] = false; pos[i] = null;
         recast(b.name, i);
       } else if (!was[i]) setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up");
     }
   } catch (e) { console.warn(e); } finally { busy = false; }
+}
+// "Test icon": search now, show the score and where it is, and the frames with what each one means (editable)
+async function testIcon(i) {
+  const b = preset().buffs[i];
+  if (!stream || !takeNative()) { banner("Share the MapleStory window first"); return; }
+  const tpls = await loadTemplates(b); if (!tpls) { banner(`${b.name}: no recording folder found`); return; }
+  const h = searchTpl(tpls); best[i] = h.s; pos[i] = h.s >= MATCH ? { x: h.x, y: h.y } : null;
+  const k = prev.width / NW; pctx.strokeStyle = h.s >= MATCH ? "#3fb97a" : "#e5484d"; pctx.lineWidth = 2; pctx.strokeRect(h.x * k, h.y * k, tpls[0].w * k, tpls[0].w * k);
+  $("tplHead").textContent = `${b.name}: best match ${Math.round(h.s * 100)}% ${h.s >= MATCH ? "(found, box on the preview)" : "(not found: is it on screen?)"} · icon ${b.px} px · folder ${b.session}`;
+  $("tplGrid").innerHTML = tpls.map((tp, n) => `<label class="rv${n === h.k && h.s >= MATCH ? "" : " off"}"><img src="${tp.src}" alt=""><span>${tp.f.replace(/^f\d+_/, "")}</span>
+    <input type="number" min="0" step="1" value="${Math.round(tp.left)}" data-tpl="${n}" style="width:4.5rem" aria-label="Seconds left on this frame"> s left</label>`).join("");
+  $("tplDlg").dataset.i = i; $("tplDlg").showModal();
 }
 const statusOf = {};
 function setStatus(i, cls, text) {
@@ -827,9 +907,9 @@ function drawBuffs() {
   const recLabel = (b, i) => rec?.i === i ? (rec.armed ? "Cancel" : "Stop") : b.duration ? "Record again" : "Record";
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
   const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
-  const ico = { film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
+  const ico = { target: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
   $("slots").innerHTML = buffs.length ? `<table class="buffs">
-    <colgroup><col style="width:3.4rem"><col><col style="width:9rem"><col style="width:17rem"><col style="width:10.5rem"></colgroup>
+    <colgroup><col style="width:3.4rem"><col><col style="width:9rem"><col style="width:17rem"><col style="width:12.5rem"></colgroup>
     <thead><tr><th scope="col">On</th><th scope="col">Buff</th><th scope="col">Status</th><th scope="col">Alerts</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
     <tbody>${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.icon || b.full; return `<tr class="${b.off ? "is-off" : ""}">
       <td><label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label></td>
@@ -842,6 +922,7 @@ function drawBuffs() {
       </div></td>
       <td><div class="acts">
         <button type="button" class="iconbtn${rec?.i === i ? " primary" : ""}" data-rec="${i}" title="${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"}" aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
+        <button type="button" class="iconbtn" data-test="${i}" title="Test icon: find it now, check its frames and what time each one means" aria-label="Test icon">${ico.target}</button>
         <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
         <button type="button" class="iconbtn" data-folder="${i}" title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
         <button type="button" class="iconbtn danger" data-del="${i}" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">${ico.trash}</button>
@@ -900,7 +981,8 @@ $("slots").addEventListener("click", (e) => {
   const g = e.target.closest("[data-set]");
   if (g) { const i = Number(g.dataset.set); openSet.has(i) ? openSet.delete(i) : openSet.add(i); drawBuffs(); return; }
   const fo = e.target.closest("[data-folder]");
-  if (fo) { postJson("/api/buffwatch/open", { session: preset().buffs[fo.dataset.folder]?.session || "" }); return; }
+  if (fo) { sessionOf(preset().buffs[fo.dataset.folder]).then((ses) => postJson("/api/buffwatch/open", { session: ses || "" })); return; }
+  const te = e.target.closest("[data-test]"); if (te) { testIcon(Number(te.dataset.test)); return; }
   const tr = e.target.closest("[data-try]");
   if (tr) { const i = Number(tr.dataset.try), b = preset().buffs[i]; recast(b.name, i); setTimeout(() => endAlert(i), 4000); return; }
   const r = e.target.closest("[data-rec]");
@@ -970,6 +1052,13 @@ $("recDlg").addEventListener("close", () => {
   save();
   if ($("recDlg").returnValue === "go") { if (!stream) banner("Saved. Share the MapleStory window, then press Record again to start."); else armRecording(dlgI); }
   drawBuffs();
+});
+$("tplDlg").addEventListener("close", () => {
+  if ($("tplDlg").returnValue !== "save") return;
+  const b = preset().buffs[$("tplDlg").dataset.i], tp = TPL[b.name]; if (!tp) return;
+  b.frameLeft = b.frameLeft || {};
+  document.querySelectorAll("[data-tpl]").forEach((el) => { const t = tp[el.dataset.tpl]; const v = Number(el.value); if (Math.round(t.left) !== v) { b.frameLeft[t.f] = v; t.left = v; } });
+  save(); banner(`${b.name}: frame times saved`);
 });
 $("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
 $("review").addEventListener("cancel", (e) => { e.preventDefault(); });   // Esc does not lose a recording: Save or Discard
