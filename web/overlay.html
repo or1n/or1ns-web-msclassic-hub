@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-cursor="maplestory" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/shared/design/ui.css?v=1">
+<title>MSClassic Overlay Designer</title>
+<style>
+:root { --bg:#151718; --panel:#202325; --line:#3a4048; --fg:#e6e3de; --muted:#9aa2ae; --accent:#f0952e; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui,"Segoe UI",sans-serif; }
+main { max-width:60rem; margin:0 auto; padding:1rem; display:grid; gap:1rem; }
+h1 { font-size:1.3rem; margin:.5rem 0 0; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.75rem; display:grid; gap:.6rem; }
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap:.6rem; }
+label { display:grid; gap:.25rem; font-size:.85rem; color:var(--muted); }
+button, select, input { font:inherit; color:inherit; }
+input, select { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.3rem .5rem; min-width:0; }
+input[type=color] { padding:0; height:2.2rem; width:100%; }
+button { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.4rem .8rem; cursor:pointer; }
+button.primary { background:var(--accent); border-color:var(--accent); color:#1a1206; font-weight:700; }
+.note { color:var(--muted); font-size:.85rem; margin:0; }
+.stage { position:relative; width:100%; aspect-ratio:16/9; background:linear-gradient(160deg,#1b2a3a,#0b1017); border:1px solid var(--line); border-radius:8px; overflow:hidden; container-type:inline-size; }
+/* the stage is a 16:9 picture of the game window: sizes are % of its width, so the preview scales like the overlay */
+.stage__text { position:absolute; white-space:nowrap; line-height:1; transform:translate(-50%,-50%); will-change:transform, opacity; }
+.row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+@media (prefers-reduced-motion: reduce) { .stage__text { animation:none !important; } }
+@keyframes pulse { 50% { transform: translate(-50%,-50%) scale(1.12); } }
+@keyframes blink { 50% { opacity:.15; } }
+@keyframes bob { 50% { transform: translate(-50%,calc(-50% - .6em)); } }
+@keyframes shake { 20%,60% { transform: translate(calc(-50% - .3em),-50%); } 40%,80% { transform: translate(calc(-50% + .3em),-50%); } }
+@keyframes slide { from { opacity:0; transform: translate(-50%,-30%); } to { opacity:1; transform: translate(-50%,-50%); } }
+</style>
+</head>
+<body>
+<div class="frame" data-nav="left">
+  <header class="topbar">
+    <div class="brand"><span class="brand__mark" aria-hidden="true">A</span>
+      <div><h1>Overlay designer</h1><p class="brand__sub">Design the text the overlay window shows over your MapleStory window</p></div></div>
+    <div class="topbar__actions"></div>
+  </header>
+<main>
+  <section class="card" aria-label="Preview">
+    <div class="stage" id="stage" role="img" aria-label="Preview of the overlay text">
+      <div class="stage__text" id="sample">Recast Haste</div>
+    </div>
+    <p class="note">The overlay window draws this on top of the MapleStory window, moves and scales with it, and never touches the game.</p>
+    <div class="row">
+      <button id="test" type="button">Send a test alert</button>
+      <button id="save" class="primary" type="button">Save design</button>
+      <span class="note" id="msg" role="status"></span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Text">
+    <div class="grid">
+      <label>Text <input id="text" maxlength="120" value="Recast {buff}"></label>
+      <label>Font
+        <select id="font">
+          <option>Segoe UI</option><option>Arial Black</option><option>Impact</option><option>Georgia</option>
+          <option>Consolas</option><option>Verdana</option><option>Trebuchet MS</option><option>Comic Sans MS</option>
+        </select>
+      </label>
+      <label>Weight <select id="weight"><option value="400">Normal</option><option value="700" selected>Bold</option><option value="900">Heavy</option></select></label>
+      <label>Size (% of game width) <input id="size" type="range" min="1" max="12" step="0.25" value="3"><output id="sizeOut">3%</output></label>
+      <label>Colour <input id="color" type="color" value="#ffd23f"></label>
+      <label>Outline colour <input id="stroke" type="color" value="#000000"></label>
+      <label>Outline width (px) <input id="strokeW" type="range" min="0" max="8" step="1" value="3"></label>
+      <label>Shadow <input id="shadow" type="range" min="0" max="20" step="1" value="6"></label>
+      <label>Opacity <input id="opacity" type="range" min="10" max="100" step="5" value="100"></label>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Position and animation">
+    <div class="grid">
+      <label>Horizontal position (% across the game window) <input id="x" type="range" min="0" max="100" value="50"></label>
+      <label>Vertical position (% down the game window) <input id="y" type="range" min="0" max="100" value="22"></label>
+      <label>Animation
+        <select id="anim">
+          <option value="none">None</option><option value="pulse">Pulse</option><option value="blink">Blink</option>
+          <option value="bob">Bob</option><option value="shake">Shake</option><option value="slide">Slide in</option>
+        </select>
+      </label>
+      <label>Animation speed (seconds per cycle) <input id="speed" type="range" min="0.2" max="3" step="0.1" value="0.8"><output id="speedOut">0.8 s</output></label>
+      <label>Show for (seconds) <input id="show" type="range" min="1" max="30" step="1" value="6"><output id="showOut">6 s</output></label>
+    </div>
+    <p class="note">Keep the text short. Use {buff} where the buff name should go.</p>
+  </section>
+</main>
+</div>
+
+<script type="module">
+import { initShell } from "/shared/js/shell.mjs";
+initShell({ appId: "overlay", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the text of the overlay window. The overlay only draws over the game window; it does not read or change the game." } });
+
+const $ = (id) => document.getElementById(id);
+const FIELDS = ["text", "font", "weight", "size", "color", "stroke", "strokeW", "shadow", "opacity", "x", "y", "anim", "speed", "show"];
+
+function read() { return Object.fromEntries(FIELDS.map((f) => [f, $(f).value])); }
+function write(d) { for (const f of FIELDS) if (d[f] != null) $(f).value = d[f]; sync(); }
+function sync() {
+  $("sizeOut").textContent = $("size").value + "%";
+  $("speedOut").textContent = $("speed").value + " s";
+  $("showOut").textContent = $("show").value + " s";
+  const s = $("sample"), d = read();
+  s.textContent = d.text.replace("{buff}", "Haste");
+  s.style.fontFamily = `"${d.font}", system-ui, sans-serif`;
+  s.style.fontWeight = d.weight;
+  s.style.fontSize = d.size + "cqw";
+  s.style.color = d.color;
+  s.style.opacity = d.opacity / 100;
+  s.style.left = d.x + "%"; s.style.top = d.y + "%";
+  s.style.webkitTextStroke = d.strokeW > 0 ? `${d.strokeW}px ${d.stroke}` : "0";
+  s.style.textShadow = d.shadow > 0 ? `0 ${Math.round(d.shadow / 3)}px ${d.shadow}px #000a` : "none";
+  s.style.animation = d.anim === "none" ? "none" : `${d.anim} ${d.speed}s ${d.anim === "slide" ? "ease-out 1 both" : "ease-in-out infinite"}`;
+}
+FIELDS.forEach((f) => $(f).addEventListener("input", sync));
+
+async function load() {
+  try { const r = await fetch("/api/overlay"); const j = await r.json(); if (j.design) write(j.design); else sync(); }
+  catch { sync(); $("msg").textContent = "The hub is not running: the design is kept on this page only."; }
+}
+$("save").addEventListener("click", async () => {
+  $("msg").textContent = "Saving…";
+  try {
+    const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: read() }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    $("msg").textContent = "Saved. The overlay window picks it up within a few seconds.";
+  } catch (e) { $("msg").textContent = "Not saved: " + e.message; }
+});
+$("test").addEventListener("click", async () => {
+  try {
+    const r = await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: read().text.replace("{buff}", "Haste") }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    $("msg").textContent = "Test sent to the overlay window.";
+  } catch (e) { $("msg").textContent = "Test not sent: " + e.message; }
+});
+load();
+</script>
+</body>
+</html>

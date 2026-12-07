@@ -145,12 +145,14 @@ async function renderCrates() {
   const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => esc(day(r.released)), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? +(r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => esc(r.crates.join(", ")) }];
   host.innerHTML = tile("Crates", '<div id="cr-table"></div>', { sub: "From nexon.com: each crate ran for two weeks (7 days to open afterwards). Items stay in the game for good and can be sold when unworn." })
     + tile("Items", '<div id="ci-table"></div>', { sub: `${idx.items.length} items from ${idx.crates.length} crate runs.` });
-  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = scanPanel("Cash shop items", idx.items, idx.items.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null || r.usual != null], ["Level", (r) => r.level != null, (r) => r.level != null]]) + table({ columns: icols, rows: idx.items, sort: si }); };
+  const drawC = () => { $("#cr-table").innerHTML = table({ columns: ccols, rows: idx.crates, sort: sc }); }, drawI = () => { $("#ci-table").innerHTML = scanPanel("Cash shop items", idx.items, idx.items.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null || r.usual != null], ["Level", (r) => r.level != null, (r) => r.level != null]], "items") + table({ columns: icols, rows: idx.items, sort: si }); };
   drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
 }
 
 // The scan panel for any table: how many rows, and the share of rows that have each field. A row that does not hold a field counts as complete.
-function scanPanel(title, rows, total, fields) {
+// The "Get missing data" button of a scan panel: what it fetches is set by `missing` (see the click handler in main()).
+function missingBtn(missing) { return missing ? `<button class="btn btn--sm" data-missing="${esc(missing)}" type="button">Get missing data</button>` : ""; }
+function scanPanel(title, rows, total, fields, missing = "") {
   const n = rows.length;
   const chips = fields.map(([label, has, applies]) => {
     const app = applies ? rows.filter(applies).length : n;
@@ -158,7 +160,7 @@ function scanPanel(title, rows, total, fields) {
     const pct = n ? Math.round((ok / n) * 100) : 0;
     return `<span class="scan-chip" title="${ok} of ${n} rows have it, or do not hold it at all"><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style="width:${pct}%"></i></span><small>${ok} / ${n}</small></span>`;
   }).join("");
-  return n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(title)}</b> <span class="muted small">${fmt(n)} of ${fmt(total ?? n)} rows</span> <a class="btn btn--sm" href="/hub/data.html">Get missing data</a></div><div class="scan-panel__params">${chips}</div></div>` : "";
+  return n ? `<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${esc(title)}</b> <span class="muted small">${fmt(n)} of ${fmt(total ?? n)} rows</span> ${missingBtn(missing)}</div><div class="scan-panel__params">${chips}</div></div>` : "";
 }
 
 // ---------- crafting recipes ----------
@@ -168,7 +170,7 @@ async function renderCrafting() {
   const st = { key: "level", dir: 1 }; let disc = "";
   const cols = [{ key: "name", label: "Recipe", cell: (r) => `<span class="icon-cell">${icon(r)}<b>${esc(r.name)}</b></span>` }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
     { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x) => `<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${esc(x.name)} ×${x.qty}</span>`).join("<br>"), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => `<span class="is-meso">${esc(fmt(r.cost))}</span>` }];
-  const draw = () => { const rs = d.recipes.filter((r) => !disc || r.discipline === disc); $("#cf-table").innerHTML = scanPanel(disc || "All recipes", rs, d.recipes.length, [["Icon", (r) => !!r.icon_url], ["Ingredients with icon", (r) => r.ingredients.every((x) => x.icon_url), (r) => r.ingredients.length > 0], ["Fee", (r) => r.cost != null]]) + table({ columns: cols, rows: rs, sort: st }); };
+  const draw = () => { const rs = d.recipes.filter((r) => !disc || r.discipline === disc); $("#cf-table").innerHTML = scanPanel(disc || "All recipes", rs, d.recipes.length, [["Icon", (r) => !!r.icon_url], ["Ingredients with icon", (r) => r.ingredients.every((x) => x.icon_url), (r) => r.ingredients.length > 0], ["Fee", (r) => r.cost != null]], "ingredients") + table({ columns: cols, rows: rs, sort: st }); };
   host.innerHTML = tile("Crafting recipes", `<div class="chips-row" id="cf-disc">${["", ...new Set(d.recipes.map((r) => r.discipline))].map((x) => `<button type="button" class="chip-btn${x === "" ? " is-on" : ""}" data-disc="${esc(x)}">${x || "All"}</button>`).join("")}</div><div id="cf-table"></div>`, { sub: `${d.recipes.length} recipes (level 10 is not open yet). Source: meowdb.` });
   draw(); bindSort($("#cf-table"), st, draw);
   $("#cf-disc").addEventListener("click", (e) => { const b = e.target.closest("[data-disc]"); if (!b) return; disc = b.dataset.disc; $("#cf-disc").querySelectorAll(".chip-btn").forEach((x) => x.classList.toggle("is-on", x === b)); draw(); });
@@ -188,7 +190,7 @@ async function renderShops() {
   const towns = [...new Set(rows.map((r) => r.town).filter(Boolean))].sort();
   const draw = () => {
     const shown = rows.filter((r) => (kind === "all" || (kind === "citizen" ? r.rank !== "—" : r.rank === "—")) && (area === "all" || r.town === area));
-    $("#sh-table").innerHTML = scanPanel(kind === "all" ? "All shops" : kind === "citizen" ? "Citizenship shops" : "Regular shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", (r) => kind === "citizen"]]) + table({ columns: cols, rows: shown, sort: st });
+    $("#sh-table").innerHTML = scanPanel(kind === "all" ? "All shops" : kind === "citizen" ? "Citizenship shops" : "Regular shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", (r) => kind === "citizen"]], "shops") + table({ columns: cols, rows: shown, sort: st });
     $("#sh-count").textContent = `${shown.length} items shown`;
   };
   host.innerHTML = tile("NPC shops", `<div class="filters" id="sh-filters"><span class="seg" role="group" aria-label="Kind of shop"><button type="button" class="seg__btn is-active" data-kind="all">All</button><button type="button" class="seg__btn" data-kind="citizen">Citizenship</button><button type="button" class="seg__btn" data-kind="regular">Regular</button></span><label class="field"><span class="field__label">Area (town)</span><select id="sh-area"><option value="all">All areas</option>${towns.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}</select></label><span id="sh-count" class="small muted"></span></div><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` });
@@ -231,6 +233,27 @@ function switchView(v) {
   if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
+// "Get missing data" on a scan panel: fetches what that panel is missing, or says where it comes from.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-missing]"); if (!b) return;
+  const kind = b.dataset.missing, head = b.closest(".scan-panel__head");
+  const say = (t) => { const x = head?.querySelector(".muted"); if (x) x.textContent = t; };
+  b.disabled = true;
+  try {
+    if (kind === "items" || kind === "ingredients") {
+      const ids = kind === "items"
+        ? (await get("/api/hub/items?limit=60&only=noprice")).items.map((x) => x.id)
+        : (await get("/api/crafting/ingredients")).ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id);
+      if (!ids.length) say("Nothing missing: everything has a price.");
+      else { say(`The extension reads ${ids.length} items…`); await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: say }); say("Done: the prices are in the hub. Reload to see them."); }
+    } else if (kind === "skills") {
+      say("Skills come from meowdb: open the meowdb skills page in Chrome with the extension and press Capture.");
+    } else {
+      say("These come from the Data page's scans: open Data and use its scan buttons.");
+    }
+  } catch (err) { say(err.message); } finally { b.disabled = false; }
+});
+
 async function main() {
   await initShell({ appId: "wiki", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Everything the MSClassic hub holds, read-only. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Items, prices, listings, sales" }, { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item cards, formulas, guides" }] } });
   document.querySelector(".hub-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) switchView(b.dataset.view); });
@@ -261,7 +284,7 @@ async function renderSkills() {
   const isBuff = (r) => /(booster|haste|sight|blessing|meditation|rage|boost|shout|magic guard|mastery|potion)/i.test(r.name) || !!r.duration || /for d+ (sec|min)/i.test(r.description || "");
   const draw = () => {
     const rows = skills.filter((r) => (!job || r.job === job) && (!q || r.name.toLowerCase().includes(q.toLowerCase())) && (!buffsOnly || isBuff(r)));
-    $("#sk-table").innerHTML = scanPanel(job || "All skills", rows, skills.length, [["Icon", (r) => !!r.icon_url], ["Max level", (r) => r.max_level != null], ["Description", (r) => !!r.description]]) + table({ columns: cols, rows, sort: st });
+    $("#sk-table").innerHTML = scanPanel(job || "All skills", rows, skills.length, [["Icon", (r) => !!r.icon_url], ["Max level", (r) => r.max_level != null], ["Description", (r) => !!r.description]], "skills") + table({ columns: cols, rows, sort: st });
   };
   host.innerHTML = tile("Skills", `<div class="filters"><label class="field"><span class="field__label">Search</span><input id="sk-q" type="search" placeholder="name…"></label>
     <label class="field"><span class="field__label">Job</span><select id="sk-job">${jobs.map((j) => `<option value="${esc(j)}">${j ? esc(j) : "All jobs"}</option>`).join("")}</select></label>

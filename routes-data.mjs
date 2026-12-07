@@ -9,6 +9,8 @@ import { upsertItemStats } from "./lib/db.mjs";
 async function json(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }
 }
+// latest buff alert for the overlay window (in memory: it only matters for the next few seconds)
+let overlayAlert = null, overlayAlertSeq = 0;
 async function writeJson(file, value) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file + ".tmp", JSON.stringify(value, null, 1) + "\n", "utf8");
@@ -76,6 +78,27 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     await mkdir(join(DATA, "reference"), { recursive: true });
     await writeFile(join(DATA, "reference", "skills-catalog.json"), JSON.stringify(out, null, 1));
     return send(req, res, 200, { ok: true, count: skills.length });
+  }
+  // Overlay design (text, font, colour, animation) saved as data/overlay.json; the overlay window reads it.
+  if (req.method === "GET" && p === "/api/overlay") {
+    return send(req, res, 200, await json(join(DATA, "overlay.json"), { design: null }));
+  }
+  if (req.method === "POST" && p === "/api/overlay") {
+    const body = JSON.parse(await readBody(req));
+    if (!body || typeof body.design !== "object" || Array.isArray(body.design)) return send(req, res, 400, { error: "design (an object) required" });
+    await writeFile(join(DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: body.design }, null, 1));
+    return send(req, res, 200, { ok: true });
+  }
+  // Buff alerts: the Buff Watch page posts one when a buff is gone; the overlay window polls the latest one.
+  if (req.method === "POST" && p === "/api/overlay/alert") {
+    const body = JSON.parse(await readBody(req));
+    const text = String(body?.text ?? "").slice(0, 120);
+    if (!text) return send(req, res, 400, { error: "text required" });
+    overlayAlert = { id: ++overlayAlertSeq, text, at: Date.now() };
+    return send(req, res, 200, { ok: true, id: overlayAlert.id });
+  }
+  if (req.method === "GET" && p === "/api/overlay/alert") {
+    return send(req, res, 200, overlayAlert ?? { id: 0, text: "", at: 0 });
   }
   if (req.method === "GET" && p === "/api/alerts") {
     const rules = await json(rulesFile, { rules: [] });
