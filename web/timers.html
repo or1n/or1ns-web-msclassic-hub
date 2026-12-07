@@ -255,7 +255,7 @@ function setArea(a) {
 let dragFrom = null;
 function drawFull() {
   const c = document.getElementById("full"); if (!c || typeof video === "undefined" || !video.videoWidth || !c.closest("details")?.open) return;
-  const vw = video.videoWidth, vh = video.videoHeight; c.width = 480; c.height = Math.round(480 * vh / vw);
+  const vw = video.videoWidth, vh = video.videoHeight; c.height = 140; c.width = Math.round(140 * vw / vh);
   const cx = c.getContext("2d"); cx.drawImage(video, 0, 0, c.width, c.height);
   const a = dragFrom?.now || AREA;
   cx.strokeStyle = "#f0952e"; cx.lineWidth = 2; cx.setLineDash(dragFrom ? [5, 4] : []);
@@ -701,7 +701,7 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
 // gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
-const GONE_MS = 900, TICK_MS = 300;
+const GONE_MS = 2500, TICK_MS = 1000;
 let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false;
@@ -805,7 +805,7 @@ function findSize(b, tpls, all = false) {
 }
 let busy_ = false;
 async function tick() {
-  if (busy || !takeArea() || !takeNative()) return; busy = true;
+  if (busy || !takeArea(true) || !takeNative()) return; busy = true;
   try {
     const buffs = preset().buffs;
     for (let i = 0; i < buffs.length; i++) try { checkBuff(buffs[i], i); } catch (e) { console.warn(e); setStatus(i, "grey", "error: " + e.message); }
@@ -1241,9 +1241,9 @@ $("addSel").addEventListener("click", () => {
 $("share").addEventListener("click", async () => {
   try {
     // icons change once a second: ask for 1 frame a second, which keeps the browser light
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1, max: 2 }, width: { ideal: 7680 }, height: { ideal: 4320 }, resizeMode: "none" }, audio: false });
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1, max: 2 }, resizeMode: "none" }, audio: false });
     // full native resolution: without this Chrome may send a scaled-down screen
-    try { await stream.getVideoTracks()[0].applyConstraints({ width: { ideal: 7680 }, height: { ideal: 4320 }, resizeMode: "none" }); } catch {}
+    try { await stream.getVideoTracks()[0].applyConstraints({ resizeMode: "none", frameRate: { ideal: 1, max: 1 } }); } catch {}
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
