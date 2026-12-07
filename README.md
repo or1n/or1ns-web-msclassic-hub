@@ -1,6 +1,14 @@
 # MSClassic Wiki (hub, database and game data)
 
-> **How this is made:** I am a software developer (or1n). I build and learn in the open, and I use Claude (Anthropic) as a coding assistant: for drafting, reviewing and explaining code. I write, test and decide on every change myself. This is stated openly, not hidden.
+<!-- shared:begin -->
+> **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
+<!-- shared:end -->
+
+<!-- credits:begin -->
+## Thanks and credits
+
+Open source, and no credit is taken for any dataset. The apps only gather what players can already see, to help players and to learn. Data and art belong to their makers: [cozy.markets](https://cozy.markets/), meso.watch, [meowdb](https://meowdb.com/msclassic), msclassicfashion.com, [maplestory.io](https://maplestory.io/), kerning.gg, henesys.gg, [OSMLib](https://osmlib.com/), and MapleStory by Nexon. Thank you.
+<!-- credits:end -->
 
 > The local database, API, Wiki web app and game data for everything MapleStory Classic: items by category, parameters, prices, listings, sales, buffs, NPC shops, formulas and guides.
 
@@ -35,7 +43,6 @@ This repo holds methods and shared game data. Personal data (profiles, holdings,
 
 ## Saving changes
 From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests, refuses private-looking files, commits and pushes.
-
 
 ## Added in December 2026
 - **Algorithms live here**: `formulas/scroll/` (scroll value, merching, hot ways, risk, option table), `formulas/sin/` (damage, build, whole-build search), `formulas/inflation.mjs`, `formulas/market-model.mjs`, and the text of every app's Math and logic panel in `formulas/math/` (compass, sin, lab, nx, potions). Apps import them from `/formulas/...`.
