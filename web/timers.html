@@ -61,7 +61,13 @@ dialog.dlg::backdrop { background:rgba(0,0,0,.45); }
 .bset td { background:#00000014; }
 .bset .grid { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:end; }
 .bset input[data-hk] { width:8rem; }
-.iconbtn { padding:.25rem .45rem; line-height:1; }
+.iconbtn { padding:.35rem; line-height:0; display:inline-grid; place-items:center; }
+.buffs { border:1px solid var(--line); border-radius:10px; border-collapse:separate; border-spacing:0; overflow:hidden; }
+.buffs td + td, .buffs th + th { border-left:1px solid var(--line); }
+.buffs thead th { background:#0000001a; }
+.al { display:grid; gap:.35rem; } .al2 { display:flex; gap:.5rem; } .al2 label { display:flex; align-items:center; gap:.3rem; font-size:.75rem; }
+.al2 select { padding:.1rem .3rem; font-size:.75rem; }
+.buffs kbd { border:1px solid var(--line); border-radius:4px; padding:0 .3rem; font:inherit; font-size:.72rem; }
 .buffs th { text-align:left; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; padding:.3rem .5rem; border-bottom:1px solid var(--line); }
 .buffs td { padding:.45rem .5rem; border-bottom:1px solid var(--line); vertical-align:middle; }
 .buffs tr:last-child td { border-bottom:0; }
@@ -79,7 +85,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .sw input:checked + span { background:var(--good); } .sw input:checked + span::after { transform:translateX(.95rem); }
 .sw input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
 #slots { container-type:inline-size; }
-@container (max-width:52rem) { .buffs { table-layout:auto; } .buffs colgroup { display:none; } .buffs thead { display:none; } .buffs tr { display:grid; grid-template-columns:auto 1fr; gap:.3rem; padding:.4rem 0; border-bottom:1px solid var(--line); } .buffs td { border:0; padding:.1rem .3rem; } .buffs td:nth-child(n+3) { grid-column:2; } }
+@container (max-width:52rem) { .buffs { table-layout:auto; } .buffs colgroup { display:none; } .buffs thead { display:none; } .buffs tr { display:grid; grid-template-columns:auto 1fr; gap:.3rem; padding:.4rem 0; border-bottom:1px solid var(--line); } .buffs td { border:0; padding:.1rem .3rem; } .buffs td:nth-child(n+3) { grid-column:2; border-left:0; } }
 .tabs { display:flex; gap:.25rem; border-bottom:1px solid var(--line); }
 .tabs a { padding:.5rem 1rem; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
 .tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
@@ -96,7 +102,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 <main>
   <nav class="tabs" role="tablist" aria-label="Buff Watch">
     <a href="#watch" role="tab" id="tabWatch" aria-current="page" aria-selected="true">Watch</a>
-    <a href="#design" role="tab" id="tabDesign" aria-selected="false">Alert design</a>
+    <a href="#design" role="tab" id="tabDesign" aria-selected="false">Visual alert design</a>
   </nav>
   <iframe id="designFrame" title="Alert design" hidden style="width:100%;border:0;min-height:80vh;background:transparent"></iframe>
   <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It only reads the picture you share: it does not read the game's files or memory, sends nothing to the game, and you press the keys yourself. A buff is "up" while its icon is on screen. When the icon goes, the sound repeats until it is back or you tap the banner.</p>
@@ -572,6 +578,14 @@ function clearEdges(c) {
 const iconMask = (p) => Uint8Array.from(edgeMask(p, ICON, ICON), (v) => 1 - v);
 const maskOf = (b) => b?.mask ? Uint8Array.from(atob(b.mask), (c) => c.charCodeAt(0)) : null;
 const sim = (a, b, m) => m ? nccMask(a, b, m) : ncc(a, b);
+// no Learn step: a buff that has its skill or item icon from the files is matched by that picture until it is recorded
+function refFromIcon(b) {
+  const im = new Image(); im.crossOrigin = "anonymous";
+  im.onload = () => { try { const c = document.createElement("canvas"); c.width = c.height = ICON; const cx = c.getContext("2d", { willReadFrequently: true }); cx.imageSmoothingEnabled = false; cx.drawImage(im, 0, 0, ICON, ICON);
+    const d = cx.getImageData(0, 0, ICON, ICON).data; b.ref = Array.from({ length: ICON * ICON }, (_, k) => .3 * d[k * 4] + .59 * d[k * 4 + 1] + .11 * d[k * 4 + 2]); b.mask = btoa(String.fromCharCode(...Array.from({ length: ICON * ICON }, (_, k) => d[k * 4 + 3] > 128 ? 1 : 0))); save(); drawBuffs(); } catch {} };
+  im.src = b.icon;
+}
+for (const p of state.presets) for (const b of p.buffs) if (!b.ref && b.icon) refFromIcon(b);
 // buffs learned before the mask existed: work out the icon's outline now, and cut the background off its saved picture
 for (const p of state.presets) for (const b of p.buffs) {
   if (b.ref && !b.mask) b.mask = btoa(String.fromCharCode(...iconMask(Float32Array.from(b.ref))));
@@ -763,7 +777,7 @@ function countdownStep(b, secs) {
   const c = cfgOf(b);
   if (c.sound) play(TICK);
   $("count").textContent = `${b.name}: ${secs}`;
-  if (c.visual) postAlert(`${b.name} ${secs}`, b.name, b.full || b.icon || "", c.key);
+  if (c.visual) postAlert(`${b.name} ${secs}`, b.name, b.icon || b.full || "", c.key);
 }
 // ---- recast: sound that repeats until the icon is back, banner, speech, overlay alert ----
 function recast(name, i) {
@@ -771,7 +785,7 @@ function recast(name, i) {
   banner(text); $("count").textContent = text;
   if (c.voice) say(text, c);
   // the sound and the overlay repeat together until the buff is back (or the buff's stop time), so the alert never ends before the sound
-  const fire = () => { if (c.sound) playTone(c.tone); if (c.visual) postAlert(text, name, b?.full || b?.icon || "", c.key); };
+  const fire = () => { if (c.sound) playTone(c.tone); if (c.visual) postAlert(text, name, b?.icon || b?.full || "", c.key); };
   endAlert(i); nagFn[i] = fire; fire(); nags[i] = setInterval(fire, repeatMs);
   if (c.stop > 0) stops[i] = setTimeout(() => endAlert(i), c.stop * 1000);
 }
@@ -806,24 +820,26 @@ function drawBuffs() {
   const recLabel = (b, i) => rec?.i === i ? (rec.armed ? "Cancel" : "Stop") : b.duration ? "Record again" : "Record";
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
   const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
+  const ico = { film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
   $("slots").innerHTML = buffs.length ? `<table class="buffs">
-    <colgroup><col style="width:3.4rem"><col><col style="width:11rem"><col style="width:13.5rem"><col style="width:7.5rem"><col style="width:20rem"></colgroup>
-    <thead><tr><th scope="col">On</th><th scope="col">Buff</th><th scope="col">Status</th><th scope="col">Alerts</th><th scope="col">Countdown</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
-    <tbody>${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i); return `<tr class="${b.off ? "is-off" : ""}">
-      <td><label class="sw" title="Off: not checked and no alerts, also while recording"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label></td>
-      <td><div class="nm">${b.full ? `<img src="${b.full}" alt="">` : b.icon ? `<img src="${esc(b.icon)}" alt="">` : ""}<div><b>${esc(b.name)}</b><small>${c.key ? `hotkey ${esc(c.key === " " ? "Space" : c.key)} · ` : ""}${b.duration ? `${b.duration} s recorded` : "not recorded yet"}${c.stop ? ` · alert ${c.stop} s` : ""}${samples[i] ? ` · <img class="look" src="${samples[i]}" alt="How the seconds look">` : ""}</small></div></div></td>
+    <colgroup><col style="width:3.4rem"><col><col style="width:9rem"><col style="width:17rem"><col style="width:10.5rem"></colgroup>
+    <thead><tr><th scope="col">On</th><th scope="col">Buff</th><th scope="col">Status</th><th scope="col">Alerts</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+    <tbody>${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.icon || b.full; return `<tr class="${b.off ? "is-off" : ""}">
+      <td><label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label></td>
+      <td><div class="nm">${pic ? `<img src="${esc(pic)}" alt="">` : ""}<div><b>${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : ""}${b.duration ? `${b.duration} s` : "not recorded"}</small></div></div></td>
       <td><span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span></td>
-      <td><div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (BWatcher)")}</div></td>
-      <td><select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((v) => `<option value="${v}" ${Number(b.countAt ?? COUNT_DEFAULT) === v ? "selected" : ""}>${v ? "from " + v + " s" : "off"}</option>`).join("")}</select></td>
+      <td><div class="al">
+        <div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (BWatcher)")}</div>
+        <div class="al2"><label title="Countdown before it runs out">Count <select data-count="${i}">${COUNT_CHOICES.map((v) => `<option value="${v}" ${Number(b.countAt ?? COUNT_DEFAULT) === v ? "selected" : ""}>${v ? v + " s" : "off"}</option>`).join("")}</select></label>
+        <label title="The alert stops after this long (off: until the buff is back)">Stop <select data-f="alertStop" data-i="${i}">${[0, 10, 20, 30, 60, 120, 300].map((v) => `<option value="${v}" ${c.stop === v ? "selected" : ""}>${v ? v + " s" : "never"}</option>`).join("")}</select></label></div>
+      </div></td>
       <td><div class="acts">
-        <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, alert time, sound and voice for ${esc(b.name)}">⚙</button>
-        <button type="button" data-rec="${i}" class="${rec?.i === i ? "primary" : ""}" title="Length and pictures for the recording, then start; press the hotkey and cast the buff">${recLabel(b, i)}</button>
-        <button type="button" data-learn="${i}" title="Click the icon in the preview to learn it by hand">${b.ref ? "Relearn" : "Learn"}</button>
-        <button type="button" class="iconbtn" data-folder="${i}" title="Open ${b.session ? "this buff's recording folder" : "the recordings folder"}" aria-label="Open folder">📁</button>
-        <button type="button" class="iconbtn danger" data-del="${i}" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">✕</button>
-      </div></td></tr>${openSet.has(i) ? `<tr class="bset"><td></td><td colspan="5"><div class="grid">
-        <label>Hotkey <input data-hk="${i}" readonly value="${esc(c.key === " " ? "Space" : c.key)}" placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it. Shown as {key} in the alert."></label>
-        <label>Alert stops after <input type="range" data-f="alertStop" data-i="${i}" min="0" max="300" step="5" value="${c.stop}"><output>${c.stop ? c.stop + " s" : "off (until it is back)"}</output></label>
+        <button type="button" class="iconbtn${rec?.i === i ? " primary" : ""}" data-rec="${i}" title="${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"}" aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
+        <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
+        <button type="button" class="iconbtn" data-folder="${i}" title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
+        <button type="button" class="iconbtn danger" data-del="${i}" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">${ico.trash}</button>
+      </div></td></tr>${openSet.has(i) ? `<tr class="bset"><td></td><td colspan="4"><div class="grid">
+        <label>Hotkey <input data-hk="${i}" readonly value="${esc(c.key === " " ? "Space" : c.key)}" placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it."></label>
         <label>Sound <select data-f="sound" data-i="${i}">${TONES().map(([k, l]) => `<option value="${k}" ${c.tone === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Voice <select data-f="voiceName" data-i="${i}">${voiceOptions(c.voiceName)}</select></label>
         <label>Pitch <input type="range" data-f="pitch" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.pitch}"></label>
@@ -858,7 +874,7 @@ $("slots").addEventListener("change", (e) => {
   const on = e.target.dataset.on;
   if (on != null) { const b = preset().buffs[on]; b.off = !e.target.checked; save(); endAlert(on); was[on] = false; pos[on] = null; drawBuffs(); return; }
   const f = e.target.dataset.f;
-  if (f) { const b = preset().buffs[e.target.dataset.i]; b[f] = e.target.type === "range" ? Number(e.target.value) : e.target.value; save(); drawBuffs(); return; }
+  if (f) { const b = preset().buffs[e.target.dataset.i]; b[f] = e.target.type === "range" || f === "alertStop" ? Number(e.target.value) : e.target.value; save(); drawBuffs(); return; }
   const i = e.target.dataset.count; if (i == null) return;
   preset().buffs[i].countAt = Number(e.target.value); save();
 });
@@ -1040,7 +1056,7 @@ $("addSel").addEventListener("click", () => {
   const p = preset(); let added = 0;
   document.querySelectorAll("[data-cand]:checked").forEach((el) => {
     const c = CANDS[Number(el.dataset.cand)]; if (!c || p.buffs.some((b) => b.name === c.name)) return;
-    p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT }); added++;
+    p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT }); added++; refFromIcon(p.buffs[p.buffs.length - 1]);
   });
   if (added) { save(); resetWatch(); drawBuffs(); drawCands(); }
   banner(added ? `Added ${added}. Now press Learn picture on each.` : "Tick the buffs to add first");
@@ -1070,7 +1086,8 @@ $("stop").addEventListener("click", endShare);
 function showTab(which) {
   const design = which === "design", main = document.querySelector("main"), fr = $("designFrame");
   for (const el of main.children) if (el.tagName !== "NAV" && el !== fr && el.id !== "banner") el.hidden = design ? (el.dataset.wasHidden = String(el.hidden), true) : el.dataset.wasHidden === "true";
-  if (design && !fr.src) fr.src = "/hub/overlay.html?embed=1";
+  if (design && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
+  main.style.maxWidth = design ? "none" : "";
   fr.hidden = !design;
   $("tabWatch").setAttribute("aria-selected", String(!design)); $("tabDesign").setAttribute("aria-selected", String(design));
   if (design) { $("tabWatch").removeAttribute("aria-current"); $("tabDesign").setAttribute("aria-current", "page"); } else { $("tabDesign").removeAttribute("aria-current"); $("tabWatch").setAttribute("aria-current", "page"); }
