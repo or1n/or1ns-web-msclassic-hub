@@ -791,7 +791,7 @@ function recast(name, i) {
 }
 // The hub passes the alert to BWatcher, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
 async function postAlert(text, buff = "", icon = "", key = "") {
-  try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon, key }) }); } catch {}
+  try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon: icon && !icon.startsWith("data:") ? new URL(icon, location.href).href : icon, key }) }); } catch {}
 }
 
 // ---- repeat delay: slider and millisecond box, kept in this browser ----
@@ -988,6 +988,10 @@ let SKILLS = [], ITEMS = [];
 async function loadLists() {
   try { const j = await (await fetch("/api/skills")).json(); SKILLS = Array.isArray(j.skills) ? j.skills : []; } catch {}
   try { const j = await (await fetch("/api/buffs")).json(); ITEMS = (j.buffs || []).filter((x) => x.duration_min > 0); } catch {}
+  // every buff gets its clean icon from the files (by name), not the recorded one
+  let fixed = 0;
+  for (const p of state.presets) for (const b of p.buffs) if (!b.icon) { const hit = SKILLS.find((s) => s.name === b.name) || ITEMS.find((s) => s.name === b.name); const u = hit?.icon_url; if (u) { b.icon = u; b.iconId = hit.id ?? hit.skill_id ?? null; fixed++; } }
+  if (fixed) { save(); drawBuffs(); }
 }
 // Attack skills hit monsters or enemies: never listed.
 const ATTACK_RE = /\b(hurls?|fires?|strikes?|summons?|steal|monsters?|enemy|enemies)\b/i;

@@ -38,8 +38,8 @@ export function runs(d, values) {
   return out.filter((r) => r.text.length);
 }
 export function styleOf(d, part) {
-  if (part === "text") return { color: d.color, weight: d.weight, scale: 1, italic: !!d.italic };
-  const t = d.tokens[part]; return { color: t.color, weight: Number(t.weight), scale: Number(t.scale) || 1, italic: !!t.italic, mode: t.mode === "icon" ? "icon" : "text" };
+  if (part === "text") return { color: d.color, weight: d.weight, scale: 1, italic: !!d.italic, dx: Number(d.textDx) || 0, dy: Number(d.textDy) || 0 };
+  const t = d.tokens[part]; return { color: t.color, weight: Number(t.weight), scale: Number(t.scale) || 1, italic: !!t.italic, mode: t.mode === "icon" ? "icon" : "text", dx: Number(t.dx) || 0, dy: Number(t.dy) || 0 };
 }
 
 /** Scale, opacity and offset (in em) of the animation at time t seconds. Same maths as AlertRender.Animate. */
@@ -67,7 +67,7 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
     const as = r.part === "icon" || (r.part === "buff" && st.mode === "icon") ? "icon" : r.part === "key" && st.mode === "icon" ? "keycap" : "text";
     let w;
     if (as === "icon") w = px * 1.15;
-    else if (as === "keycap") { ctx.font = `700 ${px * 0.42}px "${d.font}", "Segoe UI", sans-serif`; w = Math.max(px, ctx.measureText(r.text).width + px * 0.5) + px * 0.15; }
+    else if (as === "keycap") { const l = keyLabel(r.text); w = Math.max(26, 8 + l.length * 7) / 26 * px + px * 0.15; }
     else { ctx.font = fontOf(st, px, d); w = ctx.measureText(r.text).width; }
     return { ...r, st, px, as, w };
   });
@@ -82,8 +82,10 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
     const cy = ly + lh[n] / 2; ly += lh[n];
     let x = W * d.x / 100 - line.reduce((s2, p) => s2 + p.w, 0) / 2 + a.dx * base;
     for (const p of line) {
-      boxes.push({ part: p.part, x, y: cy - p.px * 0.6, w: p.w, h: p.px * 1.2 });
-      if (draw) { if (p.as === "icon") drawIcon(ctx, p, x, cy, values.iconImg); else if (p.as === "keycap") drawKeycap(ctx, p, x, cy, d); else drawRun(ctx, p, x, cy, d, unit); }
+      // each part can be nudged on its own (px at 1080p), to line parts up exactly
+      const px0 = x + p.st.dx * unit, py0 = cy + p.st.dy * unit;
+      boxes.push({ part: p.part, x: px0, y: py0 - p.px * 0.6, w: p.w, h: p.px * 1.2 });
+      if (draw) { if (p.as === "icon") drawIcon(ctx, p, px0, py0, values.iconImg); else if (p.as === "keycap") drawKeycap(ctx, p, px0, py0); else drawRun(ctx, p, px0, py0, d, unit); }
       x += p.w;
     }
   });
@@ -117,13 +119,22 @@ function drawIcon(ctx, p, x, y, img) {
 }
 
 // {key} as a keyboard key: light key face, darker rim, dark letter (AlertRender.DrawKeycap does the same)
-function drawKeycap(ctx, p, x, y, d) {
-  const h = p.px, w = p.w - p.px * 0.15, top = y - h / 2, r = h * 0.14;
-  ctx.fillStyle = "#59606e"; ctx.beginPath(); ctx.roundRect(x, top, w, h, r); ctx.fill();
-  const fx = x + h * 0.08, fy = top + h * 0.08, fw = w - h * 0.16, fh = h * 0.78;
-  ctx.fillStyle = "#f3f5f8"; ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r * 0.7); ctx.fill();
-  ctx.fillStyle = "#cfd4dc"; ctx.fillRect(fx + r * 0.5, fy + fh - h * 0.06, fw - r, h * 0.06);
-  const fs = p.px * 0.42; ctx.font = `700 ${fs}px "${d.font}", "Segoe UI", sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "top";
-  ctx.lineWidth = Math.max(1, fs * 0.12); ctx.strokeStyle = "#7a0d14"; ctx.strokeText(p.text, fx + h * 0.1, fy + h * 0.06);
-  ctx.fillStyle = "#ee2b36"; ctx.fillText(p.text, fx + h * 0.1, fy + h * 0.06); ctx.textBaseline = "middle";
+export const KEY_LABEL = { PageDown: "Pdn", PageUp: "Pup", Home: "Hm", End: "End", Insert: "Ins", Delete: "Del", Control: "Ctrl", Escape: "ESC", Backspace: "Bksp", CapsLock: "Lock", ScrollLock: "Slk", Pause: "Brk", PrintScreen: "Psc", " ": "Space", Space: "Space", ArrowUp: "^", ArrowDown: "v", ArrowLeft: "<", ArrowRight: ">", Tab: "Tab", Enter: "Enter", Shift: "Shift", Alt: "Alt" };
+export const keyLabel = (k) => KEY_LABEL[k] ?? (k.length === 1 ? k.toUpperCase() : k.slice(0, 4));
+// {key} as the game's key-binding key: a small pixel key (light face, thin dark rim, soft shading, red letters with a white
+// and a thin grey outline in the top-left), drawn at its real small size and scaled up with hard pixels (AlertRender does the same)
+function drawKeycap(ctx, p, x, y) {
+  const label = keyLabel(p.text), kw = Math.max(26, 8 + label.length * 7), kh = 26;
+  const c = document.createElement("canvas"); c.width = kw; c.height = kh; const k = c.getContext("2d");
+  k.fillStyle = "#4b5160"; k.fillRect(1, 0, kw - 2, kh); k.fillRect(0, 1, kw, kh - 2);           // rim with clipped corners
+  k.fillStyle = "#a9afba"; k.fillRect(1, 1, kw - 2, kh - 2);                                        // lower shade
+  k.fillStyle = "#f7f8fa"; k.fillRect(2, 1, kw - 4, kh - 5); k.fillRect(1, 2, kw - 2, kh - 7);     // face
+  k.fillStyle = "#dfe3e9"; k.fillRect(2, kh - 7, kw - 4, 2);                                        // face shading
+  k.font = "bold 9px Tahoma, Verdana, sans-serif"; k.textBaseline = "top";
+  const tx = 3, ty = 2;
+  k.fillStyle = "#8d939c"; for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) k.fillText(label, tx + dx, ty + dy);
+  k.fillStyle = "#ffffff"; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]]) k.fillText(label, tx + dx, ty + dy);
+  k.fillStyle = "#e8212b"; k.fillText(label, tx, ty);
+  const s = p.px / kh, prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(c, x, y - p.px / 2, kw * s, p.px); ctx.imageSmoothingEnabled = prev;
 }
