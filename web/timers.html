@@ -40,6 +40,13 @@ input[type=number] { width:6rem; }
 .grow { flex:1 1 14rem; }
 label { display:grid; gap:.2rem; font-size:.85rem; color:var(--muted); }
 summary { cursor:pointer; font-weight:700; }
+.rv-box { display:grid; gap:.5rem; border-top:1px solid var(--line); padding-top:.6rem; }
+.rv-grid { display:flex; flex-wrap:wrap; gap:.35rem; max-height:26rem; overflow:auto; }
+.rv { display:grid; justify-items:center; gap:.1rem; padding:.25rem; border:1px solid var(--line); border-radius:6px; font-size:.72rem; color:var(--muted); cursor:pointer; }
+.rv img { width:48px; height:48px; image-rendering:pixelated; }
+.rv.nomatch { border-color:var(--warn); }
+.rv.off { opacity:.35; }
+.rv-gap { align-self:center; font-size:.72rem; color:var(--warn); padding:0 .3rem; }
 </style>
 </head>
 <body>
@@ -90,6 +97,20 @@ summary { cursor:pointer; font-weight:700; }
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>
+    <div id="review" class="rv-box" hidden>
+      <h2 id="reviewHead">Recording</h2>
+      <p class="note">One picture per second at the buff's spot. Untick frames that are not the buff (false positives); unticked ones are left out. Red borders did not match automatically. "missed" gaps are seconds with no capture. Only the first to last kept frame counts as the buff's time.</p>
+      <div class="row">
+        <button type="button" id="rvAll">Tick all</button>
+        <button type="button" id="rvMatch">Only matched</button>
+        <span class="note" id="reviewGaps"></span>
+      </div>
+      <div id="reviewGrid" class="rv-grid"></div>
+      <div class="row">
+        <button type="button" class="primary" id="rvSave">Save and learn</button>
+        <button type="button" id="rvDrop">Discard</button>
+      </div>
+    </div>
     <details>
       <summary>Add buffs</summary>
       <div class="row">
@@ -277,19 +298,64 @@ function stillThere(b, p, last) {
   return !!base && nccMask(p, base, TOPLEFT) >= .6;
 }
 
-// ---- recording one buff: press Record, then cast it; it is followed until it is gone (3 misses in a row) ----
-let rec = null;
+// ---- recording one buff: press Record, then cast it ----
+// Every second the spot is captured, also when it no longer looks like the buff (digits and greying change it), so nothing is cut short.
+// It stops when you press Stop, after REC_GONE seconds in a row without the buff, or after REC_MAX seconds. Then every frame is shown
+// for review: untick false ones, see gaps, and only the kept frames are learned.
+const REC_GONE = 20, REC_MAX = 30 * 60;
+let rec = null, review = null;
+function thumb(x, y) {
+  const c = document.createElement("canvas"); c.width = ICON; c.height = ICON;
+  c.getContext("2d").drawImage(grab, x, y, ICON, ICON, 0, 0, ICON, ICON); return c.toDataURL("image/png");
+}
 function recordTick(b, i) {
   const now = Date.now();
   if (!rec.pos) {
     const hit = find(Float32Array.from(b.ref)); if (hit.score < THRESHOLD) { setStatus(i, "grey", "cast it now"); return; }
     rec.pos = { x: hit.x, y: hit.y }; rec.start = now;
   }
-  const p = patchAt(rec.pos.x, rec.pos.y);
-  if (stillThere(b, p, rec.last)) { rec.frames.push({ t: now, p }); rec.last = p; rec.miss = 0; setStatus(i, "on", `recording ${Math.round((now - rec.start) / 1000)} s`); return; }
-  if (++rec.miss < 3) return;
-  // gone: every frame now knows how long was left
-  const fr = rec.frames, end = fr[fr.length - 1].t + 1000, total = (end - rec.start) / 1000, base = fr[0].p;
+  const p = patchAt(rec.pos.x, rec.pos.y), match = stillThere(b, p, rec.last);
+  rec.frames.push({ t: now, p, img: thumb(rec.pos.x, rec.pos.y), match });
+  if (match) { rec.last = p; rec.miss = 0; } else rec.miss++;
+  const secs = Math.round((now - rec.start) / 1000);
+  setStatus(i, match ? "on" : "grey", `rec ${secs} s${match ? "" : ` (no match ${rec.miss})`}`);
+  if (rec.miss >= REC_GONE || secs >= REC_MAX) stopRecording();
+}
+// end the recording and open the review; trailing frames without the buff start unticked, all others ticked
+function stopRecording() {
+  if (!rec) return;
+  const r = rec; rec = null;
+  let lastHit = -1; r.frames.forEach((f, k) => { if (f.match) lastHit = k; });
+  r.frames.forEach((f, k) => { f.keep = k <= lastHit; });
+  review = r; drawBuffs(); drawReview();
+  banner(`${preset().buffs[r.i].name}: ${r.frames.length} frames captured. Check them below, then Save.`);
+}
+function drawReview() {
+  const box = $("review"); if (!review) { box.hidden = true; return; }
+  box.hidden = false;
+  const b = preset().buffs[review.i], fr = review.frames, t0 = fr[0]?.t || 0;
+  const kept = fr.filter((f) => f.keep), span = kept.length ? Math.round((kept[kept.length - 1].t + 1000 - kept[0].t) / 1000) : 0;
+  let gaps = 0;
+  $("reviewHead").textContent = `${b?.name || "Buff"}: ${fr.length} frames, ${kept.length} kept, ${span} s from first to last kept`;
+  $("reviewGrid").innerHTML = fr.map((f, k) => {
+    const gap = k ? Math.round((f.t - fr[k - 1].t) / 1000) - 1 : 0; if (gap > 0) gaps += gap;
+    return (gap > 0 ? `<div class="rv-gap" title="No capture for ${gap} s">${gap} s missed</div>` : "")
+      + `<label class="rv${f.keep ? "" : " off"}${f.match ? "" : " nomatch"}" title="${f.match ? "Matched the buff" : "Did not match the buff"}">
+        <img src="${f.img}" alt="Frame at ${Math.round((f.t - t0) / 1000)} s"><span>${Math.round((f.t - t0) / 1000)} s</span>
+        <input type="checkbox" data-rv="${k}" ${f.keep ? "checked" : ""} aria-label="Keep frame ${k + 1}"></label>`;
+  }).join("");
+  $("reviewGaps").textContent = gaps ? `${gaps} s with no capture (shown as gaps)` : "No missed seconds";
+}
+function saveReview() {
+  const b = preset().buffs[review.i], fr = review.frames.filter((f) => f.keep);
+  if (fr.length < 2) { banner("Keep at least two frames"); return; }
+  finishRecording(b, fr, fr[0].t, review.pos);
+  review = null; drawReview();
+}
+function finishRecording(b, fr, start, posAt) {
+  // every kept frame now knows how long was left
+  const end = fr[fr.length - 1].t + 1000, total = (end - start) / 1000, base = fr[0].p;
+  const rec = { start, pos: posAt };
   for (const f of fr) {
     const left = (end - f.t) / 1000, res = Float32Array.from(f.p, (v, k) => v - base[k]);
     if (left > 60) learnGlyph("min", Math.ceil(left / 60), res); else learnGlyph("sec", Math.max(1, Math.ceil(left)), res);
@@ -298,8 +364,8 @@ function recordTick(b, i) {
   // looks to recognise it by: one every 15 s, and every second of the last minute
   b.looks = fr.filter((f) => (end - f.t) / 1000 <= 62 || Math.round((f.t - rec.start) / 1000) % 15 === 0).map((f) => pack(f.p));
   b.base = pack(base); b.duration = Math.round(total); b.pos = rec.pos;
-  banner(`${b.name}: recorded ${b.duration} s, ${b.looks.length} looks; digit library ${Object.keys(LIB.min).length} minute and ${Object.keys(LIB.sec).length} second glyphs`);
-  rec = null; save(); drawBuffs();
+  banner(`${b.name}: saved ${b.duration} s, ${b.looks.length} looks; digit library ${Object.keys(LIB.min).length} minute and ${Object.keys(LIB.sec).length} second glyphs`);
+  save(); drawBuffs();
 }
 
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
@@ -378,7 +444,7 @@ function drawBuffs() {
       <select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((c) => `<option value="${c}" ${Number(b.countAt ?? COUNT_DEFAULT) === c ? "selected" : ""}>${c ? c + " s" : "off"}</option>`).join("")}</select>
     </label>
     <button type="button" data-learn="${i}">${b.ref ? "Learn again" : "Learn picture"}</button>
-    <button type="button" data-rec="${i}" ${b.ref ? "" : "disabled"} title="Press, then cast the buff: its whole life is followed until the icon is gone (digits, greying), one buff at a time">${rec?.i === i ? "Recording…" : b.duration ? `Record again (${b.duration} s)` : "Record whole buff"}</button>
+    <button type="button" data-rec="${i}" ${b.ref ? "" : "disabled"} title="Press, then cast the buff. Every second is captured until you press Stop recording, or ${REC_GONE} s without the buff. Then you review the frames.">${rec?.i === i ? "Stop recording" : b.duration ? `Record again (${b.duration} s)` : "Record whole buff"}</button>
     <button type="button" data-del="${i}">Remove</button>
     <span class="status grey" data-status="${i}">${b.ref ? "waiting" : "learn it first"}</span>
   </div>${samples[i] ? `<div class="row note">seconds look: <img class="look" src="${samples[i]}" alt="How the seconds look for ${esc(b.name)}"></div>` : ""}`).join("") : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
@@ -414,7 +480,10 @@ $("slots").addEventListener("click", (e) => {
   const r = e.target.closest("[data-rec]");
   if (r) {
     if (!stream) { banner("Share the MapleStory window first"); return; }
+    if (rec && rec.i === Number(r.dataset.rec)) { stopRecording(); return; }
     if (rec) { banner(`Already recording ${preset().buffs[rec.i].name}: one buff at a time`); return; }
+    if (review && !confirm("Drop the recording that is waiting for review?")) return;
+    review = null; drawReview();
     rec = { i: Number(r.dataset.rec), pos: null, start: 0, frames: [], last: null, miss: 0 };
     banner(`Recording ${preset().buffs[rec.i].name}: cast it now and let it run out`); drawBuffs(); return;
   }
@@ -423,6 +492,12 @@ $("slots").addEventListener("click", (e) => {
   if (!stream) { banner("Share the MapleStory window first"); return; }
   pendingLearn = Number(b.dataset.learn); banner(`Now click the ${preset().buffs[pendingLearn].name} icon in the preview`);
 });
+// review of a recording: tick/untick frames, then save or discard
+$("reviewGrid").addEventListener("change", (e) => { const k = e.target.dataset.rv; if (k == null || !review) return; review.frames[k].keep = e.target.checked; drawReview(); });
+$("rvAll").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = true); drawReview(); });
+$("rvMatch").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = f.match); drawReview(); });
+$("rvSave").addEventListener("click", () => { if (review) saveReview(); });
+$("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
 // learning: click the icon in the preview; its 24x24 picture is kept
 prev.addEventListener("click", (e) => {
   if (pendingLearn == null || !frameGrey) return;
