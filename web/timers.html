@@ -432,7 +432,9 @@ async function readSeconds(x, y) {
 //   - the digits are learned as what they add to the icon (frame minus the fresh icon). That difference is the same on every icon, so one
 //     recorded buff teaches the numbers for all the others (the glyph library), and no text recogniser is needed.
 const LIB_KEY = "msc.buffWatch.glyphs.v2";   // v2: minutes are whole minutes left (floor); v1 had them one too high
-const pack = (f) => btoa(String.fromCharCode(...Uint8Array.from(f, (v) => Math.max(0, Math.min(255, Math.round(v))))));
+// in chunks: spreading a whole full-resolution frame overflows the call stack
+const b64 = (u) => { let t = ""; for (let k = 0; k < u.length; k += 8192) t += String.fromCharCode.apply(null, u.subarray(k, k + 8192)); return btoa(t); };
+const pack = (f) => b64(Uint8Array.from(f, (v) => Math.max(0, Math.min(255, Math.round(v)))));
 const unpack = (s) => Float32Array.from(atob(s), (c) => c.charCodeAt(0));
 const packRes = (f) => pack(Float32Array.from(f, (v) => v / 2 + 128));          // differences run -255..255
 const unpackRes = (s) => Float32Array.from(unpack(s), (v) => (v - 128) * 2);
@@ -596,7 +598,7 @@ function refFromIcon(b) {
 for (const p of state.presets) for (const b of p.buffs) if (!b.ref && b.icon) refFromIcon(b);
 // buffs learned before the mask existed: work out the icon's outline now, and cut the background off its saved picture
 for (const p of state.presets) for (const b of p.buffs) {
-  if (b.ref && !b.mask) b.mask = btoa(String.fromCharCode(...iconMask(Float32Array.from(b.ref))));
+  if (b.ref && !b.mask) b.mask = b64(Uint8Array.from(iconMask(Float32Array.from(b.ref))));
   if (b.full && !b.fullClean) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d", { willReadFrequently: true }).drawImage(im, 0, 0); clearEdges(c); b.full = c.toDataURL("image/png"); b.fullClean = true; save(); drawBuffs(); }; im.src = b.full; }
 }
 // the icon box resampled to ICON x ICON grey, for learning and matching
@@ -660,7 +662,7 @@ function saveReview() {
   if (fr.length < 2) { banner("Keep at least two frames"); return; }
   // the whole icon as recorded: its picture (outline included) becomes what the buff is recognised by, at its real size
   if (review.box) { const px = Math.round((review.box.s - 2) * ICON_PX / ICON); b.ref = Array.from(fr[0].p); b.full = fr[0].img; b.px = px; setIconPx(px); }
-  b.mask = btoa(String.fromCharCode(...iconMask(fr[0].p))); b.fullClean = true;
+  b.mask = b64(Uint8Array.from(iconMask(fr[0].p))); b.fullClean = true;
   finishRecording(b, fr, fr[0].t, review.pos, review.every || 1000);
   delete TPL[b.name];
   review = null; drawReview();
@@ -836,11 +838,35 @@ function checkBuff(b, i) {
         recast(b.name, i);
       } else if (!was[i]) setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up");
       // long unseen at this size: the game size may have changed, look again
-      if (!was[i] && b.tplW && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
+      if (!was[i] && b.tplW && !b.castW && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
     }
   }
 }
 const lastSize = {};
+// Setup per buff: cast it in the game, press "Casted", click its icon in the watched area. The icon's size and place are
+// found around the click from the recorded frames, kept for the buff, and then watched all the time.
+let pendingCast = null;
+async function castPick(i) {
+  const b = preset().buffs[i];
+  if (!stream || !takeNative()) { banner("Share the MapleStory window first"); return; }
+  if (!(await loadTemplates(b))) { banner(`${b.name}: no recording folder found`); return; }
+  pendingCast = i; prev.scrollIntoView({ block: "center" }); banner(`${b.name}: click its icon in the watched area`);
+}
+function castAt(cx, cy) {
+  const i = pendingCast; pendingCast = null; const b = preset().buffs[i], raw = TPL[b.name]; if (!raw || !takeNative()) return;
+  let best = { s: -1 };
+  const tryAt = (w, x0, x1, y0, y1, st) => { const tp = atSize(b.name, raw, w).slice(0, 3);
+    for (let y = Math.max(0, y0); y <= Math.min(NH - w, y1); y += st) for (let x = Math.max(0, x0); x <= Math.min(NW - w, x1); x += st)
+      for (let k = 0; k < tp.length; k++) { const sc = nccAt(tp[k], x, y); if (sc > best.s) best = { s: sc, w, x, y }; } };
+  // every size, coarse places that cover the click; then the best size and its neighbours exactly
+  const maxW = Math.min(NW, NH, 128); const coarse = [];
+  for (let w = 10; w <= maxW; w++) { best = { s: -1 }; tryAt(w, cx - w, cx, cy - w, cy, Math.max(1, Math.round(w / 8))); coarse.push(best); }
+  coarse.sort((a, c) => c.s - a.s); best = { s: -1 };
+  for (const c of coarse.slice(0, 4)) { const d = Math.max(2, Math.round(c.w / 8)); tryAt(c.w, c.x - d, c.x + d, c.y - d, c.y + d, 1); }
+  const k = prev.width / NW; pctx.strokeStyle = best.s >= MATCH ? "#3fb97a" : "#e5484d"; pctx.lineWidth = 2; pctx.strokeRect(best.x * k, best.y * k, best.w * k, best.w * k);
+  if (best.s >= MATCH) { b.tplW = best.w; b.castW = true; pos[i] = { x: best.x, y: best.y }; save(); banner(`${b.name}: found, ${best.w} px, match ${Math.round(best.s * 100)}%. Watching it now.`); }
+  else banner(`${b.name}: only ${Math.round(best.s * 100)}% there. Click the middle of the icon while the buff is up.`);
+}
 // "Test icon": search now, show the score and where it is, and the frames with what each one means (editable)
 async function testIcon(i) {
   const b = preset().buffs[i];
@@ -969,6 +995,7 @@ function drawBuffs() {
       </div></td>
       <td><div class="acts">
         <button type="button" class="iconbtn${rec?.i === i ? " primary" : ""}" data-rec="${i}" title="${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"}" aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
+        <button type="button" data-cast="${i}" title="Cast this buff in the game, press this, then click its icon in the watched area">Casted</button>
         <button type="button" class="iconbtn" data-test="${i}" title="Test icon: find it now, check its frames and what time each one means" aria-label="Test icon">${ico.target}</button>
         <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
         <button type="button" class="iconbtn" data-folder="${i}" title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
@@ -1029,6 +1056,7 @@ $("slots").addEventListener("click", (e) => {
   if (g) { const i = Number(g.dataset.set); openSet.has(i) ? openSet.delete(i) : openSet.add(i); drawBuffs(); return; }
   const fo = e.target.closest("[data-folder]");
   if (fo) { sessionOf(preset().buffs[fo.dataset.folder]).then((ses) => postJson("/api/buffwatch/open", { session: ses || "" })); return; }
+  const ca = e.target.closest("[data-cast]"); if (ca) { castPick(Number(ca.dataset.cast)); return; }
   const te = e.target.closest("[data-test]"); if (te) { testIcon(Number(te.dataset.test)); return; }
   const tr = e.target.closest("[data-try]");
   if (tr) { const i = Number(tr.dataset.try), b = preset().buffs[i]; recast(b.name, i); setTimeout(() => endAlert(i), 4000); return; }
@@ -1111,6 +1139,7 @@ $("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
 $("review").addEventListener("cancel", (e) => { e.preventDefault(); });   // Esc does not lose a recording: Save or Discard
 // learning: click the icon in the preview; its 24x24 picture is kept
 prev.addEventListener("click", (e) => {
+  if (pendingCast != null) { const r = prev.getBoundingClientRect(); castAt(Math.round((e.clientX - r.left) * NW / r.width), Math.round((e.clientY - r.top) * NH / r.height)); return; }
   if (pendingLearn == null || !frameGrey) return;
   const r = prev.getBoundingClientRect();
   let cx = Math.round((e.clientX - r.left) * prev.width / r.width), cy = Math.round((e.clientY - r.top) * prev.height / r.height);
