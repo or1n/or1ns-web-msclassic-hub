@@ -52,7 +52,16 @@ dialog.dlg::backdrop { background:rgba(0,0,0,.45); }
 .rv.nomatch { border-color:var(--warn); }
 .rv.off { opacity:.35; }
 .rv b { font-size:.7rem; color:var(--fg); min-height:1em; }
-.buffs { width:100%; border-collapse:collapse; }
+.buffs { width:100%; border-collapse:collapse; table-layout:fixed; }
+.buffs .status { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.tg { padding:.15rem .55rem; border-radius:999px; font-size:.75rem; }
+.tg[aria-pressed=true] { border-color:var(--good); color:var(--good); }
+.tg[aria-pressed=false] { opacity:.55; text-decoration:line-through; }
+.tgs { display:flex; gap:.25rem; flex-wrap:wrap; }
+.bset td { background:#00000014; }
+.bset .grid { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:end; }
+.bset input[data-hk] { width:8rem; }
+.iconbtn { padding:.25rem .45rem; line-height:1; }
 .buffs th { text-align:left; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; padding:.3rem .5rem; border-bottom:1px solid var(--line); }
 .buffs td { padding:.45rem .5rem; border-bottom:1px solid var(--line); vertical-align:middle; }
 .buffs tr:last-child td { border-bottom:0; }
@@ -69,7 +78,8 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .sw span::after { content:""; position:absolute; left:.15rem; top:.15rem; width:.95rem; height:.95rem; border-radius:50%; background:#fff; transition:transform .15s; }
 .sw input:checked + span { background:var(--good); } .sw input:checked + span::after { transform:translateX(.95rem); }
 .sw input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
-@media (max-width:40rem) { .buffs thead { display:none; } .buffs tr { display:grid; grid-template-columns:auto 1fr; gap:.3rem; padding:.4rem 0; border-bottom:1px solid var(--line); } .buffs td { border:0; padding:.1rem .3rem; } .buffs td:nth-child(n+3) { grid-column:2; } }
+#slots { container-type:inline-size; }
+@container (max-width:52rem) { .buffs { table-layout:auto; } .buffs colgroup { display:none; } .buffs thead { display:none; } .buffs tr { display:grid; grid-template-columns:auto 1fr; gap:.3rem; padding:.4rem 0; border-bottom:1px solid var(--line); } .buffs td { border:0; padding:.1rem .3rem; } .buffs td:nth-child(n+3) { grid-column:2; } }
 .tabs { display:flex; gap:.25rem; border-bottom:1px solid var(--line); }
 .tabs a { padding:.5rem 1rem; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
 .tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
@@ -153,11 +163,10 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     <dialog id="recDlg" class="dlg" aria-labelledby="recDlgHead">
       <form method="dialog" class="dlg-body">
         <h2 id="recDlgHead">Record</h2>
-        <p class="note">These are kept for this buff. Next time Record uses them again; change them here when needed.</p>
-        <label>Hotkey <input id="recKey" readonly placeholder="none: starts at once" title="Click, then press the key you cast this buff with in the game. Backspace or Esc clears it. Shown as {key} in the alert."></label>
+        <p class="note">Only for recording, kept for this buff. The hotkey and the alerts are set in the buff's settings (⚙) in the list.</p>
+        <p class="note" id="recHk"></p>
         <label>Length (s) <input id="recSecs" type="number" min="5" max="3600" step="5"></label>
         <label>Picture every (ms) <input id="recEvery" type="number" min="100" max="5000" step="100"></label>
-        <label title="When the buff is gone the sound and the alert repeat; they stop after this many seconds. Off: until the buff is back.">Alert stops after <input id="recStop" type="range" min="0" max="300" step="5"><output id="recStopOut"></output></label>
         <div class="row">
           <button type="submit" class="primary" id="recGo" value="go">Start recording</button>
           <button type="submit" value="cancel">Cancel</button>
@@ -277,11 +286,22 @@ function play(notes) {
     }
   } catch {}
 }
+if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (openSet.size) drawBuffs(); });
 const playChosen = () => play(SOUNDS[soundSel.value] || SOUNDS.chime);
-function say(text) { if ($("speak").checked && "speechSynthesis" in window) try { speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch {} }
+function say(text, c = null) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    if (c) { u.pitch = c.pitch; u.rate = c.rate; const v = speechSynthesis.getVoices().find((x) => x.name === c.voiceName); if (v) u.voice = v; }
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch {}
+}
+const playTone = (tone) => { if (tone !== "none") play(SOUNDS[tone] || SOUNDS.chime); };
 function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove("on"), 8000); }
 const nags = {};
-function stopNags() { for (const k of Object.keys(nags)) { clearInterval(nags[k]); delete nags[k]; } $("banner").classList.remove("on"); }
+const nagFn = {}, stops = {};
+function endAlert(i) { endAlert(i); delete nagFn[i]; clearTimeout(stops[i]); delete stops[i]; }
+function stopNags() { for (const k of Object.keys(nags)) endAlert(k); $("banner").classList.remove("on"); }
 $("banner").addEventListener("click", stopNags);
 $("test").addEventListener("click", () => { playChosen(); banner("Test: this is the recast sound"); });
 
@@ -345,22 +365,22 @@ function ncc(a, b) {
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 // coarse-to-fine: every 3rd pixel first, then the best spot pixel by pixel (about 9x less work than a full scan)
-function find(ref) {
+function find(ref, m = null) {
   let best = { score: -1, x: 0, y: 0 };
   for (let y = 0; y + ICON <= frameH; y += 3) for (let x = 0; x + ICON <= frameW; x += 3) {
-    const s = ncc(patchAt(x, y), ref); if (s > best.score) best = { score: s, x, y };
+    const s = sim(patchAt(x, y), ref, m); if (s > best.score) best = { score: s, x, y };
   }
   const cx = best.x, cy = best.y;
   for (let y = Math.max(0, cy - 2); y <= Math.min(frameH - ICON, cy + 2); y++) for (let x = Math.max(0, cx - 2); x <= Math.min(frameW - ICON, cx + 2); x++) {
-    const s = ncc(patchAt(x, y), ref); if (s > best.score) best = { score: s, x, y };
+    const s = sim(patchAt(x, y), ref, m); if (s > best.score) best = { score: s, x, y };
   }
   return best;
 }
 // an icon that is not up is searched for at most every 3 s, not every second
 const lastSearch = {};
-function findThrottled(i, ref) {
-  if (Date.now() - (lastSearch[i] || 0) < 3000) return { score: -1, x: 0, y: 0 };
-  lastSearch[i] = Date.now(); const hit = find(ref); if (hit.score >= THRESHOLD) lastSearch[i] = 0; return hit;
+function findThrottled(i, ref, m = null) {
+  if (Date.now() - (lastSearch[i] || 0) < 1500) return { score: -1, x: 0, y: 0 };
+  lastSearch[i] = Date.now(); const hit = find(ref, m); if (hit.score >= THRESHOLD) lastSearch[i] = 0; return hit;
 }
 
 // The seconds shown under a buff icon: the strip just below it, read by the browser's text recogniser (digits only).
@@ -397,7 +417,7 @@ async function readSeconds(x, y) {
 //   - every look is a reference, so a grey icon or one with digits on it is still "up";
 //   - the digits are learned as what they add to the icon (frame minus the fresh icon). That difference is the same on every icon, so one
 //     recorded buff teaches the numbers for all the others (the glyph library), and no text recogniser is needed.
-const LIB_KEY = "msc.buffWatch.glyphs.v1";
+const LIB_KEY = "msc.buffWatch.glyphs.v2";   // v2: minutes are whole minutes left (floor); v1 had them one too high
 const pack = (f) => btoa(String.fromCharCode(...Uint8Array.from(f, (v) => Math.max(0, Math.min(255, Math.round(v))))));
 const unpack = (s) => Float32Array.from(atob(s), (c) => c.charCodeAt(0));
 const packRes = (f) => pack(Float32Array.from(f, (v) => v / 2 + 128));          // differences run -255..255
@@ -420,7 +440,7 @@ function learnGlyph(kind, value, res) {
 // the time an icon shows: its difference from the fresh icon, against the learned digits (big seconds first, then the minutes corner)
 function readTime(b, p) {
   if (!b.base) return null;
-  const base = unpack(b.base), res = Float32Array.from(p, (v, i) => v - base[i]);
+  const base = unpack(b.base), m = maskOf(b), res = Float32Array.from(p, (v, i) => (v - base[i]) * (m ? m[i] : 1));
   let best = null;
   for (const [v, g] of Object.entries(LIB.sec)) { const s = ncc(res, unpackRes(g.r)); if (!best || s > best.s) best = { kind: "sec", v: Number(v), s }; }
   if (best && best.s >= .7) return { secs: best.v, score: best.s };
@@ -430,9 +450,10 @@ function readTime(b, p) {
 }
 // is this patch still the buff? any recorded look, the last look seen here, or the clean top-left part of the icon
 function stillThere(b, p, last) {
-  const looks = [b.ref, ...(b.looks || [])].filter(Boolean);
-  for (const L of looks) if (ncc(p, Array.isArray(L) ? Float32Array.from(L) : unpack(L)) >= THRESHOLD) return true;
-  if (last && ncc(p, last) >= .55) return true;
+  const looks = [b.ref, ...(b.looks || [])].filter(Boolean), m = maskOf(b);
+  if (last && sim(p, last, m) >= .8) return true;   // the cheap check first: about the same as a moment ago
+  for (const L of looks) if (sim(p, Array.isArray(L) ? Float32Array.from(L) : unpack(L), m) >= THRESHOLD) return true;
+  if (last && sim(p, last, m) >= .55) return true;
   const base = b.base ? unpack(b.base) : b.ref ? Float32Array.from(b.ref) : null;
   return !!base && nccMask(p, base, TOPLEFT) >= .6;
 }
@@ -453,7 +474,12 @@ const REC_CFG_KEY = "msc.buffWatch.recCfg.v1";
 let recCfg = (() => { try { return { key: "", secs: 240, every: 1000, gone: 0, ...JSON.parse(localStorage.getItem(REC_CFG_KEY) || "{}") }; } catch { return { key: "", secs: 240, every: 1000, gone: 0 }; } })();
 if (recCfg.gone == null || recCfg.autoStop !== undefined) { recCfg.gone = 0; delete recCfg.autoStop; }
 // each buff keeps its own: hotkey, length, picture every, alert stop (recCfg is only the default for a buff without its own yet)
-const cfgOf = (b) => ({ key: b?.hotkey ?? recCfg.key, secs: b?.recSecs ?? recCfg.secs, every: b?.recEvery ?? recCfg.every, stop: b?.alertStop ?? 0 });
+const cfgOf = (b) => ({
+  key: b?.hotkey ?? recCfg.key, secs: b?.recSecs ?? recCfg.secs, every: b?.recEvery ?? recCfg.every, stop: b?.alertStop ?? 0,
+  // alerts: each can be on or off per buff; sound "none" = silent
+  sound: b?.soundOn !== false, voice: b?.voiceOn ?? $("speak").checked, visual: b?.visualOn !== false,
+  tone: b?.sound || soundSel.value || "chime", voiceName: b?.voiceName || "", pitch: b?.pitch ?? 1, rate: b?.rate ?? 1,
+});
 const saveRecCfg = () => { try { localStorage.setItem(REC_CFG_KEY, JSON.stringify(recCfg)); } catch {} };
 let recTimer = null, armPoll = null, armBase = 0;
 const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
@@ -481,6 +507,7 @@ function beginRecording() {
   disarm();
   const b = preset().buffs[rec.i];
   Object.assign(rec, { armed: false, t0: Date.now(), start: 0, every: rec.cfg.every, session: `${stamp()}_${(b.name || "buff").replace(/[^A-Za-z0-9]+/g, "-")}` });
+  b.session = rec.session; save();
   banner(`Recording ${b.name}: ${rec.cfg.secs} s, a picture every ${rec.cfg.every} ms`);
   clearInterval(recTimer); recTimer = setInterval(recCapture, rec.cfg.every); recCapture(); drawBuffs();
 }
@@ -516,8 +543,39 @@ function nativeBox(b) {
   return { x: Math.round(AREA.x * vw + b.x * k), y: Math.round(AREA.y * vh + b.y * k), s: Math.max(1, Math.round(b.s * k)) };
 }
 function cropNative(b, scale = 1) {
-  const n = nativeBox(b), c = document.createElement("canvas"); c.width = c.height = n.s * scale;
-  const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(video, n.x, n.y, n.s, n.s, 0, 0, n.s * scale, n.s * scale); return c;
+  const n = nativeBox(b), one = document.createElement("canvas"); one.width = one.height = n.s;
+  one.getContext("2d", { willReadFrequently: true }).drawImage(video, n.x, n.y, n.s, n.s, 0, 0, n.s, n.s);
+  clearEdges(one);
+  if (scale === 1) return one;
+  const c = document.createElement("canvas"); c.width = c.height = n.s * scale;
+  const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(one, 0, 0, n.s * scale, n.s * scale); return c;
+}
+// The game background around the icon (its corners and any margin) changes all the time, so it is cut away:
+// from the edges inwards, everything up to the icon's dark outline becomes transparent.
+const OUTLINE_DARK = 60;
+function edgeMask(grey, w, h) {
+  const out = new Uint8Array(w * h), st = [];   // 1 = background
+  const push = (x, y) => { const k = y * w + x; if (!out[k] && grey[k] >= OUTLINE_DARK) { out[k] = 1; st.push(k); } };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
+  for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  while (st.length) { const k = st.pop(), x = k % w, y = (k / w) | 0; if (x > 0) push(x - 1, y); if (x < w - 1) push(x + 1, y); if (y > 0) push(x, y - 1); if (y < h - 1) push(x, y + 1); }
+  // a mask that eats more than half the picture means no outline was found: keep everything
+  let n = 0; for (const v of out) n += v; return n > w * h * .5 ? new Uint8Array(w * h) : out;
+}
+function clearEdges(c) {
+  const cx = c.getContext("2d", { willReadFrequently: true }), im = cx.getImageData(0, 0, c.width, c.height), d = im.data;
+  const g = new Float32Array(c.width * c.height); for (let i = 0; i < g.length; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
+  const m = edgeMask(g, c.width, c.height); for (let i = 0; i < m.length; i++) if (m[i]) d[i * 4 + 3] = 0;
+  cx.putImageData(im, 0, 0);
+}
+// the same at matching size: 1 = part of the icon
+const iconMask = (p) => Uint8Array.from(edgeMask(p, ICON, ICON), (v) => 1 - v);
+const maskOf = (b) => b?.mask ? Uint8Array.from(atob(b.mask), (c) => c.charCodeAt(0)) : null;
+const sim = (a, b, m) => m ? nccMask(a, b, m) : ncc(a, b);
+// buffs learned before the mask existed: work out the icon's outline now, and cut the background off its saved picture
+for (const p of state.presets) for (const b of p.buffs) {
+  if (b.ref && !b.mask) b.mask = btoa(String.fromCharCode(...iconMask(Float32Array.from(b.ref))));
+  if (b.full && !b.fullClean) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d", { willReadFrequently: true }).drawImage(im, 0, 0); clearEdges(c); b.full = c.toDataURL("image/png"); b.fullClean = true; save(); drawBuffs(); }; im.src = b.full; }
 }
 // the icon box resampled to ICON x ICON grey, for learning and matching
 function patchBox(b) {
@@ -580,6 +638,7 @@ function saveReview() {
   if (fr.length < 2) { banner("Keep at least two frames"); return; }
   // the whole icon as recorded: its picture (outline included) becomes what the buff is recognised by, at its real size
   if (review.box) { const px = Math.round(review.box.s * ICON_PX / ICON); b.ref = Array.from(fr[0].p); b.full = fr[0].img; b.px = px; setIconPx(px); }
+  b.mask = btoa(String.fromCharCode(...iconMask(fr[0].p))); b.fullClean = true;
   finishRecording(b, fr, fr[0].t, review.pos, review.every || 1000);
   review = null; drawReview();
 }
@@ -601,11 +660,11 @@ async function rvSync() {
 }
 function finishRecording(b, fr, start, posAt, step = 1000) {
   // every kept frame now knows how long was left
-  const end = fr[fr.length - 1].t + step, total = (end - start) / 1000, base = fr[0].p;
+  const end = fr[fr.length - 1].t + step, total = (end - start) / 1000, base = fr[0].p, m = maskOf(b);
   const rec = { start, pos: posAt };
   for (const f of fr) {
-    const left = (end - f.t) / 1000, res = Float32Array.from(f.p, (v, k) => v - base[k]);
-    if (left > 60) learnGlyph("min", Math.ceil(left / 60), res); else learnGlyph("sec", Math.max(1, Math.ceil(left)), res);
+    const left = (end - f.t) / 1000, res = Float32Array.from(f.p, (v, k) => (v - base[k]) * (m ? m[k] : 1));
+    if (left >= 60) learnGlyph("min", Math.floor(left / 60), res); else learnGlyph("sec", Math.max(1, Math.round(left)), res);
   }
   saveLib();
   // looks to recognise it by: one every 15 s, and every second of the last minute
@@ -616,6 +675,9 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 }
 
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
+// gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
+const GONE_MS = 900, TICK_MS = 300;
+let seenAt = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false;
 async function tick() {
@@ -633,19 +695,19 @@ async function tick() {
       // where it is: the spot it was last seen, else search the corner with its picture
       let p = null, present = false;
       if (pos[i]) { p = patchAt(pos[i].x, pos[i].y); present = stillThere(b, p, lastLook[i]); }
-      if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
+      if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref), maskOf(b)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
       if (present) {
-        miss[i] = 0; lastLook[i] = p; if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
-        clearInterval(nags[i]); delete nags[i];
+        miss[i] = 0; seenAt[i] = Date.now(); lastLook[i] = p; if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        endAlert(i);
         let t = readTime(b, p);
         // no digit read: predict from the recorded duration and when it came up
-        if (!t && b.duration && upSince[i]) { const left = b.duration - (Date.now() - upSince[i]) / 1000; if (left > 0) t = left <= 60 ? { secs: Math.ceil(left), guess: true } : { mins: Math.ceil(left / 60), guess: true }; }
+        if (!t && b.duration && upSince[i]) { const left = b.duration - (Date.now() - upSince[i]) / 1000; if (left > 0) t = left < 60 ? { secs: Math.max(1, Math.round(left)), guess: true } : { mins: Math.floor(left / 60), guess: true }; }
         if (!t && b.countAt && !Object.keys(LIB.sec).length) { const s = await readSeconds(pos[i].x, pos[i].y); if (s != null) t = { secs: s }; }   // no library yet: the old text reader
-        if (t?.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b.name, t.secs); }
+        if (t?.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
         if (t?.secs != null && !samples[i]) samples[i] = secsCanvas(pos[i].x, pos[i].y).toDataURL("image/png");
         setStatus(i, "on", t ? (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + (t.guess ? " (predicted)" : "") : "up");
         was[i] = true;
-      } else if (was[i] && (miss[i] = (miss[i] || 0) + 1) >= 3) {
+      } else if (was[i] && Date.now() - (seenAt[i] || 0) >= GONE_MS) {
         setStatus(i, "gone", "recast"); lastSec[i] = null; was[i] = false; pos[i] = null; lastLook[i] = null;
         recast(b.name, i);
       } else if (!was[i]) setStatus(i, "grey", "not up");
@@ -685,7 +747,7 @@ function runCommand(c) {
   try {
     if (c.id === lastCmd) return; lastCmd = c.id;
     if (c.cmd === "stop" || c.cmd === "cancel") { stopRecording(); return; }
-    if (c.cmd === "test") { recast("Test", -1); clearInterval(nags[-1]); delete nags[-1]; return; }
+    if (c.cmd === "test") { recast("Test", -1); endAlert(-1); return; }
     if (c.cmd === "record" && c.i != null) {
       const b = preset().buffs[c.i];
       if (!b) return;
@@ -697,26 +759,24 @@ function runCommand(c) {
 }
 
 // ---- countdown: one tick and one line on screen per second, from the trigger point down to 1 ----
-function countdownStep(name, secs) {
-  play(TICK);
-  $("count").textContent = `${name}: ${secs}`;
-  postAlert(`${name} ${secs}`);
+function countdownStep(b, secs) {
+  const c = cfgOf(b);
+  if (c.sound) play(TICK);
+  $("count").textContent = `${b.name}: ${secs}`;
+  if (c.visual) postAlert(`${b.name} ${secs}`, b.name, b.full || b.icon || "", c.key);
 }
 // ---- recast: sound that repeats until the icon is back, banner, speech, overlay alert ----
 function recast(name, i) {
-  const text = `Recast ${name}`;
-  playChosen(); banner(text); say(text);
-  $("count").textContent = text;
-  if (!nags[i]) nags[i] = setInterval(playChosen, repeatMs);
-  const b = preset().buffs[i], c = cfgOf(b);
-  // alert stop: the sound and the alert end after the buff's set time (off: until it is back)
-  clearTimeout(stops[i]); if (c.stop > 0) stops[i] = setTimeout(() => { clearInterval(nags[i]); delete nags[i]; postAlert("", "", "", "", true); }, c.stop * 1000);
-  postAlert(text, name, b?.full || b?.icon || "", c.key);
+  const text = `Recast ${name}`, b = preset().buffs[i], c = cfgOf(b);
+  banner(text); $("count").textContent = text;
+  if (c.voice) say(text, c);
+  // the sound and the overlay repeat together until the buff is back (or the buff's stop time), so the alert never ends before the sound
+  const fire = () => { if (c.sound) playTone(c.tone); if (c.visual) postAlert(text, name, b?.full || b?.icon || "", c.key); };
+  endAlert(i); nagFn[i] = fire; fire(); nags[i] = setInterval(fire, repeatMs);
+  if (c.stop > 0) stops[i] = setTimeout(() => endAlert(i), c.stop * 1000);
 }
-// The hub passes the alert to BWatcher, with the buff's name and picture for {buff} and {icon}. A failed post only means no overlay this time.
-const stops = {};
-async function postAlert(text, buff = "", icon = "", key = "", clear = false) {
-  if (clear) return;   // the overlay hides itself after its show time
+// The hub passes the alert to BWatcher, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
+async function postAlert(text, buff = "", icon = "", key = "") {
   try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon, key }) }); } catch {}
 }
 
@@ -727,29 +787,49 @@ function setRepeat(ms) {
   repeatMs = v;
   $("rangeMs").value = v; $("repeatMs").value = v; $("repeatOut").textContent = (v / 1000).toFixed(2) + " s";
   try { localStorage.setItem(REPEAT_KEY, String(v)); } catch {}
-  for (const k of Object.keys(nags)) { clearInterval(nags[k]); nags[k] = setInterval(playChosen, repeatMs); }
+  for (const k of Object.keys(nags)) { clearInterval(nags[k]); nags[k] = setInterval(nagFn[k] || playChosen, repeatMs); }
 }
 try { setRepeat(localStorage.getItem(REPEAT_KEY) || 2500); } catch { setRepeat(2500); }
 $("rangeMs").addEventListener("input", (e) => setRepeat(e.target.value));
 $("repeatMs").addEventListener("change", (e) => setRepeat(e.target.value));
 
 // ---- the buff list of the active preset ----
+const openSet = new Set();   // buffs whose settings row is open
+const TONES = () => [["none", "No sound"], ...Object.keys(SOUNDS).map((k) => [k, LABEL[k]])];
+function voiceOptions(sel) {
+  const vs = "speechSynthesis" in window ? speechSynthesis.getVoices() : [];
+  return `<option value="">System voice</option>` + vs.map((v) => `<option value="${esc(v.name)}" ${v.name === sel ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+}
 function drawBuffs() {
   pushState();
   const buffs = preset().buffs;
   const recLabel = (b, i) => rec?.i === i ? (rec.armed ? "Cancel" : "Stop") : b.duration ? "Record again" : "Record";
+  const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
+  const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
   $("slots").innerHTML = buffs.length ? `<table class="buffs">
-    <thead><tr><th scope="col">On</th><th scope="col">Buff</th><th scope="col">Status</th><th scope="col">Countdown</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
-    <tbody>${buffs.map((b, i) => `<tr class="${b.off ? "is-off" : ""}">
-      <td><label class="sw" title="Off: not checked and no sound, also while recording"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label></td>
-      <td><div class="nm">${b.full ? `<img src="${b.full}" alt="">` : b.icon ? `<img src="${esc(b.icon)}" alt="">` : ""}<div><b>${esc(b.name)}</b><small>${b.duration ? `${b.duration} s recorded` : "not recorded yet"}${b.px ? ` · icon ${b.px} px` : ""}${samples[i] ? ` · <img class="look" src="${samples[i]}" alt="How the seconds look">` : ""}</small></div></div></td>
-      <td><span class="status grey" data-status="${i}">${b.off ? "off" : b.ref ? "waiting" : "learn it first"}</span></td>
-      <td><select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((c) => `<option value="${c}" ${Number(b.countAt ?? COUNT_DEFAULT) === c ? "selected" : ""}>${c ? "from " + c + " s" : "off"}</option>`).join("")}</select></td>
+    <colgroup><col style="width:3.4rem"><col><col style="width:11rem"><col style="width:13.5rem"><col style="width:7.5rem"><col style="width:20rem"></colgroup>
+    <thead><tr><th scope="col">On</th><th scope="col">Buff</th><th scope="col">Status</th><th scope="col">Alerts</th><th scope="col">Countdown</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+    <tbody>${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i); return `<tr class="${b.off ? "is-off" : ""}">
+      <td><label class="sw" title="Off: not checked and no alerts, also while recording"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label></td>
+      <td><div class="nm">${b.full ? `<img src="${b.full}" alt="">` : b.icon ? `<img src="${esc(b.icon)}" alt="">` : ""}<div><b>${esc(b.name)}</b><small>${c.key ? `hotkey ${esc(c.key === " " ? "Space" : c.key)} · ` : ""}${b.duration ? `${b.duration} s recorded` : "not recorded yet"}${c.stop ? ` · alert ${c.stop} s` : ""}${samples[i] ? ` · <img class="look" src="${samples[i]}" alt="How the seconds look">` : ""}</small></div></div></td>
+      <td><span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span></td>
+      <td><div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (BWatcher)")}</div></td>
+      <td><select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((v) => `<option value="${v}" ${Number(b.countAt ?? COUNT_DEFAULT) === v ? "selected" : ""}>${v ? "from " + v + " s" : "off"}</option>`).join("")}</select></td>
       <td><div class="acts">
-        <button type="button" data-rec="${i}" class="${rec?.i === i ? "primary" : ""}" title="Opens this buff's settings (hotkey, length, pictures). Start, press the hotkey and cast the buff. The whole icon is captured for the set length, then you review the frames.">${recLabel(b, i)}</button>
+        <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, alert time, sound and voice for ${esc(b.name)}">⚙</button>
+        <button type="button" data-rec="${i}" class="${rec?.i === i ? "primary" : ""}" title="Length and pictures for the recording, then start; press the hotkey and cast the buff">${recLabel(b, i)}</button>
         <button type="button" data-learn="${i}" title="Click the icon in the preview to learn it by hand">${b.ref ? "Relearn" : "Learn"}</button>
-        <button type="button" data-del="${i}" class="danger" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">✕</button>
-      </div></td></tr>`).join("")}</tbody></table>` : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
+        <button type="button" class="iconbtn" data-folder="${i}" title="Open ${b.session ? "this buff's recording folder" : "the recordings folder"}" aria-label="Open folder">📁</button>
+        <button type="button" class="iconbtn danger" data-del="${i}" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">✕</button>
+      </div></td></tr>${openSet.has(i) ? `<tr class="bset"><td></td><td colspan="5"><div class="grid">
+        <label>Hotkey <input data-hk="${i}" readonly value="${esc(c.key === " " ? "Space" : c.key)}" placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it. Shown as {key} in the alert."></label>
+        <label>Alert stops after <input type="range" data-f="alertStop" data-i="${i}" min="0" max="300" step="5" value="${c.stop}"><output>${c.stop ? c.stop + " s" : "off (until it is back)"}</output></label>
+        <label>Sound <select data-f="sound" data-i="${i}">${TONES().map(([k, l]) => `<option value="${k}" ${c.tone === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label>Voice <select data-f="voiceName" data-i="${i}">${voiceOptions(c.voiceName)}</select></label>
+        <label>Pitch <input type="range" data-f="pitch" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.pitch}"></label>
+        <label>Speed <input type="range" data-f="rate" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.rate}"></label>
+        <button type="button" data-try="${i}">Test alert</button>
+      </div></td></tr>` : ""}`; }).join("")}</tbody></table>` : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
 }
 function drawPresets() {
   $("preset").innerHTML = state.presets.map((p) => `<option value="${esc(p.id)}" ${p.id === state.active ? "selected" : ""}>${esc(p.name)}</option>`).join("");
@@ -776,11 +856,30 @@ $("pjob").addEventListener("change", (e) => { preset().job = e.target.value.trim
 let pendingLearn = null;
 $("slots").addEventListener("change", (e) => {
   const on = e.target.dataset.on;
-  if (on != null) { const b = preset().buffs[on]; b.off = !e.target.checked; save(); clearInterval(nags[on]); delete nags[on]; was[on] = false; pos[on] = null; drawBuffs(); return; }
+  if (on != null) { const b = preset().buffs[on]; b.off = !e.target.checked; save(); endAlert(on); was[on] = false; pos[on] = null; drawBuffs(); return; }
+  const f = e.target.dataset.f;
+  if (f) { const b = preset().buffs[e.target.dataset.i]; b[f] = e.target.type === "range" ? Number(e.target.value) : e.target.value; save(); drawBuffs(); return; }
   const i = e.target.dataset.count; if (i == null) return;
   preset().buffs[i].countAt = Number(e.target.value); save();
 });
+$("slots").addEventListener("input", (e) => {
+  if (e.target.dataset.f === "alertStop") { const v = Number(e.target.value); e.target.nextElementSibling.textContent = v ? v + " s" : "off (until it is back)"; }
+});
+$("slots").addEventListener("keydown", (e) => {
+  const i = e.target.dataset.hk; if (i == null || e.key === "Tab") return;
+  e.preventDefault(); const b = preset().buffs[i];
+  b.hotkey = e.key === "Escape" || e.key === "Backspace" ? "" : e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  save(); drawBuffs(); document.querySelector(`[data-hk="${i}"]`)?.focus();
+});
 $("slots").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tg]");
+  if (t) { const b = preset().buffs[t.dataset.i], k = t.dataset.tg; b[k] = !(cfgOf(b)[{ soundOn: "sound", voiceOn: "voice", visualOn: "visual" }[k]]); save(); drawBuffs(); return; }
+  const g = e.target.closest("[data-set]");
+  if (g) { const i = Number(g.dataset.set); openSet.has(i) ? openSet.delete(i) : openSet.add(i); drawBuffs(); return; }
+  const fo = e.target.closest("[data-folder]");
+  if (fo) { postJson("/api/buffwatch/open", { session: preset().buffs[fo.dataset.folder]?.session || "" }); return; }
+  const tr = e.target.closest("[data-try]");
+  if (tr) { const i = Number(tr.dataset.try), b = preset().buffs[i]; recast(b.name, i); setTimeout(() => endAlert(i), 4000); return; }
   const r = e.target.closest("[data-rec]");
   if (r) {
     if (rec && rec.i === Number(r.dataset.rec)) { stopRecording(); return; }
@@ -833,27 +932,20 @@ $("rvOpen").addEventListener("click", () => postJson("/api/buffwatch/open", { se
 $("recOpenAll").addEventListener("click", () => postJson("/api/buffwatch/open", { session: "" }));
 // Record dialog: the buff's own settings, then start
 let dlgI = null;
-const stopText = (v) => v ? v + " s" : "off (until it is back)";
 function openRecDlg(i) {
   const b = preset().buffs[i], c = cfgOf(b); dlgI = i;
   $("recDlgHead").textContent = `Record ${b.name}`;
-  $("recKey").value = c.key; $("recSecs").value = c.secs; $("recEvery").value = c.every; $("recStop").value = c.stop; $("recStopOut").textContent = stopText(c.stop);
+  $("recHk").textContent = c.key ? `Starts when you press ${c.key === " " ? "Space" : c.key} in the game (or here), then cast the buff.` : "No hotkey set: starts at once. Set one in the buff's settings (⚙).";
+  $("recSecs").value = c.secs; $("recEvery").value = c.every;
   $("recDlg").showModal();
 }
-$("recKey").addEventListener("keydown", (e) => {
-  e.preventDefault();
-  $("recKey").value = e.key === "Escape" || e.key === "Backspace" ? "" : e.key.length === 1 ? e.key.toUpperCase() : e.key;
-});
-$("recStop").addEventListener("input", (e) => { $("recStopOut").textContent = stopText(Number(e.target.value)); });
 $("recDlg").addEventListener("close", () => {
   const b = preset().buffs[dlgI]; if (!b) return;
-  b.hotkey = $("recKey").value;
   b.recSecs = Math.min(3600, Math.max(5, Number($("recSecs").value) || 240));
   b.recEvery = Math.min(5000, Math.max(100, Number($("recEvery").value) || 1000));
-  b.alertStop = Number($("recStop").value) || 0;
-  recCfg = { ...recCfg, key: b.hotkey, secs: b.recSecs, every: b.recEvery }; saveRecCfg();   // the default for the next new buff
+  recCfg = { ...recCfg, secs: b.recSecs, every: b.recEvery }; saveRecCfg();   // the default for the next new buff
   save();
-  if ($("recDlg").returnValue === "go") { if (!stream) banner("Settings saved. Share the MapleStory window, then press Record again to start."); else armRecording(dlgI); }
+  if ($("recDlg").returnValue === "go") { if (!stream) banner("Saved. Share the MapleStory window, then press Record again to start."); else armRecording(dlgI); }
   drawBuffs();
 });
 $("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
@@ -962,7 +1054,7 @@ $("share").addEventListener("click", async () => {
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
-    loop = setInterval(tick, 1000);
+    loop = setInterval(tick, TICK_MS);
   } catch { banner("Sharing was not started"); }
 });
 // ends the screen share completely: the capture, the video element and the watch loop
