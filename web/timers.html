@@ -230,8 +230,80 @@ async function readSeconds(x, y) {
   } catch { return null; }
 }
 
-// ---- monitoring: the icon is up (on screen) or gone; the countdown follows the seconds shown ----
-let was = {}, lastSec = {}, samples = {};
+// ---- what a buff icon looks like over its whole life ----
+// A buff icon changes while it runs: the minutes left are drawn small in its bottom-right corner, in the last minute the seconds are drawn
+// big over it, and it greys out. One picture cannot follow that, so each buff is RECORDED once, from cast until it is really gone:
+// its look every second, at the spot where it sits. From those recordings:
+//   - every look is a reference, so a grey icon or one with digits on it is still "up";
+//   - the digits are learned as what they add to the icon (frame minus the fresh icon). That difference is the same on every icon, so one
+//     recorded buff teaches the numbers for all the others (the glyph library), and no text recogniser is needed.
+const LIB_KEY = "msc.buffWatch.glyphs.v1";
+const pack = (f) => btoa(String.fromCharCode(...Uint8Array.from(f, (v) => Math.max(0, Math.min(255, Math.round(v))))));
+const unpack = (s) => Float32Array.from(atob(s), (c) => c.charCodeAt(0));
+const packRes = (f) => pack(Float32Array.from(f, (v) => v / 2 + 128));          // differences run -255..255
+const unpackRes = (s) => Float32Array.from(unpack(s), (v) => (v - 128) * 2);
+const CORNER = Float32Array.from({ length: ICON * ICON }, (_, k) => ((k % ICON) >= ICON * .5 && Math.floor(k / ICON) >= ICON * .5 ? 1 : 0));   // where the minutes are
+const TOPLEFT = Float32Array.from({ length: ICON * ICON }, (_, k) => ((k % ICON) < ICON * .45 && Math.floor(k / ICON) < ICON * .45 ? 1 : 0)); // stays clear of the digits
+function nccMask(a, b, m) {
+  let n = 0, ma = 0, mb = 0; for (let i = 0; i < a.length; i++) if (m[i]) { ma += a[i]; mb += b[i]; n++; } if (!n) return 0; ma /= n; mb /= n;
+  let num = 0, da = 0, db = 0; for (let i = 0; i < a.length; i++) if (m[i]) { const x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y; }
+  return da && db ? num / Math.sqrt(da * db) : 0;
+}
+let LIB = (() => { try { return JSON.parse(localStorage.getItem(LIB_KEY)) || { min: {}, sec: {} }; } catch { return { min: {}, sec: {} }; } })();
+const saveLib = () => { try { localStorage.setItem(LIB_KEY, JSON.stringify(LIB)); } catch {} };
+// add one example to a running average: { r: packed average difference, n: how many examples }
+function learnGlyph(kind, value, res) {
+  const cur = LIB[kind][value], n = cur?.n || 0, avg = cur ? unpackRes(cur.r) : new Float32Array(res.length);
+  for (let i = 0; i < res.length; i++) avg[i] = (avg[i] * n + res[i]) / (n + 1);
+  LIB[kind][value] = { r: packRes(avg), n: n + 1 };
+}
+// the time an icon shows: its difference from the fresh icon, against the learned digits (big seconds first, then the minutes corner)
+function readTime(b, p) {
+  if (!b.base) return null;
+  const base = unpack(b.base), res = Float32Array.from(p, (v, i) => v - base[i]);
+  let best = null;
+  for (const [v, g] of Object.entries(LIB.sec)) { const s = ncc(res, unpackRes(g.r)); if (!best || s > best.s) best = { kind: "sec", v: Number(v), s }; }
+  if (best && best.s >= .7) return { secs: best.v, score: best.s };
+  best = null;
+  for (const [v, g] of Object.entries(LIB.min)) { const s = nccMask(res, unpackRes(g.r), CORNER); if (!best || s > best.s) best = { v: Number(v), s }; }
+  return best && best.s >= .6 ? { mins: best.v, score: best.s } : null;
+}
+// is this patch still the buff? any recorded look, the last look seen here, or the clean top-left part of the icon
+function stillThere(b, p, last) {
+  const looks = [b.ref, ...(b.looks || [])].filter(Boolean);
+  for (const L of looks) if (ncc(p, Array.isArray(L) ? Float32Array.from(L) : unpack(L)) >= THRESHOLD) return true;
+  if (last && ncc(p, last) >= .55) return true;
+  const base = b.base ? unpack(b.base) : b.ref ? Float32Array.from(b.ref) : null;
+  return !!base && nccMask(p, base, TOPLEFT) >= .6;
+}
+
+// ---- recording one buff: press Record, then cast it; it is followed until it is gone (3 misses in a row) ----
+let rec = null;
+function recordTick(b, i) {
+  const now = Date.now();
+  if (!rec.pos) {
+    const hit = find(Float32Array.from(b.ref)); if (hit.score < THRESHOLD) { setStatus(i, "grey", "cast it now"); return; }
+    rec.pos = { x: hit.x, y: hit.y }; rec.start = now;
+  }
+  const p = patchAt(rec.pos.x, rec.pos.y);
+  if (stillThere(b, p, rec.last)) { rec.frames.push({ t: now, p }); rec.last = p; rec.miss = 0; setStatus(i, "on", `recording ${Math.round((now - rec.start) / 1000)} s`); return; }
+  if (++rec.miss < 3) return;
+  // gone: every frame now knows how long was left
+  const fr = rec.frames, end = fr[fr.length - 1].t + 1000, total = (end - rec.start) / 1000, base = fr[0].p;
+  for (const f of fr) {
+    const left = (end - f.t) / 1000, res = Float32Array.from(f.p, (v, k) => v - base[k]);
+    if (left > 60) learnGlyph("min", Math.ceil(left / 60), res); else learnGlyph("sec", Math.max(1, Math.ceil(left)), res);
+  }
+  saveLib();
+  // looks to recognise it by: one every 15 s, and every second of the last minute
+  b.looks = fr.filter((f) => (end - f.t) / 1000 <= 62 || Math.round((f.t - rec.start) / 1000) % 15 === 0).map((f) => pack(f.p));
+  b.base = pack(base); b.duration = Math.round(total); b.pos = rec.pos;
+  banner(`${b.name}: recorded ${b.duration} s, ${b.looks.length} looks; digit library ${Object.keys(LIB.min).length} minute and ${Object.keys(LIB.sec).length} second glyphs`);
+  rec = null; save(); drawBuffs();
+}
+
+// ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
+let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false;
 async function tick() {
   if (busy || !takeArea()) return; busy = true;
@@ -240,22 +312,26 @@ async function tick() {
     for (let i = 0; i < buffs.length; i++) {
       const b = buffs[i];
       if (!b.ref) { setStatus(i, "grey", "learn it first"); continue; }
-      const hit = find(Float32Array.from(b.ref));
-      const present = hit.score >= THRESHOLD;
+      if (rec && rec.i === i) { recordTick(b, i); continue; }
+      // where it is: the spot it was last seen, else search the corner with its picture
+      let p = null, present = false;
+      if (pos[i]) { p = patchAt(pos[i].x, pos[i].y); present = stillThere(b, p, lastLook[i]); }
+      if (!present) { const hit = find(Float32Array.from(b.ref)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
       if (present) {
+        miss[i] = 0; lastLook[i] = p; if (!was[i]) upSince[i] = Date.now();
         clearInterval(nags[i]); delete nags[i];
-        if (b.countAt) {
-          const secs = await readSeconds(hit.x, hit.y);
-          if (secs != null && secs <= b.countAt && secs !== lastSec[i]) { lastSec[i] = secs; countdownStep(b.name, secs); }
-          if (secs != null && !samples[i]) samples[i] = secsCanvas(hit.x, hit.y).toDataURL("image/png");
-          setStatus(i, secs != null && secs <= b.countAt ? "on" : "on", secs != null ? `${secs} s` : "up");
-        } else setStatus(i, "on", "up");
-      } else if (was[i]) {
-        setStatus(i, "gone", "recast");
-        lastSec[i] = null;
+        let t = readTime(b, p);
+        // no digit read: predict from the recorded duration and when it came up
+        if (!t && b.duration && upSince[i]) { const left = b.duration - (Date.now() - upSince[i]) / 1000; if (left > 0) t = left <= 60 ? { secs: Math.ceil(left), guess: true } : { mins: Math.ceil(left / 60), guess: true }; }
+        if (!t && b.countAt && !Object.keys(LIB.sec).length) { const s = await readSeconds(pos[i].x, pos[i].y); if (s != null) t = { secs: s }; }   // no library yet: the old text reader
+        if (t?.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b.name, t.secs); }
+        if (t?.secs != null && !samples[i]) samples[i] = secsCanvas(pos[i].x, pos[i].y).toDataURL("image/png");
+        setStatus(i, "on", t ? (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + (t.guess ? " (predicted)" : "") : "up");
+        was[i] = true;
+      } else if (was[i] && (miss[i] = (miss[i] || 0) + 1) >= 3) {
+        setStatus(i, "gone", "recast"); lastSec[i] = null; was[i] = false; pos[i] = null; lastLook[i] = null;
         recast(b.name, i);
-      } else setStatus(i, "grey", "not up");
-      was[i] = present;
+      } else if (!was[i]) setStatus(i, "grey", "not up");
     }
   } catch (e) { console.warn(e); } finally { busy = false; }
 }
@@ -302,6 +378,7 @@ function drawBuffs() {
       <select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((c) => `<option value="${c}" ${Number(b.countAt ?? COUNT_DEFAULT) === c ? "selected" : ""}>${c ? c + " s" : "off"}</option>`).join("")}</select>
     </label>
     <button type="button" data-learn="${i}">${b.ref ? "Learn again" : "Learn picture"}</button>
+    <button type="button" data-rec="${i}" ${b.ref ? "" : "disabled"} title="Press, then cast the buff: its whole life is followed until the icon is gone (digits, greying), one buff at a time">${rec?.i === i ? "Recording…" : b.duration ? `Record again (${b.duration} s)` : "Record whole buff"}</button>
     <button type="button" data-del="${i}">Remove</button>
     <span class="status grey" data-status="${i}">${b.ref ? "waiting" : "learn it first"}</span>
   </div>${samples[i] ? `<div class="row note">seconds look: <img class="look" src="${samples[i]}" alt="How the seconds look for ${esc(b.name)}"></div>` : ""}`).join("") : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
@@ -313,7 +390,7 @@ function drawPresets() {
   $("pdel").disabled = state.presets.length < 2;
 }
 function drawAll() { drawPresets(); drawBuffs(); drawCands(); }
-function resetWatch() { was = {}; lastSec = {}; samples = {}; stopNags(); $("count").textContent = ""; }
+function resetWatch() { was = {}; lastSec = {}; samples = {}; miss = {}; lastLook = {}; upSince = {}; pos = {}; rec = null; stopNags(); $("count").textContent = ""; }
 
 $("preset").addEventListener("change", (e) => { state.active = e.target.value; resetWatch(); save(); drawAll(); });
 $("pnew").addEventListener("click", () => {
@@ -334,6 +411,13 @@ $("slots").addEventListener("change", (e) => {
   preset().buffs[i].countAt = Number(e.target.value); save();
 });
 $("slots").addEventListener("click", (e) => {
+  const r = e.target.closest("[data-rec]");
+  if (r) {
+    if (!stream) { banner("Share the MapleStory window first"); return; }
+    if (rec) { banner(`Already recording ${preset().buffs[rec.i].name}: one buff at a time`); return; }
+    rec = { i: Number(r.dataset.rec), pos: null, start: 0, frames: [], last: null, miss: 0 };
+    banner(`Recording ${preset().buffs[rec.i].name}: cast it now and let it run out`); drawBuffs(); return;
+  }
   const d = e.target.closest("[data-del]"); if (d) { preset().buffs.splice(Number(d.dataset.del), 1); resetWatch(); save(); drawBuffs(); return; }
   const b = e.target.closest("[data-learn]"); if (!b) return;
   if (!stream) { banner("Share the MapleStory window first"); return; }
