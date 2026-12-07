@@ -15,6 +15,7 @@ let overlayAlert = null, overlayAlertSeq = 0;
 let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
 let buffState = { at: 0, seq: 0 }, buffCmd = { id: 0, cmd: "", i: null, at: 0 };
 const buffClients = new Set();
+let lastSavedList = "";
 const stateOut = () => ({ ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
 function broadcast(who, event, data) {
   const line = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -102,7 +103,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   // live preview while designing: BWatcher draws the design over the game until "on" is false
   if (req.method === "POST" && p === "/api/overlay/live") {
     const body = JSON.parse(await readBody(req));
-    broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "Haste").slice(0, 60), key: String(body?.key ?? "Alt").slice(0, 20) });
+    const icon = String(body?.icon ?? "");
+    broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "" });
     return send(req, res, 200, { ok: true });
   }
   // Buff alerts: the Buff Watch page posts one when a buff is gone; the overlay window polls the latest one.
@@ -110,7 +112,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const body = JSON.parse(await readBody(req));
     const text = String(body?.text ?? "").slice(0, 120);
     if (!text) return send(req, res, 400, { error: "text required" });
-    overlayAlert = { id: ++overlayAlertSeq, text, at: Date.now() };
+    const icon = String(body?.icon ?? "");
+    overlayAlert = { id: ++overlayAlertSeq, text, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "", at: Date.now() };
     broadcast("app", "alert", overlayAlert);
     return send(req, res, 200, { ok: true, id: overlayAlert.id });
   }
@@ -165,6 +168,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const client = { res, who };
     buffClients.add(client);
     if (who === "app" && buffState.at) res.write(`event: state\ndata: ${JSON.stringify(stateOut())}\n\n`);
+    else if (who === "app") { const saved = await json(join(DATA, "buffwatch", "buffs.json"), null); if (saved) res.write(`event: state\ndata: ${JSON.stringify({ ...saved, sharing: false, at: 0, seq: 0, arm: buffArm, press: buffPress })}\n\n`); }
     const ping = setInterval(() => res.write(": ping\n\n"), 15000);
     req.on("close", () => { clearInterval(ping); buffClients.delete(client); });
     return;
@@ -173,6 +177,9 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const body = JSON.parse(await readBody(req));
     buffState = { ...body, at: Date.now(), seq: buffState.seq + 1 };
     broadcast("app", "state", stateOut());
+    // the buff list is kept on disk too, so BWatcher shows it after a hub restart, before the page is open again
+    const list = JSON.stringify({ preset: body.preset, buffs: (body.buffs || []).map((b) => ({ ...b, cls: "grey", status: "page closed" })) });
+    if (list !== lastSavedList) { lastSavedList = list; mkdir(join(DATA, "buffwatch"), { recursive: true }).then(() => writeFile(join(DATA, "buffwatch", "buffs.json"), list)).catch(() => {}); }
     return send(req, res, 200, { ok: true, seq: buffState.seq });
   }
   if (req.method === "GET" && p === "/api/buffwatch/state") return send(req, res, 200, { ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });

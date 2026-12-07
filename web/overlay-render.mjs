@@ -7,9 +7,9 @@
 //             tokens: { buff: { color, weight, scale, italic }, key: { ... } } }
 
 export const DEFAULT = {
-  v: 2, text: "Recast {buff} · press {key}", font: "Segoe UI", weight: 700, italic: false, size: 3, color: "#ffd23f", opacity: 100,
+  v: 2, text: "{icon} Recast {buff} · press {key}", font: "Segoe UI", weight: 700, italic: false, size: 3, color: "#ffd23f", opacity: 100,
   x: 50, y: 22, effect: "outline", effectColor: "#000000", effectW: 3, anim: "pulse", speed: 0.8, show: 6,
-  tokens: { buff: { color: "#ffffff", weight: 900, scale: 1.1, italic: false }, key: { color: "#7fdbff", weight: 700, scale: 1, italic: false } },
+  tokens: { buff: { color: "#ffffff", weight: 900, scale: 1.1, italic: false }, key: { color: "#7fdbff", weight: 700, scale: 1, italic: false }, icon: { color: "#ffffff", weight: 400, scale: 1.4, italic: false } },
 };
 export const EFFECTS = ["none", "outline", "double", "glow", "neon", "shadow", "3d"];
 export const ANIMS = ["none", "pulse", "blink", "bob", "shake", "slide"];
@@ -22,24 +22,24 @@ export function upgrade(d) {
     if (d.strokeW != null) { d.effectW = Number(d.strokeW); d.effect = Number(d.strokeW) > 0 ? "outline" : "none"; }
     d.tokens = structuredClone(DEFAULT.tokens); d.v = 2;
   }
-  d.tokens = { buff: { ...DEFAULT.tokens.buff, ...(d.tokens?.buff || {}) }, key: { ...DEFAULT.tokens.key, ...(d.tokens?.key || {}) } };
+  d.tokens = { buff: { ...DEFAULT.tokens.buff, ...(d.tokens?.buff || {}) }, key: { ...DEFAULT.tokens.key, ...(d.tokens?.key || {}) }, icon: { ...DEFAULT.tokens.icon, ...(d.tokens?.icon || {}) } };
   for (const k of ["weight", "size", "opacity", "x", "y", "effectW", "speed", "show"]) d[k] = Number(d[k]);
   return d;
 }
 
-/** The text split into parts: plain text uses the base style, {buff} and {key} their own. */
+/** The text split into parts: plain text uses the base style, {buff}, {key} and {icon} (the buff's picture) their own. */
 export function runs(d, values) {
-  const out = []; const re = /\{(buff|key)\}/g; let i = 0, m;
+  const out = []; const re = /\{(buff|key|icon)\}/g; let i = 0, m;
   while ((m = re.exec(d.text))) {
     if (m.index > i) out.push({ part: "text", text: d.text.slice(i, m.index) });
-    out.push({ part: m[1], text: values[m[1]] ?? m[1] }); i = re.lastIndex;
+    out.push({ part: m[1], text: m[1] === "icon" ? "■" : (values[m[1]] ?? m[1]) }); i = re.lastIndex;
   }
   if (i < d.text.length) out.push({ part: "text", text: d.text.slice(i) });
   return out.filter((r) => r.text.length);
 }
 export function styleOf(d, part) {
   if (part === "text") return { color: d.color, weight: d.weight, scale: 1, italic: !!d.italic };
-  const t = d.tokens[part]; return { color: t.color, weight: Number(t.weight), scale: Number(t.scale) || 1, italic: !!t.italic };
+  const t = d.tokens[part]; return { color: t.color, weight: Number(t.weight), scale: Number(t.scale) || 1, italic: !!t.italic, mode: t.mode === "icon" ? "icon" : "text" };
 }
 
 /** Scale, opacity and offset (in em) of the animation at time t seconds. Same maths as AlertRender.Animate. */
@@ -61,14 +61,23 @@ const withAlpha = (hex, a) => { const n = parseInt(String(hex).slice(1), 16) || 
 /** Lays out the runs; returns boxes in canvas px (for hit testing) and draws them when draw is true. */
 export function render(ctx, W, H, d, values, t = 0, draw = true) {
   const a = animate(d.anim, t, d.speed), unit = H / 1080, base = W * d.size / 100 * a.scale;
-  const parts = runs(d, values).map((r) => { const st = styleOf(d, r.part); const px = Math.max(6, base * st.scale); ctx.font = fontOf(st, px, d); return { ...r, st, px, w: ctx.measureText(r.text).width }; });
+  // mode "icon": {buff} draws the buff's picture, {key} a keyboard key with the letter on it (AlertRender does the same)
+  const parts = runs(d, values).map((r) => {
+    const st = styleOf(d, r.part), px = Math.max(6, base * st.scale);
+    const as = r.part === "icon" || (r.part === "buff" && st.mode === "icon") ? "icon" : r.part === "key" && st.mode === "icon" ? "keycap" : "text";
+    let w;
+    if (as === "icon") w = px * 1.15;
+    else if (as === "keycap") { ctx.font = `700 ${px * 0.55}px "${d.font}", "Segoe UI", sans-serif`; w = Math.max(px, ctx.measureText(r.text).width + px * 0.5) + px * 0.15; }
+    else { ctx.font = fontOf(st, px, d); w = ctx.measureText(r.text).width; }
+    return { ...r, st, px, as, w };
+  });
   const total = parts.reduce((s, p) => s + p.w, 0), em = base;
   let x = W * d.x / 100 - total / 2 + a.dx * em; const cy = H * d.y / 100 + a.dy * em;
   const boxes = [];
   if (draw) { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, d.opacity / 100 * a.alpha)); ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.miterLimit = 2; }
   for (const p of parts) {
     boxes.push({ part: p.part, x, y: cy - p.px * 0.6, w: p.w, h: p.px * 1.2 });
-    if (draw) drawRun(ctx, p, x, cy, d, unit);
+    if (draw) { if (p.as === "icon") drawIcon(ctx, p, x, cy, values.iconImg); else if (p.as === "keycap") drawKeycap(ctx, p, x, cy, d); else drawRun(ctx, p, x, cy, d, unit); }
     x += p.w;
   }
   if (draw) ctx.restore();
@@ -92,4 +101,21 @@ function drawRun(ctx, p, x, y, d, unit) {
     case "3d": { ctx.fillStyle = ec; const n = Math.max(1, Math.round(d.effectW * 1.5)); for (let i = n; i >= 1; i--) ctx.fillText(p.text, x + i * unit, y + i * unit); break; }
   }
   ctx.fillStyle = fill; ctx.fillText(p.text, x, y);
+}
+
+// {icon}: the buff's picture, square, as tall as its font size, with a small gap after it (AlertRender.DrawIcon does the same)
+function drawIcon(ctx, p, x, y, img) {
+  const s = p.px; if (!img || !img.complete || !img.naturalWidth) { ctx.fillStyle = "#ffffff33"; ctx.fillRect(x, y - s / 2, s, s); return; }
+  const prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = prev;
+}
+
+// {key} as a keyboard key: light key face, darker rim, dark letter (AlertRender.DrawKeycap does the same)
+function drawKeycap(ctx, p, x, y, d) {
+  const h = p.px, w = p.w - p.px * 0.15, top = y - h / 2, r = h * 0.18;
+  ctx.fillStyle = "#464c5c"; ctx.beginPath(); ctx.roundRect(x, top, w, h, r); ctx.fill();
+  const fx = x + h * 0.07, fy = top + h * 0.05, fw = w - h * 0.14, fh = h * 0.8;
+  const g = ctx.createLinearGradient(0, fy, 0, fy + fh); g.addColorStop(0, "#fafafc"); g.addColorStop(1, "#c8ceda");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r * 0.8); ctx.fill();
+  ctx.fillStyle = "#222630"; ctx.font = `700 ${p.px * 0.55}px "${d.font}", "Segoe UI", sans-serif`; ctx.textAlign = "center";
+  ctx.fillText(p.text, fx + fw / 2, fy + fh / 2); ctx.textAlign = "left";
 }

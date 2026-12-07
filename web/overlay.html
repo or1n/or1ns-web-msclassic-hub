@@ -34,6 +34,10 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#1a
 .part { border:1px solid var(--line); border-radius:8px; padding:.5rem; display:grid; gap:.4rem; }
 .part h3 { margin:0; font-size:.9rem; }
 .part .grid { grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); }
+html.embed .topbar, html.embed .tabs, html.embed #site-footer { display:none !important; }
+html.embed main { padding:0; max-width:none; }
+html.embed body { background:transparent; }
+#picker { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; border:0; padding:0; }
 .chip { display:inline-block; padding:0 .35rem; border-radius:4px; background:#ffffff14; font-family:Consolas,monospace; color:var(--fg); }
 </style>
 </head>
@@ -54,10 +58,12 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#1a
     <div class="stage" id="stage" tabindex="0" aria-label="Alert preview. Drag the text to move it; see the mouse and key list below.">
       <canvas id="cv"></canvas>
       <div class="hud" id="hud" role="status" aria-live="polite"></div>
+      <input type="color" id="picker" tabindex="-1" aria-hidden="true">
     </div>
     <div class="row">
       <label class="switch" title="BWatcher shows this design over the game window while you design"><input type="checkbox" id="live" checked> Live on the game window</label>
       <label class="switch"><input type="checkbox" id="animOn" checked> Play the animation here</label>
+      <label class="switch">Preview with <select id="pvBuff" aria-label="Buff shown in the preview"></select></label>
       <button type="button" id="undo" title="Ctrl+Z">Undo</button>
       <button type="button" id="redo" title="Ctrl+Y">Redo</button>
       <span style="flex:1"></span>
@@ -92,7 +98,7 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#1a
       <label>Colour <input id="color" type="color"></label>
       <label>Opacity (%) <input id="opacity" type="range" min="10" max="100" step="5"></label>
     </div>
-    <p class="note">Parts: <span class="chip">{buff}</span> the buff name, <span class="chip">{key}</span> your start key. Each has its own style below.</p>
+    <p class="note">Parts: <span class="chip">{buff}</span> the buff (name or skill icon), <span class="chip">{key}</span> the buff's hotkey (letter or keyboard key), <span class="chip">{icon}</span> the buff's own picture. Each has its own style below.</p>
   </section>
 
   <section class="card" aria-label="Effect">
@@ -107,13 +113,15 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#1a
 
   <section class="card" aria-label="Parts">
     <div class="parts">
-      <div class="part"><h3>{buff}: buff name</h3><div class="grid">
+      <div class="part"><h3>{buff}: the buff</h3><div class="grid">
+        <label>Show as <select id="t_buff_mode"><option value="text">Name (text)</option><option value="icon">Skill icon</option></select></label>
         <label>Colour <input id="t_buff_color" type="color"></label>
         <label>Weight <select id="t_buff_weight"><option value="400">Normal</option><option value="700">Bold</option><option value="900">Heavy</option></select></label>
         <label>Size × <input id="t_buff_scale" type="number" min="0.5" max="2" step="0.05"></label>
         <label class="switch"><input id="t_buff_italic" type="checkbox"> Italic</label>
       </div></div>
-      <div class="part"><h3>{key}: start key</h3><div class="grid">
+      <div class="part"><h3>{key}: the buff's hotkey</h3><div class="grid">
+        <label>Show as <select id="t_key_mode"><option value="text">Letter (text)</option><option value="icon">Keyboard key</option></select></label>
         <label>Colour <input id="t_key_color" type="color"></label>
         <label>Weight <select id="t_key_weight"><option value="400">Normal</option><option value="700">Bold</option><option value="900">Heavy</option></select></label>
         <label>Size × <input id="t_key_scale" type="number" min="0.5" max="2" step="0.05"></label>
@@ -131,30 +139,49 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#1a
       <label>Show for (s) <input id="show" type="range" min="1" max="30" step="1"></label>
     </div>
   </section>
-  <input type="color" id="picker" hidden>
+  
 </main>
 </div>
 
 <script type="module">
 import { initShell } from "/shared/js/shell.mjs";
 import { DEFAULT, EFFECTS, ANIMS, upgrade, render } from "/hub/overlay-render.mjs";
-initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert BWatcher draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
+const EMBED = new URLSearchParams(location.search).has("embed");
+if (EMBED) { document.documentElement.classList.add("embed"); try { const t = parent.document.documentElement; for (const a of ["data-theme", "data-shape"]) if (t.getAttribute(a)) document.documentElement.setAttribute(a, t.getAttribute(a)); } catch {} }
+else initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert BWatcher draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
 
 const $ = (id) => document.getElementById(id);
 const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "effectColor", "effectW", "x", "y", "anim", "speed", "show"];
-const TOK = ["buff", "key"].flatMap((p) => ["color", "weight", "scale", "italic"].map((f) => [p, f]));
+const TOK = ["buff", "key"].flatMap((p) => ["mode", "color", "weight", "scale", "italic"].map((f) => [p, f]));
 let D = structuredClone(DEFAULT);
-const values = { buff: "Haste", key: "Alt" };
+const values = { buff: "Buff", key: "Alt", iconImg: null };
+// the buffs of the active Buff Watch preset: the preview (and the live alert) use their real names and pictures
+let PRESET_BUFFS = [];
+function loadBuffs() {
+  try { const st = JSON.parse(localStorage.getItem("msc.buffWatch.v5") || "{}"); const p = (st.presets || []).find((x) => x.id === st.active) || (st.presets || [])[0]; PRESET_BUFFS = (p?.buffs || []).filter((b) => b.name); } catch { PRESET_BUFFS = []; }
+  const sel = $("pvBuff"), cur = sel.value;
+  sel.innerHTML = PRESET_BUFFS.length ? PRESET_BUFFS.map((b, i) => `<option value="${i}">${b.name.replace(/[<>&"]/g, "")}</option>`).join("") : `<option value="">(no buffs in the preset)</option>`;
+  if (cur && sel.querySelector(`option[value="${cur}"]`)) sel.value = cur;
+  pickBuff();
+}
+function pickBuff() {
+  const b = PRESET_BUFFS[Number($("pvBuff").value) || 0];
+  values.buff = b?.name || "Buff"; values.iconSrc = b?.full || b?.icon || "";
+  if (b?.hotkey) values.key = b.hotkey === " " ? "Space" : b.hotkey;
+  if (values.iconSrc) { const im = new Image(); im.crossOrigin = "anonymous"; im.src = values.iconSrc; values.iconImg = im; } else values.iconImg = null;
+  changed();
+}
 try { const c = JSON.parse(localStorage.getItem("msc.buffWatch.recCfg.v1") || "{}"); if (c.key) values.key = c.key === " " ? "Space" : c.key; } catch {}
+addEventListener("storage", (e) => { if (e.key === "msc.buffWatch.v5") loadBuffs(); });
 
 // ---- form <-> design ----
 function toForm() {
   for (const k of BASE) $(k).value = D[k];
-  for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); if (el.type === "checkbox") el.checked = !!D.tokens[p][f]; else el.value = D.tokens[p][f]; }
+  for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); if (el.type === "checkbox") el.checked = !!D.tokens[p][f]; else el.value = D.tokens[p][f] ?? (f === "mode" ? "text" : ""); }
 }
 function fromForm() {
   for (const k of BASE) D[k] = ["text", "font", "color", "effect", "effectColor", "anim"].includes(k) ? $(k).value : Number($(k).value);
-  for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); D.tokens[p][f] = el.type === "checkbox" ? el.checked : f === "color" ? el.value : Number(el.value); }
+  for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); D.tokens[p][f] = el.type === "checkbox" ? el.checked : f === "color" || f === "mode" ? el.value : Number(el.value); }
 }
 
 // ---- undo / redo ----
@@ -227,7 +254,8 @@ stage.addEventListener("pointerup", (e) => {
 stage.addEventListener("auxclick", (e) => { if (e.button === 1) e.preventDefault(); });
 stage.addEventListener("contextmenu", (e) => {
   e.preventDefault(); const part = hit(at(e)) || "text";
-  const pk = $("picker"); pk.value = part === "text" ? D.color : D.tokens[part].color;
+  const pk = $("picker"), r = stage.getBoundingClientRect(); pk.style.left = (e.clientX - r.left) + "px"; pk.style.top = (e.clientY - r.top) + "px";
+  pk.value = part === "text" ? D.color : (D.tokens[part]?.color || "#ffffff");
   pk.oninput = () => { if (part === "text") D.color = pk.value; else D.tokens[part].color = pk.value; toForm(); changed(false); };
   pk.onchange = () => { commit(); hud(`${part === "text" ? "Text" : "{" + part + "}"} colour ${pk.value}`); };
   try { pk.showPicker(); } catch { pk.click(); }
@@ -260,20 +288,24 @@ addEventListener("keydown", (e) => {
 });
 
 // ---- form controls ----
-document.querySelectorAll("main input:not(#picker):not(#live):not(#animOn), main select").forEach((el) => {
+$("pvBuff").addEventListener("change", pickBuff);
+document.querySelectorAll("main input:not(#picker):not(#live):not(#animOn), main select:not(#pvBuff)").forEach((el) => {
   el.addEventListener("input", () => { fromForm(); changed(false); });
   el.addEventListener("change", () => { fromForm(); if (el.id === "anim") t0 = performance.now(); commit(); });
 });
 
 // ---- live on the game window (through BWatcher) ----
 let liveTimer, livePending = false;
-function changed(isCommit = true) { if (!$("live").checked) return; if (liveTimer) { livePending = true; return; } sendLive(); liveTimer = setTimeout(() => { liveTimer = null; if (livePending) { livePending = false; sendLive(); } }, 80); }
-function sendLive(on = $("live").checked) {
-  fetch("/api/overlay/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on, design: D, buff: values.buff, key: values.key }), keepalive: true }).catch(() => {});
+function changed(isCommit = true) { if (!$("live").checked || !shown) return; if (liveTimer) { livePending = true; return; } sendLive(); liveTimer = setTimeout(() => { liveTimer = null; if (livePending) { livePending = false; sendLive(); } }, 80); }
+function sendLive(on = $("live").checked && shown) {
+  fetch("/api/overlay/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on, design: D, buff: values.buff, key: values.key, icon: values.iconSrc || "" }), keepalive: true }).catch(() => {});
 }
 $("live").addEventListener("change", () => { sendLive(); hud($("live").checked ? "Live on the game window" : "Live preview off"); });
 addEventListener("pagehide", () => sendLive(false));
-document.addEventListener("visibilitychange", () => { if (document.hidden) sendLive(false); else if ($("live").checked) sendLive(true); });
+let shown = !EMBED;
+document.addEventListener("visibilitychange", () => { if (document.hidden) sendLive(false); else if ($("live").checked && shown) sendLive(true); });
+addEventListener("message", (e) => { if (e.origin !== location.origin || e.data?.designVisible == null) return; shown = e.data.designVisible; if (shown) loadBuffs(); sendLive(shown && $("live").checked); });
+if (EMBED) new ResizeObserver(() => parent.postMessage({ frameHeight: document.documentElement.scrollHeight }, location.origin)).observe(document.body);
 
 // ---- load / save ----
 async function load() {
@@ -289,6 +321,7 @@ $("save").addEventListener("click", async () => {
   } catch (e) { $("msg").textContent = "Not saved: " + e.message; }
 });
 $("reset").addEventListener("click", () => { D = structuredClone(DEFAULT); toForm(); commit(); hud("Reset to the default design"); });
+loadBuffs();
 load();
 </script>
 </body>
