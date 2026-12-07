@@ -706,17 +706,19 @@ let busy = false;
 // ---- full-resolution matching from the recordings ----
 // Each buff is recognised by its own recorded frames (data/buffwatch/recordings/<session>), at the size they really are on
 // screen, in half-resolution grey (fast, still ~32 px per icon). The best matching frame also says how much time is left.
-let HALF = .5;   // half resolution on big screens; full resolution when the game is small (windowed), so small icons keep their detail
+let HALF = 1;   // the watched area is read at full resolution
 const nat = document.createElement("canvas"), nctx = nat.getContext("2d", { willReadFrequently: true });
 let NG = null, NW = 0, NH = 0;
 function takeNative() {
   const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return false;
-  const h2 = vh > 1600 ? .5 : 1; if (h2 !== HALF) { HALF = h2; for (const k in SCALED) delete SCALED[k]; for (const b of preset().buffs) delete b.tplW; }
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
   NW = Math.max(1, Math.round(sw * HALF)); NH = Math.max(1, Math.round(sh * HALF));
   nat.width = NW; nat.height = NH; nctx.drawImage(video, x0, y0, sw, sh, 0, 0, NW, NH);
   const d = nctx.getImageData(0, 0, NW, NH).data; NG = new Float32Array(NW * NH);
   for (let i = 0; i < NG.length; i++) NG[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
+  // the preview shows the area at full resolution
+  if (prev.width !== NW || prev.height !== NH) { prev.width = NW; prev.height = NH; }
+  pctx.drawImage(nat, 0, 0);
   return true;
 }
 // the folder of a buff: the one it recorded into, else the newest folder named after it
@@ -784,28 +786,36 @@ function atSize(name, tpls, w) {
     return { ...tp, w, g, m };
   });
 }
-function findSize(b, tpls) {
-  let bestW = { s: -1, w: 0 };
-  const maxW = Math.min(NW, NH, 64);
-  for (let w = 8; w <= maxW; w++) { const h = searchTpl(atSize(b.name, tpls, w).slice(0, 1)); if (h.s > bestW.s) bestW = { s: h.s, w }; }
-  if (bestW.s >= MATCH) { b.tplW = bestW.w; save(); }
-  return bestW;
+const scan = {};   // per buff: the size search in progress { w, best }
+function findSize(b, tpls, all = false) {
+  const maxW = Math.min(NW, NH, 96), sc = scan[b.name] ??= { w: 10, best: { s: -1, w: 0 } };
+  for (let n = 0; n < (all ? 999 : 3) && sc.w <= maxW; n++, sc.w += 2) { const h = searchTpl(atSize(b.name, tpls, sc.w).slice(0, 1)); if (h.s > sc.best.s) sc.best = { s: h.s, w: sc.w }; }
+  if (sc.w <= maxW) return null;   // not done yet
+  const res = sc.best; delete scan[b.name];
+  // the best size and its neighbours exactly
+  for (const w of [res.w - 1, res.w + 1]) { if (w < 8) continue; const h = searchTpl(atSize(b.name, tpls, w).slice(0, 1)); if (h.s > res.s) { res.s = h.s; res.w = w; } }
+  if (res.s >= MATCH) { b.tplW = res.w; save(); }
+  return res;
 }
 let busy_ = false;
 async function tick() {
   if (busy || !takeArea() || !takeNative()) return; busy = true;
   try {
     const buffs = preset().buffs;
-    for (let i = 0; i < buffs.length; i++) {
-      const b = buffs[i];
-      if (b.off) { setStatus(i, "grey", "off"); continue; }
-      if (rec && rec.i === i) { recordTick(b, i); continue; }
+    for (let i = 0; i < buffs.length; i++) try { checkBuff(buffs[i], i); } catch (e) { console.warn(e); setStatus(i, "grey", "error: " + e.message); }
+  } catch (e) { console.warn(e); } finally { busy = false; }
+}
+function checkBuff(b, i) {
+  {
+    {
+      if (b.off) { setStatus(i, "grey", "off"); return; }
+      if (rec && rec.i === i) { recordTick(b, i); return; }
       const raw = TPL[b.name];
-      if (raw === undefined) { TPL[b.name] = null; loadTemplates(b).then((t) => { if (!t) TPL[b.name] = false; }); continue; }
-      if (!raw) { setStatus(i, "grey", raw === false ? "record it first" : "loading frames…"); continue; }
-      if (!b.tplW && Date.now() - (lastSize[i] || 0) > 5000) { lastSize[i] = Date.now(); findSize(b, raw); }
+      if (raw === undefined) { TPL[b.name] = null; loadTemplates(b).then((t) => { if (!t) TPL[b.name] = false; }); return; }
+      if (!raw) { setStatus(i, "grey", raw === false ? "record it first" : "loading frames…"); return; }
+      if (!b.tplW) { const r = findSize(b, raw); if (!r) { setStatus(i, "grey", `finding icon size… ${scan[b.name]?.w || ""} px`); return; } best[i] = r.s; if (!b.tplW) { setStatus(i, "grey", `not up · match ${Math.round(r.s * 100)}%`); return; } }
       const tpls = b.tplW ? atSize(b.name, raw, b.tplW) : raw;
-      if (tpls[0].w > NW || tpls[0].w > NH) { setStatus(i, "grey", "watched area smaller than the icon"); continue; }
+      if (tpls[0].w > NW || tpls[0].w > NH) { setStatus(i, "grey", "watched area smaller than the icon"); return; }
       // where it is: near the spot it was last seen (fast), else the whole area at most every 1.5 s
       let hit = pos[i] ? searchTpl(tpls, pos[i]) : null;
       if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 1500 || !pos[i]) { lastSearch[i] = Date.now(); hit = searchTpl(tpls); } }
@@ -822,9 +832,9 @@ async function tick() {
         recast(b.name, i);
       } else if (!was[i]) setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up");
       // long unseen at this size: the game size may have changed, look again
-      if (!was[i] && b.tplW && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); findSize(b, raw); }
+      if (!was[i] && b.tplW && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
     }
-  } catch (e) { console.warn(e); } finally { busy = false; }
+  }
 }
 const lastSize = {};
 // "Test icon": search now, show the score and where it is, and the frames with what each one means (editable)
@@ -832,7 +842,7 @@ async function testIcon(i) {
   const b = preset().buffs[i];
   if (!stream || !takeNative()) { banner("Share the MapleStory window first"); return; }
   const raw = await loadTemplates(b); if (!raw) { banner(`${b.name}: no recording folder found`); return; }
-  const fs = findSize(b, raw); if (fs.s >= MATCH) b.tplW = fs.w;
+  delete scan[b.name]; const fs = findSize(b, raw, true); if (fs.s >= MATCH) b.tplW = fs.w;
   const tpls = b.tplW ? atSize(b.name, raw, b.tplW) : raw;
   const h = searchTpl(tpls); best[i] = h.s; pos[i] = h.s >= MATCH ? { x: h.x, y: h.y } : null;
   const k = prev.width / NW; pctx.strokeStyle = h.s >= MATCH ? "#3fb97a" : "#e5484d"; pctx.lineWidth = 2; pctx.strokeRect(h.x * k, h.y * k, tpls[0].w * k, tpls[0].w * k);
