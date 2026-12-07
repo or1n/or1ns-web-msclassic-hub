@@ -23,7 +23,7 @@ export const HOT_MODES = {
  * sets: [{ item: {id,name,category,icon_url}, listings, maxSlots, base: {stat: value}, scrollsByStat: { stat: [usable scrolls] } }]
  * Returns the best `top` ways, best first, at most `perCombo` per item + stat. Every way carries its risk: stats, outs, tier, robust.
  */
-export function hotWays(sets, { fee = 0, sellQ = 0.25, low = 0.5, high = 3, capital = Infinity, top = 20, minProfit = 1, perCombo = 3, freshMinutes = null, mode = "all", minP = 0.7, minRoi = 0.25, sure = 0.97, lambda = 0.5, kelly = 0.5, now = Date.now(), model = null, survival = undefined, reactionMin = 30, minAvail = 0.5 } = {}) {
+export function hotWays(sets, { fee = 0, sellQ = 0.25, low = 0.5, high = 3, capital = Infinity, top = 20, minProfit = 10000, perCombo = 3, freshMinutes = null, mode = "all", minP = 0.7, minRoi = 0.25, sure = 0.97, lambda = 0.5, kelly = 0.5, now = Date.now(), model = null, survival = undefined, reactionMin = 30, minAvail = 0.5 } = {}) {
   // model: the functions of formulas/market-model.mjs { walkBook, availability } (passed in so this file runs in the page and in node alike).
   // set.cal: what the hub measured for this item { factor (sale price as a share of the ask), perDay, clearDays }.
   const out = [];
@@ -58,7 +58,7 @@ export function hotWays(sets, { fee = 0, sellQ = 0.25, low = 0.5, high = 3, capi
         const kind = r.action === "scroll" ? "scroll" : "flip";
         if (kind === "scroll" && !priced.length) continue;
         const table = policyTable({ s: r.s, g: r.g, scrolls: priced, market: primary, unit: 1, price: r.price });
-        if (!(table.value > 0)) continue;
+        if (!(table.value >= minProfit)) continue;                       // under 10k average profit it is not worth the trip
         // robust: the same way valued on each price list; the worst of them is what you can count on
         const values = Object.values(markets).map((mm) => { const v = policyTable({ s: r.s, g: r.g, scrolls: priced, market: mm, unit: 1, price: r.price }).value; return Number.isFinite(v) && mm.price(r.s, r.g).value != null ? v : null; });
         const robust = robustProfit(values);
@@ -90,7 +90,7 @@ export function hotWays(sets, { fee = 0, sellQ = 0.25, low = 0.5, high = 3, capi
         out.push({
           item: set.item, stat, ...r, kind, listing, table, bestEnd, profit: table.value, invested, roi, spend: table.spend, gross: table.gross,
           stats, outs, tier, robust, robustValues: { all: values[0], h6: values[1], h24: values[2], stress: values[3] ?? null }, stress: stressFactor,
-          askProfit, factor: sellFactor, pAvail, ageH, sellDays, perDay: cal?.perDay ?? null, bookShort: priced.some((x) => x.bookShort),
+          askProfit, factor: sellFactor, salesSeen: cal ? !cal.prior : null, pAvail, ageH, sellDays, perDay: cal?.perDay ?? null, bookShort: priced.some((x) => x.bookShort),
           roiPerDay: sellDays ? table.value / invested / (sellDays + 0.1) : null,
           units: Number.isFinite(capital) ? kellyUnits(outs, Math.max(invested, maxLoss, 1), capital, { fraction: kelly, max: listing.stock || 1 }) : null,
           score: riskAdjusted(stats, lambda) / invested,
