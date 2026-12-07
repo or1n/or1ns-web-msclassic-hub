@@ -12,7 +12,7 @@ Open source, and no credit is taken for any dataset. The apps only gather what p
 
 > The local database, API, Wiki web app and game data for everything MapleStory Classic: items by category, parameters, prices, listings, sales, buffs, NPC shops, formulas and guides.
 
-Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-hub-msclassic-wiki` · app, database and data in one place
+Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-msclassic-hub` · app, database and data in one place
 
 ## What it holds
 - **Back end** (`server.mjs`, `routes-*.mjs`, `lib/`): SQLite database (`node:sqlite`), the API for the apps and the Chrome extension, parsers for meowdb item cards, NPC shops, the all-items index, reference pages and meso.watch sold lists.
@@ -31,8 +31,8 @@ Node.js 22+, SQLite, vanilla JavaScript on the shared UI.
 | --- | --- |
 | [or1ns-web-hub](https://github.com/or1n/or1ns-web-hub) | umbrella: links every repo as a submodule |
 | [or1ns-web-hub-shared](https://github.com/or1n/or1ns-web-hub-shared) | used by this repo (UI and UX) |
-| [or1ns-web-hub-msclassic-sin-builder](https://github.com/or1n/or1ns-web-hub-msclassic-sin-builder), [scroll-lab](https://github.com/or1n/or1ns-web-hub-msclassic-scroll-lab), [nx-portfolio](https://github.com/or1n/or1ns-web-hub-msclassic-nx-portfolio), [potions](https://github.com/or1n/or1ns-web-hub-msclassic-potions) | use this repo |
-| [or1ns-web-hub-msclassic-market-extension](https://github.com/or1n/or1ns-web-hub-msclassic-market-extension) | fills this repo with captured pages |
+| [or1ns-web-msclassic-sin-builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder), [scroll-lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab), [nx-portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio), [potions](https://github.com/or1n/or1ns-web-msclassic-potions) | use this repo |
+| [or1ns-web-msclassic-market-chromium-extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) | fills this repo with captured pages |
 
 ## Thanks and credits
 This project is open source and takes no credit for any dataset. It only gathers what players can already see, to help players and to learn. All data belongs to its makers:
