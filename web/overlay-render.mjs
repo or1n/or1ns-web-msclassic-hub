@@ -67,19 +67,26 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
     const as = r.part === "icon" || (r.part === "buff" && st.mode === "icon") ? "icon" : r.part === "key" && st.mode === "icon" ? "keycap" : "text";
     let w;
     if (as === "icon") w = px * 1.15;
-    else if (as === "keycap") { ctx.font = `700 ${px * 0.55}px "${d.font}", "Segoe UI", sans-serif`; w = Math.max(px, ctx.measureText(r.text).width + px * 0.5) + px * 0.15; }
+    else if (as === "keycap") { ctx.font = `700 ${px * 0.42}px "${d.font}", "Segoe UI", sans-serif`; w = Math.max(px, ctx.measureText(r.text).width + px * 0.5) + px * 0.15; }
     else { ctx.font = fontOf(st, px, d); w = ctx.measureText(r.text).width; }
     return { ...r, st, px, as, w };
   });
-  const total = parts.reduce((s, p) => s + p.w, 0), em = base;
-  let x = W * d.x / 100 - total / 2 + a.dx * em; const cy = H * d.y / 100 + a.dy * em;
+  // layout "stack": the buff's picture on its own row, centred, with the rest (name, key) centred under it
+  const icons = parts.filter((p) => p.as === "icon"), rest = parts.filter((p) => p.as !== "icon");
+  const lines = d.layout === "stack" && icons.length && rest.length ? [icons, rest] : [parts];
+  const lh = lines.map((l) => Math.max(...l.map((p) => p.px)) * 1.15), totalH = lh.reduce((a, b) => a + b, 0);
+  let ly = H * d.y / 100 + a.dy * base - totalH / 2;
   const boxes = [];
   if (draw) { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, d.opacity / 100 * a.alpha)); ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.miterLimit = 2; }
-  for (const p of parts) {
-    boxes.push({ part: p.part, x, y: cy - p.px * 0.6, w: p.w, h: p.px * 1.2 });
-    if (draw) { if (p.as === "icon") drawIcon(ctx, p, x, cy, values.iconImg); else if (p.as === "keycap") drawKeycap(ctx, p, x, cy, d); else drawRun(ctx, p, x, cy, d, unit); }
-    x += p.w;
-  }
+  lines.forEach((line, n) => {
+    const cy = ly + lh[n] / 2; ly += lh[n];
+    let x = W * d.x / 100 - line.reduce((s2, p) => s2 + p.w, 0) / 2 + a.dx * base;
+    for (const p of line) {
+      boxes.push({ part: p.part, x, y: cy - p.px * 0.6, w: p.w, h: p.px * 1.2 });
+      if (draw) { if (p.as === "icon") drawIcon(ctx, p, x, cy, values.iconImg); else if (p.as === "keycap") drawKeycap(ctx, p, x, cy, d); else drawRun(ctx, p, x, cy, d, unit); }
+      x += p.w;
+    }
+  });
   if (draw) ctx.restore();
   return boxes;
 }
@@ -111,11 +118,12 @@ function drawIcon(ctx, p, x, y, img) {
 
 // {key} as a keyboard key: light key face, darker rim, dark letter (AlertRender.DrawKeycap does the same)
 function drawKeycap(ctx, p, x, y, d) {
-  const h = p.px, w = p.w - p.px * 0.15, top = y - h / 2, r = h * 0.18;
-  ctx.fillStyle = "#464c5c"; ctx.beginPath(); ctx.roundRect(x, top, w, h, r); ctx.fill();
-  const fx = x + h * 0.07, fy = top + h * 0.05, fw = w - h * 0.14, fh = h * 0.8;
-  const g = ctx.createLinearGradient(0, fy, 0, fy + fh); g.addColorStop(0, "#fafafc"); g.addColorStop(1, "#c8ceda");
-  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r * 0.8); ctx.fill();
-  ctx.fillStyle = "#222630"; ctx.font = `700 ${p.px * 0.55}px "${d.font}", "Segoe UI", sans-serif`; ctx.textAlign = "center";
-  ctx.fillText(p.text, fx + fw / 2, fy + fh / 2); ctx.textAlign = "left";
+  const h = p.px, w = p.w - p.px * 0.15, top = y - h / 2, r = h * 0.14;
+  ctx.fillStyle = "#59606e"; ctx.beginPath(); ctx.roundRect(x, top, w, h, r); ctx.fill();
+  const fx = x + h * 0.08, fy = top + h * 0.08, fw = w - h * 0.16, fh = h * 0.78;
+  ctx.fillStyle = "#f3f5f8"; ctx.beginPath(); ctx.roundRect(fx, fy, fw, fh, r * 0.7); ctx.fill();
+  ctx.fillStyle = "#cfd4dc"; ctx.fillRect(fx + r * 0.5, fy + fh - h * 0.06, fw - r, h * 0.06);
+  const fs = p.px * 0.42; ctx.font = `700 ${fs}px "${d.font}", "Segoe UI", sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.lineWidth = Math.max(1, fs * 0.12); ctx.strokeStyle = "#7a0d14"; ctx.strokeText(p.text, fx + h * 0.1, fy + h * 0.06);
+  ctx.fillStyle = "#ee2b36"; ctx.fillText(p.text, fx + h * 0.1, fy + h * 0.06); ctx.textBaseline = "middle";
 }

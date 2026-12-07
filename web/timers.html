@@ -1087,7 +1087,6 @@ function showTab(which) {
   const design = which === "design", main = document.querySelector("main"), fr = $("designFrame");
   for (const el of main.children) if (el.tagName !== "NAV" && el !== fr && el.id !== "banner") el.hidden = design ? (el.dataset.wasHidden = String(el.hidden), true) : el.dataset.wasHidden === "true";
   if (design && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
-  main.style.maxWidth = design ? "none" : "";
   fr.hidden = !design;
   $("tabWatch").setAttribute("aria-selected", String(!design)); $("tabDesign").setAttribute("aria-selected", String(design));
   if (design) { $("tabWatch").removeAttribute("aria-current"); $("tabDesign").setAttribute("aria-current", "page"); } else { $("tabDesign").removeAttribute("aria-current"); $("tabWatch").setAttribute("aria-current", "page"); }

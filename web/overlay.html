@@ -35,7 +35,8 @@ button.primary { background:var(--accent); border-color:var(--accent); color:#1a
 .part h3 { margin:0; font-size:.9rem; }
 .part .grid { grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); }
 html.embed .topbar, html.embed .tabs, html.embed #site-footer { display:none !important; }
-html.embed main { padding:0; max-width:none; }
+html.embed main { padding:0; max-width:none; width:100%; }
+html.embed .frame, html.embed body { display:block !important; grid-template-columns:none !important; width:100% !important; max-width:none !important; margin:0 !important; }
 html.embed body { background:transparent; }
 #picker { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; border:0; padding:0; }
 .chip { display:inline-block; padding:0 .35rem; border-radius:4px; background:#ffffff14; font-family:Consolas,monospace; color:var(--fg); }
@@ -114,6 +115,7 @@ html.embed body { background:transparent; }
   <section class="card" aria-label="Parts">
     <div class="parts">
       <div class="part"><h3>{buff}: the buff</h3><div class="grid">
+        <label>Layout <select id="layout"><option value="row">One row</option><option value="stack">Icon on top, rest under it</option></select></label>
         <label>Show as <select id="t_buff_mode"><option value="text">Name (text)</option><option value="icon">Skill icon</option></select></label>
         <label>Colour <input id="t_buff_color" type="color"></label>
         <label>Weight <select id="t_buff_weight"><option value="400">Normal</option><option value="700">Bold</option><option value="900">Heavy</option></select></label>
@@ -151,7 +153,7 @@ if (EMBED) { document.documentElement.classList.add("embed"); try { const t = pa
 else initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert BWatcher draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
 
 const $ = (id) => document.getElementById(id);
-const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "effectColor", "effectW", "x", "y", "anim", "speed", "show"];
+const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "effectColor", "effectW", "x", "y", "anim", "speed", "show", "layout"];
 const TOK = ["buff", "key"].flatMap((p) => ["mode", "color", "weight", "scale", "italic"].map((f) => [p, f]));
 let D = structuredClone(DEFAULT);
 const values = { buff: "Buff", key: "Alt", iconImg: null };
@@ -176,11 +178,11 @@ addEventListener("storage", (e) => { if (e.key === "msc.buffWatch.v5") loadBuffs
 
 // ---- form <-> design ----
 function toForm() {
-  for (const k of BASE) $(k).value = D[k];
+  for (const k of BASE) $(k).value = D[k] ?? (k === "layout" ? "row" : "");
   for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); if (el.type === "checkbox") el.checked = !!D.tokens[p][f]; else el.value = D.tokens[p][f] ?? (f === "mode" ? "text" : ""); }
 }
 function fromForm() {
-  for (const k of BASE) D[k] = ["text", "font", "color", "effect", "effectColor", "anim"].includes(k) ? $(k).value : Number($(k).value);
+  for (const k of BASE) D[k] = ["text", "font", "color", "effect", "effectColor", "anim", "layout"].includes(k) ? $(k).value : Number($(k).value);
   for (const [p, f] of TOK) { const el = $(`t_${p}_${f}`); D.tokens[p][f] = el.type === "checkbox" ? el.checked : f === "color" || f === "mode" ? el.value : Number(el.value); }
 }
 
@@ -296,13 +298,16 @@ document.querySelectorAll("main input:not(#picker):not(#live):not(#animOn), main
 
 // ---- live on the game window (through BWatcher) ----
 let liveTimer, livePending = false;
-function changed(isCommit = true) { if (!$("live").checked || !shown) return; if (liveTimer) { livePending = true; return; } sendLive(); liveTimer = setTimeout(() => { liveTimer = null; if (livePending) { livePending = false; sendLive(); } }, 80); }
+// every change is saved at once (no Save button needed) and sent live to the overlay on the game
+let saveTimer, loaded = false;
+function autosave() { clearTimeout(saveTimer); saveTimer = setTimeout(() => fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: D }) }).then((r) => { $("msg").textContent = r.ok ? "Saved" : "Not saved"; }).catch(() => { $("msg").textContent = "Not saved: the hub is not running"; }), 300); }
+function changed(isCommit = true) { if (loaded) autosave(); if (!$("live").checked || !shown) return; if (liveTimer) { livePending = true; return; } sendLive(); liveTimer = setTimeout(() => { liveTimer = null; if (livePending) { livePending = false; sendLive(); } }, 80); }
 function sendLive(on = $("live").checked && shown) {
   fetch("/api/overlay/live", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on, design: D, buff: values.buff, key: values.key, icon: values.iconSrc || "" }), keepalive: true }).catch(() => {});
 }
 $("live").addEventListener("change", () => { sendLive(); hud($("live").checked ? "Live on the game window" : "Live preview off"); });
 addEventListener("pagehide", () => sendLive(false));
-let shown = !EMBED;
+let shown = true;   // in the Buff Watch page the parent says when the tab is hidden
 document.addEventListener("visibilitychange", () => { if (document.hidden) sendLive(false); else if ($("live").checked && shown) sendLive(true); });
 addEventListener("message", (e) => { if (e.origin !== location.origin || e.data?.designVisible == null) return; shown = e.data.designVisible; if (shown) loadBuffs(); sendLive(shown && $("live").checked); });
 if (EMBED) new ResizeObserver(() => parent.postMessage({ frameHeight: document.documentElement.scrollHeight }, location.origin)).observe(document.body);
@@ -310,8 +315,9 @@ if (EMBED) new ResizeObserver(() => parent.postMessage({ frameHeight: document.d
 // ---- load / save ----
 async function load() {
   try { const j = await (await fetch("/api/overlay")).json(); D = upgrade(j.design); } catch { D = upgrade(null); $("msg").textContent = "The hub is not running: the design stays on this page."; }
-  toForm(); lastSnap = JSON.stringify(D); changed();
+  toForm(); lastSnap = JSON.stringify(D); changed(); loaded = true;
 }
+$("save").hidden = true;
 $("save").addEventListener("click", async () => {
   $("msg").textContent = "Saving…";
   try {
