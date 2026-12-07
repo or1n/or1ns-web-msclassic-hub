@@ -261,12 +261,23 @@ function ncc(a, b) {
   let num = 0, da = 0, db = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y; }
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
+// coarse-to-fine: every 3rd pixel first, then the best spot pixel by pixel (about 9x less work than a full scan)
 function find(ref) {
   let best = { score: -1, x: 0, y: 0 };
-  for (let y = 0; y + ICON <= frameH; y++) for (let x = 0; x + ICON <= frameW; x++) {
+  for (let y = 0; y + ICON <= frameH; y += 3) for (let x = 0; x + ICON <= frameW; x += 3) {
+    const s = ncc(patchAt(x, y), ref); if (s > best.score) best = { score: s, x, y };
+  }
+  const cx = best.x, cy = best.y;
+  for (let y = Math.max(0, cy - 2); y <= Math.min(frameH - ICON, cy + 2); y++) for (let x = Math.max(0, cx - 2); x <= Math.min(frameW - ICON, cx + 2); x++) {
     const s = ncc(patchAt(x, y), ref); if (s > best.score) best = { score: s, x, y };
   }
   return best;
+}
+// an icon that is not up is searched for at most every 3 s, not every second
+const lastSearch = {};
+function findThrottled(i, ref) {
+  if (Date.now() - (lastSearch[i] || 0) < 3000) return { score: -1, x: 0, y: 0 };
+  lastSearch[i] = Date.now(); const hit = find(ref); if (hit.score >= THRESHOLD) lastSearch[i] = 0; return hit;
 }
 
 // The seconds shown under a buff icon: the strip just below it, read by the browser's text recogniser (digits only).
@@ -488,7 +499,7 @@ async function tick() {
       // where it is: the spot it was last seen, else search the corner with its picture
       let p = null, present = false;
       if (pos[i]) { p = patchAt(pos[i].x, pos[i].y); present = stillThere(b, p, lastLook[i]); }
-      if (!present) { const hit = find(Float32Array.from(b.ref)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
+      if (!present) { const hit = findThrottled(i, Float32Array.from(b.ref)); if (hit.score >= THRESHOLD) { pos[i] = { x: hit.x, y: hit.y }; p = patchAt(hit.x, hit.y); present = true; } }
       if (present) {
         miss[i] = 0; lastLook[i] = p; if (!was[i]) upSince[i] = Date.now();
         clearInterval(nags[i]); delete nags[i];
@@ -650,7 +661,7 @@ $("slots").addEventListener("click", (e) => {
   for (const k of ["areaX", "areaY", "areaW", "areaH"]) $(k).addEventListener("change", () => setArea({ x: $("areaX").value / 100, y: $("areaY").value / 100, w: $("areaW").value / 100, h: $("areaH").value / 100 }));
   $("areaReset").addEventListener("click", () => setArea({ ...AREA_DEFAULT }));
   $("areaBox").addEventListener("toggle", drawFull);
-  setInterval(() => { if (!dragFrom) drawFull(); }, 500);
+  setInterval(() => { if (!dragFrom && !document.hidden) drawFull(); }, 2000);
   setArea(AREA);
 }
 // review of a recording: tick/untick frames, then save or discard
@@ -732,18 +743,23 @@ $("addSel").addEventListener("click", () => {
 
 $("share").addEventListener("click", async () => {
   try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 2 }, audio: false });
+    // icons change once a second: ask for 1 frame a second, which keeps the browser light
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 1, max: 2 } }, audio: false });
+    stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream; await video.play();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
     loop = setInterval(tick, 1000);
   } catch { banner("Sharing was not started"); }
 });
-$("stop").addEventListener("click", () => {
+// ends the screen share completely: the capture, the video element and the watch loop
+function endShare() {
   clearInterval(loop); loop = null; stopNags();
-  if (stream) stream.getTracks().forEach((t) => t.stop());
-  stream = null; $("share").disabled = false; $("stop").disabled = true; $("shareNote").textContent = "Stopped.";
-});
+  if (stream) stream.getTracks().forEach((t) => { t.removeEventListener("ended", endShare); t.stop(); });
+  video.pause(); video.srcObject = null; stream = null; frameGrey = null;
+  $("share").disabled = false; $("stop").disabled = true; $("shareNote").textContent = "Sharing stopped.";
+}
+$("stop").addEventListener("click", endShare);
 
 drawAll();
 loadLists().then(drawCands);
