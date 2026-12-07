@@ -1,3 +1,5 @@
+import { drawWikiNav } from "./wiki-nav.mjs";
+drawWikiNav(document.querySelector(".hub-tabs"), "algorithms");
 // Wiki algorithms page: the Math and logic of every MSClassic app in one place. The text lives in hub/formulas/math/*.mjs and is the same one each app shows
 // at its bottom; live values come from the hub, so the Wiki always shows what the apps really use.
 import { initShell, loading } from "/shared/js/shell.mjs";

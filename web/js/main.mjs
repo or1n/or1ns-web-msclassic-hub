@@ -1,6 +1,7 @@
 // Data Hub: the physical form of the hub's database. Browse every item by the game's own categories, look at every parameter and source,
 // the meowdb card, the market (listings, sales, history), buffs and the reference pages captured from other sites.
 import { initShell } from "/shared/js/shell.mjs";
+import { drawWikiNav } from "./wiki-nav.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { esc, fmt, meso, ago, tile, table, bindSort } from "/shared/js/bento.mjs";
 import { listingInfo } from "/shared/js/listing-info.mjs";
@@ -317,7 +318,7 @@ async function renderHealth() {
 
 // ---------- plumbing ----------
 function switchView(v) {
-  document.querySelectorAll(".hub-tabs .tab").forEach((b) => { const on = b.dataset.view === v; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
+  drawWikiNav(document.querySelector(".hub-tabs"), v, switchView);
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
   if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
@@ -345,7 +346,7 @@ document.addEventListener("click", async (e) => {
 
 async function main() {
   await initShell({ appId: "wiki", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Everything the MSClassic hub holds, read-only. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Items, prices, listings, sales" }, { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item cards, formulas, guides" }] } });
-  document.querySelector(".hub-tabs").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) switchView(b.dataset.view); });
+  drawWikiNav(document.querySelector(".hub-tabs"), "items", switchView);
   status("Loading…");
   try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }
   const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills"].includes(h)) switchView(h);

@@ -1,3 +1,5 @@
+import { drawWikiNav } from "./wiki-nav.mjs";
+drawWikiNav(document.querySelector(".hub-tabs"), "scanning");
 // Wiki data page: what the hub holds per kind of item and per source, how fresh it is, and the scan builder. Numbers come from /api/coverage.
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub, hubPost, getNewData } from "/shared/js/hub.mjs";
