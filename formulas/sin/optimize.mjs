@@ -163,7 +163,9 @@ export function optimizeBuild(kb, state, { budget = Infinity, canWear = null, be
   const starCands = [{ none: true, cost: 0, vec: ZERO(), varStat: {}, pick: { slot: "stars", none: true } }];
   for (const s of kb.stars) {
     if (s.watk == null || s.price_per_set == null) continue;
-    const n = num(cur?.sets) || s.sets_in_plan || 3;
+    // the sets needed to reach the star target (about 2000): cheapest total for that many stars, not a fixed 3 sets for every type
+    const target = num(state.starsTarget) || 2000;
+    const n = s.per_set > 0 ? Math.ceil(target / s.per_set) : (num(cur?.sets) || s.sets_in_plan || 3);
     starCands.push({ keep: cur?.id === s.id, cost: s.price_per_set * n, vec: { ...ZERO(), watk: s.watk }, varStat: {}, pick: { slot: "stars", star: s.id, name: s.name, sets: n } });
   }
   const worn = SLOT_ORDER.filter((s) => kb.items.some((i) => i.slot === s) || state.equips?.[s]);
