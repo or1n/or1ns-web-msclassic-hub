@@ -46,6 +46,7 @@ summary { cursor:pointer; font-weight:700; }
 .rv img { width:48px; height:48px; image-rendering:pixelated; }
 .rv.nomatch { border-color:var(--warn); }
 .rv.off { opacity:.35; }
+.rv b { font-size:.7rem; color:var(--fg); min-height:1em; }
 .rv-gap { align-self:center; font-size:.72rem; color:var(--warn); padding:0 .3rem; }
 </style>
 </head>
@@ -96,6 +97,13 @@ summary { cursor:pointer; font-weight:700; }
   <section class="card" aria-label="Buffs">
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
+    <div class="row" aria-label="Recording settings">
+      <label>Start key <input id="recKey" readonly placeholder="none: starts at once" title="Click, then press the key. Backspace or Esc clears it. In the game it needs BWatcher running; on this page it always works." style="width:9rem"></label>
+      <label>Length (s) <input id="recSecs" type="number" min="5" max="3600" step="5"></label>
+      <label>Picture every (ms) <input id="recEvery" type="number" min="100" max="5000" step="100"></label>
+      <label><span><input id="recAuto" type="checkbox"> Stop 20 s after the buff is gone</span></label>
+      <button type="button" id="recOpenAll">Open recordings folder</button>
+    </div>
     <div id="slots"></div>
     <div id="review" class="rv-box" hidden>
       <h2 id="reviewHead">Recording</h2>
@@ -103,6 +111,11 @@ summary { cursor:pointer; font-weight:700; }
       <div class="row">
         <button type="button" id="rvAll">Tick all</button>
         <button type="button" id="rvMatch">Only matched</button>
+        <button type="button" id="rvTrim" title="Untick everything before the first and after the last matched picture">Trim to buff</button>
+        <button type="button" id="rvRepeats" title="Untick pictures that are the same as the one before">Untick repeats</button>
+        <button type="button" id="rvOdd" title="Untick single pictures that look like neither neighbour">Untick odd ones</button>
+        <button type="button" id="rvOpen" title="Open this recording's pictures in Explorer; delete the wrong ones there, then Sync">Open in Explorer</button>
+        <button type="button" id="rvSync" title="Pictures you deleted in the folder are left out here too">Sync with folder</button>
         <span class="note" id="reviewGaps"></span>
       </div>
       <div id="reviewGrid" class="rv-grid"></div>
@@ -263,7 +276,7 @@ const pack = (f) => btoa(String.fromCharCode(...Uint8Array.from(f, (v) => Math.m
 const unpack = (s) => Float32Array.from(atob(s), (c) => c.charCodeAt(0));
 const packRes = (f) => pack(Float32Array.from(f, (v) => v / 2 + 128));          // differences run -255..255
 const unpackRes = (s) => Float32Array.from(unpack(s), (v) => (v - 128) * 2);
-const CORNER = Float32Array.from({ length: ICON * ICON }, (_, k) => ((k % ICON) >= ICON * .5 && Math.floor(k / ICON) >= ICON * .5 ? 1 : 0));   // where the minutes are
+const CORNER = Float32Array.from({ length: ICON * ICON }, (_, k) => (Math.floor(k / ICON) >= ICON * .5 ? 1 : 0));   // where the minutes are: the bottom half (left or right corner)
 const TOPLEFT = Float32Array.from({ length: ICON * ICON }, (_, k) => ((k % ICON) < ICON * .45 && Math.floor(k / ICON) < ICON * .45 ? 1 : 0)); // stays clear of the digits
 function nccMask(a, b, m) {
   let n = 0, ma = 0, mb = 0; for (let i = 0; i < a.length; i++) if (m[i]) { ma += a[i]; mb += b[i]; n++; } if (!n) return 0; ma /= n; mb /= n;
@@ -308,23 +321,64 @@ function thumb(x, y) {
   const c = document.createElement("canvas"); c.width = ICON; c.height = ICON;
   c.getContext("2d").drawImage(grab, x, y, ICON, ICON, 0, 0, ICON, ICON); return c.toDataURL("image/png");
 }
-function recordTick(b, i) {
-  const now = Date.now();
+// recording settings, kept in this browser: start key (empty = start at once), length in seconds, one picture every N ms, stop when gone
+const REC_CFG_KEY = "msc.buffWatch.recCfg.v1";
+let recCfg = (() => { try { return { key: "", secs: 240, every: 1000, autoStop: true, ...JSON.parse(localStorage.getItem(REC_CFG_KEY) || "{}") }; } catch { return { key: "", secs: 240, every: 1000, autoStop: true }; } })();
+const saveRecCfg = () => { try { localStorage.setItem(REC_CFG_KEY, JSON.stringify(recCfg)); } catch {} };
+let recTimer = null, armPoll = null, armBase = 0;
+const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
+const big = (x, y) => { const c = document.createElement("canvas"); c.width = c.height = ICON * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(grab, x, y, ICON, ICON, 0, 0, ICON * 4, ICON * 4); return c.toDataURL("image/png"); };
+async function postJson(url, body) { try { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return r.ok ? r.json() : null; } catch { return null; } }
+
+// Record pressed: with a start key it waits (armed) for that key, from the page or, through BWatcher, while the game has focus
+function armRecording(i) {
+  rec = { i, armed: true, pos: null, start: 0, frames: [], last: null, miss: 0 };
+  if (!recCfg.key) return beginRecording();
+  setStatus(i, "grey", `press ${recCfg.key}`); drawBuffs();
+  banner(`${preset().buffs[i].name}: armed. Press ${recCfg.key} (in the game with BWatcher running, or here) when you cast it.`);
+  postJson("/api/buffwatch/arm", { key: recCfg.key, armed: true }).then((j) => { armBase = j?.press?.id ?? 0; });
+  fetch("/api/buffwatch/arm").then((r) => r.json()).then((j) => { armBase = j.press?.id ?? armBase; }).catch(() => {});
+  armPoll = setInterval(async () => {
+    try { const j = await (await fetch("/api/buffwatch/arm")).json(); if (rec?.armed && j.press?.id > armBase) beginRecording(); } catch {}
+  }, 150);
+}
+function disarm() { clearInterval(armPoll); armPoll = null; postJson("/api/buffwatch/arm", { key: "", armed: false }); }
+document.addEventListener("keydown", (e) => {
+  if (!rec?.armed || !recCfg.key || e.target.closest?.("input, select, textarea")) return;
+  if (e.key === recCfg.key || e.code === recCfg.key) beginRecording();
+});
+function beginRecording() {
+  if (!rec) return;
+  disarm();
+  const b = preset().buffs[rec.i];
+  Object.assign(rec, { armed: false, t0: Date.now(), start: 0, every: recCfg.every, session: `${stamp()}_${(b.name || "buff").replace(/[^A-Za-z0-9]+/g, "-")}` });
+  banner(`Recording ${b.name}: ${recCfg.secs} s, a picture every ${recCfg.every} ms`);
+  clearInterval(recTimer); recTimer = setInterval(recCapture, recCfg.every); recCapture(); drawBuffs();
+}
+// one picture: find the icon first (it may take a moment to show up after the cast), then always the same spot
+function recCapture() {
+  if (!rec || rec.armed || !takeArea()) return;
+  const i = rec.i, b = preset().buffs[i], now = Date.now(), secs = (now - rec.t0) / 1000;
+  if (secs >= recCfg.secs) return stopRecording();
   if (!rec.pos) {
-    const hit = find(Float32Array.from(b.ref)); if (hit.score < THRESHOLD) { setStatus(i, "grey", "cast it now"); return; }
+    const hit = find(Float32Array.from(b.ref)); if (hit.score < THRESHOLD) { setStatus(i, "grey", `waiting for icon ${Math.round(secs)} s`); return; }
     rec.pos = { x: hit.x, y: hit.y }; rec.start = now;
   }
-  const p = patchAt(rec.pos.x, rec.pos.y), match = stillThere(b, p, rec.last);
-  rec.frames.push({ t: now, p, img: thumb(rec.pos.x, rec.pos.y), match });
+  const p = patchAt(rec.pos.x, rec.pos.y), match = stillThere(b, p, rec.last), k = rec.frames.length;
+  const file = `f${String(k + 1).padStart(4, "0")}_${((now - rec.t0) / 1000).toFixed(1)}s${match ? "" : "_nomatch"}.png`;
+  rec.frames.push({ t: now, p, img: thumb(rec.pos.x, rec.pos.y), match, file });
+  postJson("/api/buffwatch/frame", { session: rec.session, file, png: big(rec.pos.x, rec.pos.y) });
   if (match) { rec.last = p; rec.miss = 0; } else rec.miss++;
-  const secs = Math.round((now - rec.start) / 1000);
-  setStatus(i, match ? "on" : "grey", `rec ${secs} s${match ? "" : ` (no match ${rec.miss})`}`);
-  if (rec.miss >= REC_GONE || secs >= REC_MAX) stopRecording();
+  setStatus(i, match ? "on" : "grey", `rec ${Math.round(secs)}/${recCfg.secs} s${match ? "" : ` (no match ${rec.miss})`}`);
+  if (recCfg.autoStop && rec.miss * rec.every >= REC_GONE * 1000) stopRecording();
 }
+function recordTick(b, i) { if (rec?.armed) setStatus(i, "grey", `press ${recCfg.key}`); }
 // end the recording and open the review; trailing frames without the buff start unticked, all others ticked
 function stopRecording() {
   if (!rec) return;
+  clearInterval(recTimer); recTimer = null; disarm();
   const r = rec; rec = null;
+  if (r.armed || !r.frames.length) { drawBuffs(); banner("Recording stopped: no frames"); return; }
   let lastHit = -1; r.frames.forEach((f, k) => { if (f.match) lastHit = k; });
   r.frames.forEach((f, k) => { f.keep = k <= lastHit; });
   review = r; drawBuffs(); drawReview();
@@ -334,27 +388,49 @@ function drawReview() {
   const box = $("review"); if (!review) { box.hidden = true; return; }
   box.hidden = false;
   const b = preset().buffs[review.i], fr = review.frames, t0 = fr[0]?.t || 0;
-  const kept = fr.filter((f) => f.keep), span = kept.length ? Math.round((kept[kept.length - 1].t + 1000 - kept[0].t) / 1000) : 0;
+  const step = review.every || 1000, kept = fr.filter((f) => f.keep && !f.deleted);
+  const end = kept.length ? kept[kept.length - 1].t + step : 0, span = kept.length ? Math.round((end - kept[0].t) / 1000) : 0;
   let gaps = 0;
-  $("reviewHead").textContent = `${b?.name || "Buff"}: ${fr.length} frames, ${kept.length} kept, ${span} s from first to last kept`;
+  $("reviewHead").textContent = `${b?.name || "Buff"}: ${fr.filter((f) => !f.deleted).length} frames, ${kept.length} kept, ${span} s from first to last kept`;
+  // under each picture: its time in the recording and the time left it will be learned as (check it against the digits on the icon)
+  const left = (f) => { if (!f.keep || !end) return ""; const s = (end - f.t) / 1000; return s > 60 ? `${Math.ceil(s / 60)} min` : `${Math.max(1, Math.ceil(s))} s left`; };
+  let prevT = null;
   $("reviewGrid").innerHTML = fr.map((f, k) => {
-    const gap = k ? Math.round((f.t - fr[k - 1].t) / 1000) - 1 : 0; if (gap > 0) gaps += gap;
-    return (gap > 0 ? `<div class="rv-gap" title="No capture for ${gap} s">${gap} s missed</div>` : "")
-      + `<label class="rv${f.keep ? "" : " off"}${f.match ? "" : " nomatch"}" title="${f.match ? "Matched the buff" : "Did not match the buff"}">
-        <img src="${f.img}" alt="Frame at ${Math.round((f.t - t0) / 1000)} s"><span>${Math.round((f.t - t0) / 1000)} s</span>
+    if (f.deleted) return "";
+    const gap = prevT != null ? Math.round((f.t - prevT) / step) - 1 : 0; prevT = f.t; if (gap > 0) gaps += gap;
+    const at = ((f.t - t0) / 1000).toFixed(step < 1000 ? 1 : 0);
+    return (gap > 0 ? `<div class="rv-gap" title="${gap} pictures not captured">${gap} missed</div>` : "")
+      + `<label class="rv${f.keep ? "" : " off"}${f.match ? "" : " nomatch"}" title="${esc(f.file || "")}${f.match ? "" : " · did not match the buff"}">
+        <img src="${f.img}" alt="Frame at ${at} s"><span>${at} s</span><b>${left(f)}</b>
         <input type="checkbox" data-rv="${k}" ${f.keep ? "checked" : ""} aria-label="Keep frame ${k + 1}"></label>`;
   }).join("");
-  $("reviewGaps").textContent = gaps ? `${gaps} s with no capture (shown as gaps)` : "No missed seconds";
+  $("reviewGaps").textContent = (gaps ? `${gaps} pictures missed (shown as gaps)` : "No missed pictures") + (review.session ? ` · folder ${review.session}` : "");
 }
 function saveReview() {
-  const b = preset().buffs[review.i], fr = review.frames.filter((f) => f.keep);
+  const b = preset().buffs[review.i], fr = review.frames.filter((f) => f.keep && !f.deleted);
   if (fr.length < 2) { banner("Keep at least two frames"); return; }
-  finishRecording(b, fr, fr[0].t, review.pos);
+  finishRecording(b, fr, fr[0].t, review.pos, review.every || 1000);
   review = null; drawReview();
 }
-function finishRecording(b, fr, start, posAt) {
+// smart helpers for the review
+function rvTrim() { const fr = review.frames, a = fr.findIndex((f) => f.match && !f.deleted), z = fr.findLastIndex((f) => f.match && !f.deleted); fr.forEach((f, k) => { f.keep = k >= a && k <= z && a >= 0; }); }
+function rvRepeats() { let last = null; for (const f of review.frames) { if (f.deleted || !f.keep) continue; if (last && ncc(f.p, last.p) >= .995) f.keep = false; else last = f; } }
+function rvOddOnes() {
+  // a kept frame that looks like neither neighbour (a flash, another icon sliding in) is unticked
+  const fr = review.frames.filter((f) => f.keep && !f.deleted);
+  for (let k = 1; k < fr.length - 1; k++) if (ncc(fr[k].p, fr[k - 1].p) < .5 && ncc(fr[k].p, fr[k + 1].p) < .5 && ncc(fr[k - 1].p, fr[k + 1].p) >= .5) fr[k].keep = false;
+}
+async function rvSync() {
+  if (!review.session) return;
+  try {
+    const j = await (await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(review.session)}`)).json(), have = new Set(j.files || []);
+    let n = 0; for (const f of review.frames) if (f.file && !have.has(f.file) && !f.deleted) { f.deleted = true; f.keep = false; n++; }
+    banner(n ? `${n} frames were deleted in the folder and are left out` : "Folder and list match");
+  } catch { banner("Could not read the folder"); }
+}
+function finishRecording(b, fr, start, posAt, step = 1000) {
   // every kept frame now knows how long was left
-  const end = fr[fr.length - 1].t + 1000, total = (end - start) / 1000, base = fr[0].p;
+  const end = fr[fr.length - 1].t + step, total = (end - start) / 1000, base = fr[0].p;
   const rec = { start, pos: posAt };
   for (const f of fr) {
     const left = (end - f.t) / 1000, res = Float32Array.from(f.p, (v, k) => v - base[k]);
@@ -444,7 +520,7 @@ function drawBuffs() {
       <select data-count="${i}" aria-label="Countdown for ${esc(b.name)}">${COUNT_CHOICES.map((c) => `<option value="${c}" ${Number(b.countAt ?? COUNT_DEFAULT) === c ? "selected" : ""}>${c ? c + " s" : "off"}</option>`).join("")}</select>
     </label>
     <button type="button" data-learn="${i}">${b.ref ? "Learn again" : "Learn picture"}</button>
-    <button type="button" data-rec="${i}" ${b.ref ? "" : "disabled"} title="Press, then cast the buff. Every second is captured until you press Stop recording, or ${REC_GONE} s without the buff. Then you review the frames.">${rec?.i === i ? "Stop recording" : b.duration ? `Record again (${b.duration} s)` : "Record whole buff"}</button>
+    <button type="button" data-rec="${i}" ${b.ref ? "" : "disabled"} title="Press, then cast the buff. Every second is captured until you press Stop recording, or ${REC_GONE} s without the buff. Then you review the frames.">${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : b.duration ? `Record again (${b.duration} s)` : "Record whole buff"}</button>
     <button type="button" data-del="${i}">Remove</button>
     <span class="status grey" data-status="${i}">${b.ref ? "waiting" : "learn it first"}</span>
   </div>${samples[i] ? `<div class="row note">seconds look: <img class="look" src="${samples[i]}" alt="How the seconds look for ${esc(b.name)}"></div>` : ""}`).join("") : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
@@ -456,7 +532,7 @@ function drawPresets() {
   $("pdel").disabled = state.presets.length < 2;
 }
 function drawAll() { drawPresets(); drawBuffs(); drawCands(); }
-function resetWatch() { was = {}; lastSec = {}; samples = {}; miss = {}; lastLook = {}; upSince = {}; pos = {}; rec = null; stopNags(); $("count").textContent = ""; }
+function resetWatch() { was = {}; lastSec = {}; samples = {}; miss = {}; lastLook = {}; upSince = {}; pos = {}; clearInterval(recTimer); if (armPoll) disarm(); rec = null; stopNags(); $("count").textContent = ""; }
 
 $("preset").addEventListener("change", (e) => { state.active = e.target.value; resetWatch(); save(); drawAll(); });
 $("pnew").addEventListener("click", () => {
@@ -482,10 +558,9 @@ $("slots").addEventListener("click", (e) => {
     if (!stream) { banner("Share the MapleStory window first"); return; }
     if (rec && rec.i === Number(r.dataset.rec)) { stopRecording(); return; }
     if (rec) { banner(`Already recording ${preset().buffs[rec.i].name}: one buff at a time`); return; }
-    if (review && !confirm("Drop the recording that is waiting for review?")) return;
+    if (review && !confirm("Drop the recording that is waiting for review? Its pictures stay in the folder.")) return;
     review = null; drawReview();
-    rec = { i: Number(r.dataset.rec), pos: null, start: 0, frames: [], last: null, miss: 0 };
-    banner(`Recording ${preset().buffs[rec.i].name}: cast it now and let it run out`); drawBuffs(); return;
+    armRecording(Number(r.dataset.rec)); drawBuffs(); return;
   }
   const d = e.target.closest("[data-del]"); if (d) { preset().buffs.splice(Number(d.dataset.del), 1); resetWatch(); save(); drawBuffs(); return; }
   const b = e.target.closest("[data-learn]"); if (!b) return;
@@ -497,6 +572,20 @@ $("reviewGrid").addEventListener("change", (e) => { const k = e.target.dataset.r
 $("rvAll").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = true); drawReview(); });
 $("rvMatch").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = f.match); drawReview(); });
 $("rvSave").addEventListener("click", () => { if (review) saveReview(); });
+for (const [id, fn] of [["rvTrim", rvTrim], ["rvRepeats", rvRepeats], ["rvOdd", rvOddOnes]]) $(id).addEventListener("click", () => { if (review) { fn(); drawReview(); } });
+$("rvSync").addEventListener("click", async () => { if (review) { await rvSync(); drawReview(); } });
+$("rvOpen").addEventListener("click", () => postJson("/api/buffwatch/open", { session: review?.session || "" }));
+$("recOpenAll").addEventListener("click", () => postJson("/api/buffwatch/open", { session: "" }));
+// recording settings
+$("recKey").value = recCfg.key; $("recSecs").value = recCfg.secs; $("recEvery").value = recCfg.every; $("recAuto").checked = recCfg.autoStop;
+$("recKey").addEventListener("keydown", (e) => {
+  e.preventDefault();
+  if (e.key === "Escape" || e.key === "Backspace") { recCfg.key = ""; } else { recCfg.key = e.key.length === 1 ? e.key.toUpperCase() : e.key; }
+  $("recKey").value = recCfg.key; saveRecCfg();
+});
+$("recSecs").addEventListener("change", (e) => { recCfg.secs = Math.min(3600, Math.max(5, Number(e.target.value) || 240)); e.target.value = recCfg.secs; saveRecCfg(); });
+$("recEvery").addEventListener("change", (e) => { recCfg.every = Math.min(5000, Math.max(100, Number(e.target.value) || 1000)); e.target.value = recCfg.every; saveRecCfg(); });
+$("recAuto").addEventListener("change", (e) => { recCfg.autoStop = e.target.checked; saveRecCfg(); });
 $("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
 // learning: click the icon in the preview; its 24x24 picture is kept
 prev.addEventListener("click", (e) => {

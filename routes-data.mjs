@@ -11,6 +11,8 @@ async function json(file, fallback) {
 }
 // latest buff alert for the overlay window (in memory: it only matters for the next few seconds)
 let overlayAlert = null, overlayAlertSeq = 0;
+// Buff Watch start key (in memory): which key is armed, and the latest press BWatcher saw
+let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
 async function writeJson(file, value) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file + ".tmp", JSON.stringify(value, null, 1) + "\n", "utf8");
@@ -99,6 +101,44 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   if (req.method === "GET" && p === "/api/overlay/alert") {
     return send(req, res, 200, overlayAlert ?? { id: 0, text: "", at: 0 });
+  }
+  // ---- Buff Watch recordings: frames as PNG files in data/buffwatch/recordings/<session>/, to check and delete by hand ----
+  const recRoot = join(DATA, "buffwatch", "recordings");
+  const safeSession = (s) => String(s || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
+  const safeFile = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80);
+  if (req.method === "POST" && p === "/api/buffwatch/frame") {
+    const body = JSON.parse(await readBody(req));
+    const session = safeSession(body.session), file = safeFile(body.file);
+    const png = String(body.png || "").replace(/^data:image\/png;base64,/, "");
+    if (!session || !file.endsWith(".png") || !png) return send(req, res, 400, { error: "session, file (.png) and png required" });
+    await mkdir(join(recRoot, session), { recursive: true });
+    await writeFile(join(recRoot, session, file), Buffer.from(png, "base64"));
+    return send(req, res, 200, { ok: true });
+  }
+  if (req.method === "GET" && p === "/api/buffwatch/frames") {
+    const session = safeSession(new URL(req.url, "http://x").searchParams.get("session"));
+    if (!session) return send(req, res, 400, { error: "session required" });
+    let files = []; try { files = (await readdir(join(recRoot, session))).filter((f) => f.endsWith(".png")).sort(); } catch {}
+    return send(req, res, 200, { session, files });
+  }
+  if (req.method === "POST" && p === "/api/buffwatch/open") {
+    const body = JSON.parse(await readBody(req));
+    const session = safeSession(body.session), dir = session ? join(recRoot, session) : recRoot;
+    await mkdir(dir, { recursive: true });
+    const { spawn } = await import("node:child_process");
+    spawn("explorer.exe", [dir], { detached: true, stdio: "ignore" }).unref();
+    return send(req, res, 200, { ok: true, dir });
+  }
+  // Start key: the page arms a key; BWatcher (which only reads whether that key is down) reports a press; the page picks it up.
+  if (req.method === "POST" && p === "/api/buffwatch/arm") {
+    const body = JSON.parse(await readBody(req));
+    buffArm = { key: String(body.key || "").slice(0, 20), armed: !!body.armed };
+    return send(req, res, 200, { ok: true, ...buffArm });
+  }
+  if (req.method === "GET" && p === "/api/buffwatch/arm") return send(req, res, 200, { ...buffArm, press: buffPress });
+  if (req.method === "POST" && p === "/api/buffwatch/press") {
+    if (buffArm.armed) buffPress = { id: buffPress.id + 1, at: Date.now() };
+    return send(req, res, 200, { ok: true, press: buffPress });
   }
   if (req.method === "GET" && p === "/api/alerts") {
     const rules = await json(rulesFile, { rules: [] });
