@@ -813,8 +813,8 @@ function buildIntegrals() {
   }
 }
 // sum of (pixel - its mean)^2 over a square, all three colours
-function patchVar(x0, y0, s) {
-  const W1 = NW + 1, a = (y0 * W1 + x0) * 3, b = (y0 * W1 + x0 + s) * 3, c = ((y0 + s) * W1 + x0) * 3, d = ((y0 + s) * W1 + x0 + s) * 3, n = s * s;
+function patchVar(x0, y0, s, sh = s) {
+  const W1 = NW + 1, a = (y0 * W1 + x0) * 3, b = (y0 * W1 + x0 + s) * 3, c = ((y0 + sh) * W1 + x0) * 3, d = ((y0 + sh) * W1 + x0 + s) * 3, n = s * sh;
   let v = 0;
   for (let k = 0; k < 3; k++) { const S = II[d + k] - II[b + k] - II[c + k] + II[a + k], SS = II2[d + k] - II2[b + k] - II2[c + k] + II2[a + k]; v += SS - S * S / n; }
   return v;
@@ -832,6 +832,26 @@ function prepTpl(tp) {
   const k = nn > 0 ? 1 / Math.sqrt(nn) : 0; for (let q = 0; q < z.length; q++) z[q] *= k;
   tp.z = z; tp.e = e; tp.s = s;
   return tp;
+}
+// The top band of an icon: the countdown numbers (big seconds in the middle, small minutes bottom-left) never reach it, so it is
+// the same picture every second of the buff. Finding a buff by its band needs one template, not one per second.
+function prepBand(tp) {
+  if (tp.zb) return tp;
+  prepTpl(tp);
+  const w = tp.w, e = tp.e, bh = Math.max(3, Math.round(w * .36) - e), mean = [0, 0, 0], z = new Float32Array(w * w * 3), n = tp.s * bh;
+  for (let j = e; j < e + bh; j++) for (let i = e; i < w - e; i++) { const q = (j * w + i) * 3; for (let c = 0; c < 3; c++) mean[c] += tp.g[q + c]; }
+  for (let c = 0; c < 3; c++) mean[c] /= n;
+  let nn = 0;
+  for (let j = e; j < e + bh; j++) for (let i = e; i < w - e; i++) { const q = (j * w + i) * 3; for (let c = 0; c < 3; c++) { const v = tp.g[q + c] - mean[c]; z[q + c] = v; nn += v * v; } }
+  const k = nn > 0 ? 1 / Math.sqrt(nn) : 0; for (let q = 0; q < z.length; q++) z[q] *= k;
+  tp.zb = z; tp.bh = bh; return tp;
+}
+function bandAt(tp, x, y, st = 1) {
+  prepBand(tp);
+  const w = tp.w, e = tp.e, z = tp.zb; let dot = 0, cnt = 0;
+  for (let j = e; j < e + tp.bh; j += st) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = e; i < w - e; i += st) { const p = r + i * 3, q = (t + i) * 3; dot += NG[p] * z[q] + NG[p + 1] * z[q + 1] + NG[p + 2] * z[q + 2]; cnt++; } }
+  const v = patchVar(x + e, y + e, tp.s, tp.bh); if (!(v > 0)) return 0;
+  return dot * (tp.s * tp.bh / cnt) / Math.sqrt(v);
 }
 function nccAt(tp, x, y, st = 1) {
   prepTpl(tp);
@@ -852,7 +872,8 @@ function searchTpl(tpls, near = null, lastK = 0) {
     // coarse: the fresh and the middle frame, each keeping its own 4 best spots (one frame scoring high on look-alike spots
     // cannot push the real spot out), then the probes exactly around those spots
     const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 2 : 1, probes = [tpls[0], tpls[mid]], tops = probes.map(() => []);
-    for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) probes.forEach((tp, k) => tops[k].push({ sc: nccAt(tp, x, y, sub), x, y }));
+    // the band (no numbers on it) and the middle frame (numbers and all), each keeping its own best spots
+    for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { tops[0].push({ sc: bandAt(tpls[0], x, y, sub), x, y }); tops[1].push({ sc: nccAt(tpls[mid], x, y, sub), x, y }); }
     const seen = new Set(), h = Math.ceil(st / 2);
     for (const t of tops) { t.sort((a, b) => b.sc - a.sc); for (const c of t.slice(0, 4)) { const key = c.x + "," + c.y; if (seen.has(key)) continue; seen.add(key); exact(c.x - h, c.x + h, c.y - h, c.y + h); } }
   }
@@ -864,7 +885,7 @@ function searchTpl(tpls, near = null, lastK = 0) {
 function rowSearch(tpls, self) {
   const ys = [...new Set(Object.entries(known).filter(([j]) => +j !== self).map(([, p]) => p.y))]; if (!ys.length) return null;
   const w = tpls[0].w, mid = tpls[Math.floor(tpls.length / 2)], st = Math.max(1, Math.round(w / 8)); let top = { sc: -1 };
-  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { const sc = Math.max(nccAt(tpls[0], x, y, 2), nccAt(mid, x, y, 2)); if (sc > top.sc) top = { sc, x, y }; }
+  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { const sc = Math.max(bandAt(tpls[0], x, y, 2), nccAt(mid, x, y, 2)); if (sc > top.sc) top = { sc, x, y }; }
   if (top.sc < .5) return null;
   return searchTpl(tpls, { x: top.x, y: top.y });
 }
