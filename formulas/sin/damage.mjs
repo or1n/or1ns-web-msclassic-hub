@@ -1,6 +1,8 @@
 // Assassin (Sin) damage per star throw, as the workbook "Assassin_damage_planner.xlsx" computes it (Inputs tab).
 // Source of the formula: the workbook's Inputs tab, which cites the meowdb damage guide (credit: Slash).
 // meowdb asks for permission and credit before its data is used; see CREDITS.md. Constants live in DEFAULTS.
+import { weaponHit } from "../damage.mjs";
+
 export const DEFAULTS = {
   attackPower: 30,        // Inputs C8: 20 Claw Mastery + 10 Warrior Potion
   clawMastery: 0.77,      // Inputs C10 (meowdb, max Claw Mastery)
@@ -16,10 +18,9 @@ export function starDamage({ wAtk, luk, strDex, attackPower = DEFAULTS.attackPow
   for (const [name, v] of Object.entries({ wAtk, luk, strDex, attackPower })) {
     if (!Number.isFinite(v) || v < 0) throw new RangeError(`${name} must be a number >= 0, got ${v}`);
   }
-  const lukMin = c.clawMastery * c.starMultiplier;  // Inputs C12: min LUK coefficient 1.925
-  const lukMax = c.starMultiplier;                  // Inputs C13: max LUK coefficient 2.5
-  const min = wAtk * (c.minBase + (luk * lukMin + strDex) / 100 + attackPower / 50);
-  const max = wAtk * (c.maxBase + (luk * lukMax + strDex) / 100 + attackPower / 50);
+  // the suite's one damage model (../damage.mjs), a star shot: LUK x 2.5 (min LUK x 0.77 x 2.5) + STR + DEX, 0.8 .. 1.0 base, AP / 50
+  const h = weaponHit({ weapon: "claw", stats: { luk, str: strDex, dex: 0 }, watk: wAtk, attackPower, attack: "projectile", mult: c.starMultiplier, mastery: c.clawMastery });
+  const { min, max } = h;
   const avg = ((min + max) / 2) * (1 + crit * critDmg);
   return { min, max, avg };
 }
