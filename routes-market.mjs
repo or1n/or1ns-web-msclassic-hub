@@ -9,18 +9,16 @@ import { buildInflation } from "./lib/market-inflation.mjs";
 import { refreshWorn, wornByGameId, saveFashionPage } from "./lib/classicrank.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
 import { readFileSync } from "node:fs";
+import { suiteRoot } from "../../../shared/node/userdir.mjs";
 
 // what the active NX Portfolio profile holds, so the market knows it too
 export function activeHoldings(DATA) {
-  // the NX Portfolio keeps your data in your user folder; the hub's copy is the fallback
-  const dirs = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "MSClassicSuite", "nx-portfolio"), join(DATA, "cash-portfolio-market")].filter(Boolean);
-  for (const dir of dirs) {
-    try {
-      const prof = JSON.parse(readFileSync(join(dir, "profiles.json"), "utf8")).active;
-      return JSON.parse(readFileSync(join(dir, "profiles", prof, "portfolio.json"), "utf8")).holdings || [];
-    } catch { /* next */ }
-  }
-  return [];
+  // one place for your portfolios: the shared user data folder (work-files/userdata/MSClassicSuite/nx-portfolio), the same one the NX Portfolio writes
+  const dir = join(suiteRoot("MSClassicSuite"), "nx-portfolio");
+  try {
+    const prof = JSON.parse(readFileSync(join(dir, "profiles.json"), "utf8")).active;
+    return JSON.parse(readFileSync(join(dir, "profiles", prof, "portfolio.json"), "utf8")).holdings || [];
+  } catch { return []; }
 }
 const CAL = { at: 0, data: null }, INF = { at: 0, data: null };
 
@@ -161,6 +159,19 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
 
   // Settings that follow you across apps. Only a fixed list of keys is accepted.
+  // Every app's saved state, in one place (shared/js/central-store.mjs keeps each app's localStorage keys in step with this)
+  if (p === "/api/appstate") {
+    const dir = join(suiteRoot("MSClassicSuite"), "hub-user", "appstate");
+    const file = (app) => join(dir, String(app || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40) + ".json");
+    const readState = (app) => { try { return JSON.parse(readFileSync(file(app), "utf8")); } catch { return {}; } };
+    if (req.method === "GET") { const app = url.searchParams.get("app"); if (!app) return send(req, res, 400, { error: "app required" }); return send(req, res, 200, { app, state: readState(app) }); }
+    if (req.method === "POST") {
+      const b = await json(); if (!b?.app || typeof b.key !== "string") return send(req, res, 400, { error: "expected { app, key, value }" });
+      const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value).slice(0, 5e6);
+      await mkdir(dir, { recursive: true }); const f = file(b.app); await writeFile(f + ".tmp", JSON.stringify(st)); const { rename } = await import("node:fs/promises"); await rename(f + ".tmp", f);
+      return send(req, res, 200, { ok: true });
+    }
+  }
   if (req.method === "GET" && p === "/api/prefs") {
     const keys = (url.searchParams.get("keys") || "").split(",").filter((k) => PREF_KEYS.has(k));
     return send(req, res, 200, { prefs: getPrefs(keys) });

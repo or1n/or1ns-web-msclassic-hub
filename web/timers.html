@@ -229,6 +229,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 <div id="banner" role="alert" title="Tap to stop the sound"></div>
 
 <script type="module">
+import "/shared/js/central-store.mjs?app=buff-watch&prefix=msc.buffWatch.";
 import { initShell } from "/shared/js/shell.mjs";
 initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
