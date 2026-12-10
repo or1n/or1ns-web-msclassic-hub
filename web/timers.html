@@ -851,6 +851,17 @@ function prepBand(tp) {
 function bandProbes(tpls, lastK = 0) {
   const n = tpls.length; return [...new Set([lastK, 0, n >> 2, n >> 1, Math.floor(n * .85)])].filter((k) => k >= 0 && k < n).map((k) => tpls[k]);
 }
+// The icon without its countdown numbers (big seconds in the middle, small minutes bottom-left): what tells one buff from another.
+const inDigits = (i, j, w) => (j >= w * .33 && j < w * .8 && i >= w * .1 && i < w * .9) || (j >= w * .62 && i < w * .38);
+function idAt(tp, x, y) {
+  const w = tp.w, e = tp.e; let n = 0; const ma = [0, 0, 0], mb = [0, 0, 0];
+  const each = (f) => { for (let j = e; j < w - e; j++) for (let i = e; i < w - e; i++) if (!inDigits(i, j, w)) f((j * w + i) * 3, ((y + j) * NW + x + i) * 3); };
+  each((q, p) => { for (let c = 0; c < 3; c++) { ma[c] += tp.g[q + c]; mb[c] += NG[p + c]; } n++; });
+  for (let c = 0; c < 3; c++) { ma[c] /= n; mb[c] /= n; }
+  let ab = 0, aa = 0, bb = 0;
+  each((q, p) => { for (let c = 0; c < 3; c++) { const a = tp.g[q + c] - ma[c], b = NG[p + c] - mb[c]; ab += a * b; aa += a * a; bb += b * b; } });
+  return aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
+}
 function bandAt(tp, x, y, st = 1) {
   prepBand(tp);
   const w = tp.w, e = tp.e, z = tp.zb; let dot = 0, cnt = 0;
@@ -884,8 +895,10 @@ function searchTpl(tpls, near = null, lastK = 0) {
     const seen = new Set(), h = Math.ceil(st / 2);
     for (const t of tops) { t.sort((a, b) => b.sc - a.sc); for (const c of t.slice(0, 4)) { const key = c.x + "," + c.y; if (seen.has(key)) continue; seen.add(key); exact(c.x - h, c.x + h, c.y - h, c.y + h); } }
   }
-  // which moment of the buff: every recorded frame, at that one spot only
+  // which moment of the buff: every recorded frame, at that one spot only (the numbers and the grey fill give the time)
   if (best.s > .5) for (let k = 0; k < tpls.length; k++) { const sc = nccAt(tpls[k], best.x, best.y); if (sc > best.s) best = { ...best, s: sc, k }; }
+  // which buff it is: the countdown numbers look the same on every buff, so the score that decides is the icon without them
+  if (best.s > .5) best = { ...best, full: best.s, s: idAt(tpls[best.k], best.x, best.y) };
   return best;
 }
 // The rows where other buffs were seen (icons line up): x in coarse steps along each row, +-2 px up and down, then exact around the best.
