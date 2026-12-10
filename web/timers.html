@@ -999,7 +999,7 @@ function atSize(name, tpls, w) {
       const o = (j * w + i) * 3; for (let c = 0; c < 3; c++) g[o + c] = n ? sum[c] / n : 0; m[j * w + i] = on * 2 > n ? 1 : 0;
     }
     return { ...tp, w, g, m };
-  });
+  }).map((tp) => (digLearn(name, tp.g, w, tp.left, false), tp));
 }
 const scan = {};   // per buff: the size search in progress { w, best }
 function findSize(b, tpls, all = false) {
@@ -1080,7 +1080,8 @@ function checkBuff(b, i) {
       if (hit && hit.s >= MATCH) {
         pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (hit.s >= .9) learn(tpls[hit.k], hit.x, hit.y); if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
-        const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
+        const left = tpls[hit.k].left, rd = digRead(b, hit.x, hit.y, b.tplW);
+        const t = rd || (left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) });
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
         setStatus(i, "on", (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + ` · ${Math.round(hit.s * 100)}%`);
         was[i] = true;
@@ -1119,12 +1120,68 @@ function screenDark() {
   return dark;
 }
 const TRK = {}, PEND = {};
+// ---- the countdown digits: how far a buff is, read from the icon itself ----
+// Over 1 minute the whole minutes left show small in the bottom-left box; from 59 to 5 s the seconds show big in the middle. Those
+// glyphs are learned per icon size from every picture whose time is known: each buff's recording (kept for that buff only, as each
+// recording is cut differently) and every cycle followed from the game, where the time of each picture is exact (seconds before the
+// real end). Those go to the buff's own glyphs and to the shared glyphs of that icon size (the digits are drawn the same on every
+// buff). Each look reads them (best glyph, one pixel of play each way), so the time comes from the numbers on the icon.
+const DIG_KEY = "msc.buffWatch.digits.v1", DIGMEM = {};
+let DIG = (() => { try { return JSON.parse(localStorage.getItem(DIG_KEY)) || {}; } catch { return {}; } })();
+let digSaveT = 0; const saveDig = () => { clearTimeout(digSaveT); digSaveT = setTimeout(() => { try { localStorage.setItem(DIG_KEY, JSON.stringify(DIG)); } catch {} }, 3000); };
+const MINBOX = (w) => ({ x0: 1, y0: Math.round(w * .55), x1: Math.round(w * .5), y1: w - 1 });
+const SECBOX = (w) => ({ x0: Math.round(w * .18), y0: Math.round(w * .22), x1: Math.round(w * .82), y1: Math.round(w * .78) });
+function lumaBox(g, w, bx, dx = 0, dy = 0) {
+  const out = [];
+  for (let y = bx.y0 + dy; y < bx.y1 + dy; y++) for (let x = bx.x0 + dx; x < bx.x1 + dx; x++) { const yy = Math.max(0, Math.min(w - 1, y)), xx = Math.max(0, Math.min(w - 1, x)), q = (yy * w + xx) * 3; out.push((g[q] + g[q + 1] + g[q + 2]) / 3); }
+  return out;
+}
+function digAdd(lib, kind, v, vals, keep = 199) {
+  const L = lib[kind] ??= {}, cur = L[v], n = Math.min(cur?.n || 0, keep), a = cur && cur.a.length === vals.length ? cur.a : null;
+  L[v] = { a: vals.map((x, k) => Math.round(((a ? a[k] : 0) * n + x) / (n + 1) * 10) / 10), n: a ? n + 1 : 1 };
+}
+// one picture with a known time left: into the buff's own glyphs and (from the game only) the shared ones of its size
+function digLearn(name, g, w, left, shared) {
+  const kind = left >= 60 ? "min" : left >= 5 ? "sec" : null; if (!kind) return;
+  const v = kind === "min" ? Math.floor(left / 60) : Math.round(left), vals = lumaBox(g, w, kind === "min" ? MINBOX(w) : SECBOX(w));
+  if (shared) { digAdd(DIG[name + "@" + w] ??= {}, kind, v, vals); digAdd(DIG["*@" + w] ??= {}, kind, v, vals); saveDig(); }
+  else digAdd(DIGMEM[name + "@" + w] ??= {}, kind, v, vals);
+}
+const corr = (a, b) => { const n = a.length; let ma = 0, mb = 0; for (let k = 0; k < n; k++) { ma += a[k]; mb += b[k]; } ma /= n; mb /= n; let s = 0, da = 0, db = 0; for (let k = 0; k < n; k++) { const x = a[k] - ma, y = b[k] - mb; s += x * y; da += x * x; db += y * y; } return da && db ? s / Math.sqrt(da * db) : 0; };
+function digBest(libs, kind, g, w) {
+  const bx = kind === "min" ? MINBOX(w) : SECBOX(w), shifts = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) shifts.push(lumaBox(g, w, bx, dx, dy));
+  const per = {};
+  for (const lib of libs) for (const [v, e] of Object.entries(lib?.[kind] || {})) { if (e.n < 2 || e.a.length !== shifts[0].length) continue; let s = -1; for (const sv of shifts) s = Math.max(s, corr(sv, e.a)); per[v] = Math.max(per[v] ?? -1, s); }
+  const r = Object.entries(per).sort((a, b) => b[1] - a[1]); if (!r.length) return null;
+  return { v: +r[0][0], s: r[0][1], gap: r[0][1] - (r[1]?.[1] ?? 0) };
+}
+// the time an icon at (x, y) shows: { secs } or { mins }, with how sure; null when the digits are not clear
+const DIGC = {};   // the last read per buff: read at most twice a second
+function digRead(b, x, y, w) {
+  const c = DIGC[b.name], now = performance.now();
+  if (c && now - c.at < 500 && c.x === x && c.y === y) return c.r;
+  const r = digRead0(b, x, y, w); DIGC[b.name] = { at: now, x, y, r }; return r;
+}
+function digRead0(b, x, y, w) {
+  if (!NG || x < 0 || y < 0 || x + w > NW || y + w > NH) return null;
+  const g = livePatch(x, y, w).g, libs = [DIG[b.name + "@" + w], DIGMEM[b.name + "@" + w], DIG["*@" + w]];
+  const sc = digBest(libs, "sec", g, w), mn = digBest(libs, "min", g, w);
+  if (sc && sc.s >= .85 && sc.gap >= .01 && (!mn || sc.s >= mn.s)) return { secs: sc.v, s: sc.s };
+  if (mn && mn.s >= .85 && mn.gap >= .02) return { mins: mn.v, s: mn.s };
+  return null;
+}
+// the slot size all icons share on screen (the largest icon size known), so a saved picture never cuts an icon's edge
+const slotW = () => Math.max(0, ...preset().buffs.map((o) => (o.off ? 0 : o.tplW || 0)));
 const pitchOf = (w) => { const xs = Object.values(pos).filter(Boolean).map((p) => p.x).sort((a, b) => a - b); let d = 0; for (let k = 1; k < xs.length; k++) { const g = xs[k] - xs[k - 1]; if (g >= w * .8 && (!d || g < d)) d = g; } return d || w + 1; };
 function livePatch(x, y, w) { const g = new Float32Array(w * w * 3); for (let j = 0; j < w; j++) { const r = ((y + j) * NW + x) * 3; g.set(NG.subarray(r, r + w * 3), j * w * 3); } return { f: "live", w, g, m: new Uint8Array(w * w).fill(1) }; }
-function shot(x, y, w) { const c = document.createElement("canvas"); c.width = c.height = w * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(nat, x, y, w, w, 0, 0, w * 4, w * 4); return c.toDataURL("image/png"); }
+function shot(x, y, w) {
+  const S = Math.max(w, slotW()), sx = Math.max(0, Math.min(NW - S, Math.round(x - (S - w) / 2))), sy = Math.max(0, Math.min(NH - S, Math.round(y - (S - w) / 2)));
+  const c = document.createElement("canvas"); c.width = c.height = S * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(nat, sx, sy, S, S, 0, 0, S * 4, S * 4); return { png: c.toDataURL("image/png"), S };
+}
 function trkUpdate(t, x, y) {
   const now = Date.now(); t.pos = { x, y }; t.prev = livePatch(x, y, t.w); t.lastAt = now;
-  if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; t.shots.push({ at: now, png: shot(x, y, t.w) }); }
+  if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(x, y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, g: Uint8ClampedArray.from(t.prev.g) }); }
 }
 const freshAppear = (i) => shareAt && Date.now() - shareAt > 5000 && Date.now() - (seenAt[i] || 0) > 5000;
 function trkStart(b, i, x, y, fresh) {
@@ -1149,6 +1206,8 @@ function followOn(b, i) {
   if (best.s >= .85 && !Object.entries(pos).some(([j, p]) => +j !== i && p && Math.abs(p.x - best.x) < w / 2 && Math.abs(p.y - best.y) < w / 2)) {
     trkUpdate(t, best.x, best.y); pos[i] = { x: best.x, y: best.y }; seenAt[i] = now; if (!was[i]) upSince[i] = now; was[i] = true; window.__lastSeen = now; endAlert(i);
     const dur = b.liveDur || b.duration || 0, left = t.fresh && dur ? dur - (now - t.firstAt) / 1000 : t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null;
+    const rd = digRead(b, best.x, best.y, w);
+    if (rd) { setStatus(i, "on", (rd.secs != null ? `${rd.secs} s` : `${rd.mins} min`) + " · following"); return true; }
     setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
     return true;
   }
@@ -1165,14 +1224,17 @@ async function finishCycle(b, i, t) {
   if (t.fresh) { if (dur && Math.abs(seen - dur) > dur * .1) { perf.dropped = (perf.dropped || 0) + 1; return; } dur = dur || seen; b.liveDur = dur; }
   if (!dur) return;   // the true length is learned from a cycle seen from its cast first
   const ses = b.liveSession ??= `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}_${(b.name || "").replace(/[^A-Za-z0-9]+/g, "-")}-live`;
-  b.liveW = t.w; b.liveVW = SW(); save();
+  b.liveVW = SW(); save();
+  for (const sh of t.shots) { const lf = (end - sh.at) / 1000; if (lf < dur && Math.abs(lf - Math.round(lf)) < .4) digLearn(b.name, sh.g, t.w, Math.round(lf), true); }   // exact times: learn the digits
+  t.shots = t.shots.filter((sh) => sh.S === t.shots[t.shots.length - 1].S);   // one picture size per recording
+  b.liveW = t.shots[0]?.S || t.w; save();
   for (const sh of t.shots) { const since = Math.round(dur - (end - sh.at) / 1000); if (since < 0 || since >= dur) continue; await postJson("/api/buffwatch/frame", { session: ses, file: `f${String(since).padStart(4, "0")}_${since}.0s.png`, png: sh.png }); }
   perf.cycles = (perf.cycles || 0) + 1;
   const have = ((await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || []).length;
   b.liveCover = Math.round(have / dur * 100); save(); drawBuffs();
   if (have >= dur * .8 && b.session !== ses) {
     b.session = ses; b.duration = dur; b.recVW = SW(); delete TPL[b.name]; for (const k of Object.keys(SCALED)) if (k.startsWith(b.name + "@")) delete SCALED[k];
-    b.tplW = t.w; save(); drawBuffs(); banner(`${b.name}: learned its own recording from the game (${dur} s, ${have} pictures)`);
+    b.tplW = b.liveW; save(); drawBuffs(); banner(`${b.name}: learned its own recording from the game (${dur} s, ${have} pictures)`);
   }
 }
 // A buff not found by its recording takes the free slot in the row that fits it best (only slots holding an icon, only fits of 65%+).
@@ -1281,7 +1343,7 @@ function showPerf() {
   const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs;
   const full = perf.looks - perf.skipped;
   el.textContent = `${SW()}×${SH()} · ${useProc ? `${fps.toFixed(1)} frames a second from the capture` : "read from the video (this browser cannot read the capture directly)"} · `
-    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches · ${perf.cycles || 0} buff cycles recorded from the game${perf.dropped ? `, ${perf.dropped} dropped (screen change or wrong length)` : ""}`;
+    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches · ${perf.cycles || 0} buff cycles recorded from the game · digits known: ${(() => { const d = DIG["*@" + (slotW() || 0)] || {}; return `${Object.keys(d.min || {}).length} minute, ${Object.keys(d.sec || {}).length} second`; })()}${perf.dropped ? `, ${perf.dropped} dropped (screen change or wrong length)` : ""}`;
   Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 
@@ -1652,12 +1714,13 @@ $("addSel").addEventListener("click", () => {
 
 $("share").addEventListener("click", async () => {
   try {
-    // the game runs at 1366x768: the window is taken at exactly that size (no scaling, so icons stay sharp), 10 frames a second
+    // the window is taken at its own size (no scaling, so icons stay sharp), 10 frames a second
     // (a buff's picture changes once a second; 10 a second sees a lost buff within 0.1 s). "Window" sharing, no audio, no cursor.
-    const V = { width: { ideal: 1366, max: 1366 }, height: { ideal: 768, max: 768 }, frameRate: { ideal: 10, max: 10 }, cursor: "never", displaySurface: "window" };
+    const V = { frameRate: { ideal: 10, max: 10 }, cursor: "never", displaySurface: "window" };   // no size: the window's own pixels, never rescaled (rescaling blurs the icons)
     stream = await navigator.mediaDevices.getDisplayMedia({ video: V, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include", monitorTypeSurfaces: "exclude" });
     const track = stream.getVideoTracks()[0];
-    try { track.contentHint = "detail"; await track.applyConstraints({ width: V.width, height: V.height, frameRate: V.frameRate }); } catch {}
+    try { track.contentHint = "detail"; await track.applyConstraints({ frameRate: V.frameRate }); } catch {}
+    try { await track.applyConstraints({ frameRate: V.frameRate, resizeMode: "none" }); } catch {}
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream;
     useProc = typeof MediaStreamTrackProcessor === "function";
