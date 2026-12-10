@@ -801,7 +801,7 @@ const TPL = {};   // per buff name: [{ t, left, w, g, m, src }]
 async function loadTemplates(b) {
   const ses = await sessionOf(b); if (!ses) return null;
   const files = (await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || [];
-  const timed = files.map((f) => ({ f, t: Number((f.match(/_(\d+(?:\.\d+)?)s/) || [])[1]) })).filter((x) => Number.isFinite(x.t) && !/_gone/.test(x.f));
+  const timed = files.map((f) => ({ f, t: Number((f.match(/_(\d+(?:\.\d+)?)s/) || [])[1]) })).filter((x) => Number.isFinite(x.t) && !/_gone|_blink/.test(x.f));
   if (!timed.length) return null;
   const t0 = timed[0].t, tEnd = timed[timed.length - 1].t + 1;
   // every 5 s, and every second of the last minute (the big seconds show then: one frame per number reads the time exactly)
@@ -1222,25 +1222,29 @@ function followOn(b, i) {
     setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
     return true;
   }
-  if (now - t.lastAt < 2500) return true;   // a moment hidden (blink, something drawn over it): keep it
-  delete TRK[i]; t.endAt = t.lastAt; PEND[i] = t; setTimeout(() => finishCycle(b, i, t), 3600);
+  if (now - t.lastAt < 2500) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
+    if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(t.pos.x, t.pos.y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, blink: true }); }
+    return true;
+  }
+  delete TRK[i]; t.endAt = t.lastAt; t.others = Object.keys(was).filter((j) => +j !== i && was[j]).length; PEND[i] = t; setTimeout(() => finishCycle(b, i, t), 3600);
   return false;
 }
 async function finishCycle(b, i, t) {
   if (PEND[i] === t) delete PEND[i];
   if (t.dropped || t.shots.length < 10) return;
-  if (Math.abs(lastDarkAt - t.endAt) < 4000 || (window.__lastSeen || 0) < t.endAt + 1500) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
-  const end = t.endAt + 500, seen = Math.round((end - t.firstAt) / 1000);
+  // a screen change: the screen went dark, or other buffs that were up vanished at the same moment (a buff alone ending is just its end)
+  if (Math.abs(lastDarkAt - t.endAt) < 4000 || (t.others > 0 && (window.__lastSeen || 0) < t.endAt + 1500)) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
+  const end = Math.max(t.endAt, ...t.shots.map((sh) => sh.at)) + 500, seen = Math.round((end - t.firstAt) / 1000);
   let dur = b.liveDur || 0;
   if (!t.fresh && !dur) dur = b.duration || 0;   // not seen from the cast: the length known from its recording
   if (t.fresh) { if (dur && Math.abs(seen - dur) > dur * .1) { perf.dropped = (perf.dropped || 0) + 1; return; } dur = dur || seen; b.liveDur = dur; }
   if (!dur) return;   // the true length is learned from a cycle seen from its cast first
   const ses = b.liveSession ??= `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}_${(b.name || "").replace(/[^A-Za-z0-9]+/g, "-")}-live`;
   b.liveVW = SW(); save();
-  for (const sh of t.shots) { const lf = (end - sh.at) / 1000; if (lf < dur && Math.abs(lf - Math.round(lf)) < .4) digLearn(b.name, sh.g, t.w, Math.round(lf), true); }   // exact times: learn the digits
+  for (const sh of t.shots) { const lf = (end - sh.at) / 1000; if (sh.g && lf < dur && Math.abs(lf - Math.round(lf)) < .4) digLearn(b.name, sh.g, t.w, Math.round(lf), true); }   // exact times: learn the digits
   t.shots = t.shots.filter((sh) => sh.S === t.shots[t.shots.length - 1].S);   // one picture size per recording
   b.liveW = t.shots[0]?.S || t.w; save();
-  for (const sh of t.shots) { const since = Math.round(dur - (end - sh.at) / 1000); if (since < 0 || since >= dur) continue; await postJson("/api/buffwatch/frame", { session: ses, file: `f${String(since).padStart(4, "0")}_${since}.0s.png`, png: sh.png }); }
+  for (const sh of t.shots) { const since = Math.round(dur - (end - sh.at) / 1000); if (since < 0 || since >= dur) continue; await postJson("/api/buffwatch/frame", { session: ses, file: `f${String(since).padStart(4, "0")}_${since}.0s${sh.blink ? "_blink" : ""}.png`, png: sh.png }); }
   perf.cycles = (perf.cycles || 0) + 1;
   const have = ((await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || []).length;
   b.liveCover = Math.round(have / dur * 100); save(); drawBuffs();
