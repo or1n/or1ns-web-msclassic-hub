@@ -820,6 +820,10 @@ async function loadTemplates(b) {
     const over = b.frameLeft?.[x.f];   // edited by hand: what this frame means
     out.push({ f: x.f, t: x.t - t0, left: over ?? Math.max(0, tEnd - x.t), w, g, m, src: img.src });
   }
+  // a picture that lost the icon (it moved away while recording: mostly black) teaches nothing and only drags matches down
+  const lum = (tp) => { let v = 0, n = 0; for (let k = 0; k < tp.w * tp.w; k++) if (tp.m[k]) { v += tp.g[k * 3] + tp.g[k * 3 + 1] + tp.g[k * 3 + 2]; n++; } return n ? v / n / 3 : 0; };
+  const L0 = Math.max(...out.slice(0, 5).map(lum)), good = out.filter((tp) => lum(tp) >= L0 * .35);
+  if (good.length >= 5 && good.length < out.length) { b.badFrames = out.length - good.length; out.splice(0, out.length, ...good); }
   b.px = Math.round(out[0]?.w / HALF) || b.px; return TPL[b.name] = out;
 }
 // Colour-aware, scale-free comparison: the icon and the screen spot are compared on the same grid (the frames are resampled
