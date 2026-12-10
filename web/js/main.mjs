@@ -195,8 +195,35 @@ async function openItem(id) {
       ${d.sales.length ? table({ columns: [{ key: "sold_at", label: "Sold", cell: (r) => esc(ago(r.sold_at)), value: (r) => Date.parse(r.sold_at) }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "shop", label: "Seller", cell: (r) => esc(r.shop || "—") }, { key: "shop_title", label: "Shop", cell: (r) => esc(r.shop_title || "—") }, { key: "channel", label: "Where", cell: (r) => (r.channel != null ? "Ch " + r.channel : "—") + (r.room != null ? " · Room " + r.room : "") }], rows: d.sales.slice(0, 40) }) : ""}
     </div>`, { sub: `${esc(it.top)} · ${esc(it.sub || "")}` });
   enhanceInputs(box);
+  itemExtras(it).then((h) => { if (h) $(".detail", box)?.insertAdjacentHTML("beforeend", h); });
   $("#d-icon")?.addEventListener("click", async () => { $("#d-msg").textContent = "Looking for the icon…"; const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_id: id }) }).then((x) => x.json()).catch(() => null); $("#d-msg").textContent = r ? (r.found ? "Icon saved." : "maplestory.io has no item with exactly this name.") : "The hub did not answer."; if (r?.found) openItem(id); });
   $("#d-data")?.addEventListener("click", async () => { $("#d-msg").textContent = "The extension opens the page and reads it…"; try { await getNewData({ kind: "items-scan", params: { ids: [id] } }, { onProgress: (t) => { $("#d-msg").textContent = t; } }); openItem(id); } catch (e) { $("#d-msg").textContent = e.message; } });
+}
+
+// What the market pages know of one item: Cash Shop insight (worn, sold ever, NX rate, forecast, advice), or the scrolls seen used on it.
+let _ci = null, _su = null;
+async function itemExtras(it) {
+  const mg = (await get("/api/megaphone?name=" + encodeURIComponent(it.name)).catch(() => null))?.item;
+  const mh = mg ? `<h3 class="small">Megaphones (kerning.gg)</h3><p class="small">7-day median: selling ${mg.sell_median ? meso(mg.sell_median) : "—"} (${mg.sell_players} players), buying ${mg.buy_median ? meso(mg.buy_median) : "—"} (${mg.buy_players} players); shouted by ${fmt(mg.shouted_by)} players. Read ${esc(ago(mg.captured_at))}.</p>` : "";
+  return mh + (await itemExtras2(it));
+}
+async function itemExtras2(it) {
+  const k = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  if (it.top === "Cash" || it.category === "Cash") {
+    _ci ||= await get("/api/cash-insights").catch(() => null);
+    const r = _ci?.items.find((x) => x.cozy_id === it.id || k(x.name) === k(it.name)); if (!r) return "";
+    const v = (x) => (x == null ? "—" : fmt(x));
+    return `<h3 class="small">Cash Shop insight</h3><dl class="kv"><dt>Worn</dt><dd>${v(r.worn)} all time · ${v(r.worn_7d)} in 7 days${r.worn_rank ? " · rank " + r.worn_rank : ""}</dd>
+      <dt>Sold ever</dt><dd>${v(r.sold_total)} (meso.watch ${v(r.sold_sources.meso_watch)}, cozy ${v(r.sold_sources.cozy)}) · listed ever ${v(r.listed_now)}</dd>
+      <dt>Volume</dt><dd>${r.volume ? meso(r.volume) : "—"}</dd>
+      ${r.nx_rate ? `<dt>Meso per NX</dt><dd>${fmt(Math.round(r.nx_rate))} (${esc(r.nx_deal || "")}; the market is ${fmt(Math.round(_ci.nx_rate))})</dd>` : ""}
+      <dt>In 30 days</dt><dd>${r.predict_30d ? meso(r.predict_30d) + ` (${r.predict_pct > 0 ? "+" : ""}${r.predict_pct}%)` : "—"}</dd>
+      <dt>Advice</dt><dd><span class="pill ${r.action === "buy" ? "pill--ok" : r.action === "sell" ? "pill--off" : ""}">${esc(r.action)}</span> score ${r.score}/100${r.held ? ` · you hold ${r.held.qty}` : ""}</dd></dl>`;
+  }
+  _su ||= await get("/api/scroll-usage").catch(() => null);
+  const u = _su?.items.find((x) => x.item_id === it.id); if (!u) return "";
+  const sc = Object.entries(u.scrolls).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${esc(n)} ×${c}`).join(", ");
+  return `<h3 class="small">Scrolls seen used</h3><p class="small">${u.sales} sold copies: ${u.avg_used} of ${u.base_slots} slots used on average, ${Math.round(u.clean_share * 100)}% clean.${sc ? " Likely scrolls: " + sc + "." : ""}</p>`;
 }
 
 // ---------- buffs ----------

@@ -8,6 +8,7 @@ import { getPrefs, setPref } from "./lib/prefs-file.mjs";
 import { buildInflation } from "./lib/market-inflation.mjs";
 import { refreshWorn, wornByGameId, saveFashionPage } from "./lib/classicrank.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
+import { saveMegaphone, megaphoneFor, megaphoneAll } from "./lib/megaphone.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
 import { readFileSync } from "node:fs";
@@ -61,6 +62,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "GET" && p === "/api/scroll-usage") return send(req, res, 200, scrollUsage(db));
   if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
+  if (req.method === "POST" && p === "/api/megaphone") { const b = await json(); if (!b?.text) return send(req, res, 400, { error: "expected { url, text }" }); return send(req, res, 200, saveMegaphone(db, b)); }
+  if (req.method === "GET" && p === "/api/megaphone") { const n = url.searchParams.get("name"); return send(req, res, 200, n ? { item: megaphoneFor(db, n) } : { items: megaphoneAll(db) }); }
   if (req.method === "POST" && p === "/api/classicrank/refresh") return send(req, res, 200, await refreshWorn(db, { force: url.searchParams.get("force") === "1" }));
 
   // Price points from a list page (usual price, listed, sold, trend, last seen). Partial reads are fine.
