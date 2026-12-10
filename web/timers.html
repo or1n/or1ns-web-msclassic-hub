@@ -955,7 +955,7 @@ function checkBuff(b, i) {
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
-        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (b.tplW) rememberSize(b.tplW); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
         const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
@@ -966,11 +966,17 @@ function checkBuff(b, i) {
         recast(b.name, i);
       } else if (!was[i]) setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up");
       // long unseen at this size: the game size may have changed, look again
-      if (!was[i] && b.tplW && !b.castW && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
+      if (!was[i] && b.tplW && !b.castW && !SIZES[sizeKey()] && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
     }
   }
 }
 const lastSize = {}, sizeTried = {}, sweepDone = {};
+// Every buff icon is the same size on screen, and that size only depends on the game window size: one size per capture size,
+// kept for good, so a known game size is recognised at once and the first buff found sets the size for all the others.
+const SIZE_KEY = "msc.buffWatch.iconSize.v1"; let SIZES = {}; try { SIZES = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch {}
+const sizeKey = () => `${SW()}x${SH()}`;
+function useSize(w) { for (const b of preset().buffs) { b.tplW = w; b.tplVW = SW(); delete scan[b.name]; delete sweepDone[b.name]; } }
+function rememberSize(w) { if (SIZES[sizeKey()] === w) return; SIZES[sizeKey()] = w; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} useSize(w); save(); }
 // Setup per buff: cast it in the game, press "Casted", click its icon in the watched area. The icon's size and place are
 // found around the click from the recorded frames, kept for the buff, and then watched all the time.
 let pendingCast = null;
@@ -1430,7 +1436,7 @@ $("share").addEventListener("click", async () => {
     if (useProc) { readFrames(track).catch(() => { useProc = false; video.play().catch(() => {}); }); for (let n = 0; n < 50 && !FR; n++) await new Promise((r) => setTimeout(r, 40)); }
     if (!useProc || !FR) { useProc = false; await video.play(); }
     // a new capture size (window resized, or the 1366x768 cap) makes the icon another size: find it again
-    for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
+    if (SIZES[sizeKey()]) useSize(SIZES[sizeKey()]); else for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
     loop = bgTimer.every(tick, TICK_MS);
