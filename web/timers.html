@@ -648,7 +648,12 @@ function refFromIcon(b) {
 }
 for (const p of state.presets) for (const b of p.buffs) if (!b.ref && b.icon) refFromIcon(b);
 // buffs learned before the mask existed: work out the icon's outline now, and cut the background off its saved picture
+// The item list has the Warrior and Speed Potion pictures the wrong way round (in the game Warrior Potion is the purple one,
+// Speed Potion the red one): fixed here for the list and for buffs added before.
+const ICON_SWAP = { "Warrior Potion": ["2002000", "2002004"], "Speed Potion": ["2002004", "2002000"] };
+const fixIcon = (name, icon) => { const f = ICON_SWAP[name]; return f && icon && String(icon).includes(f[0] + ".png") ? String(icon).replace(f[0] + ".png", f[1] + ".png") : icon; };
 for (const p of state.presets) for (const b of p.buffs) {
+  if (b.icon) { const f = fixIcon(b.name, b.icon); if (f !== b.icon) { b.icon = f; save(); } }
   if (b.ref && !b.mask) b.mask = b64(Uint8Array.from(iconMask(Float32Array.from(b.ref))));
   if (b.full && !b.fullClean) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d", { willReadFrequently: true }).drawImage(im, 0, 0); clearEdges(c); b.full = c.toDataURL("image/png"); b.fullClean = true; save(); drawBuffs(); }; im.src = b.full; }
 }
@@ -795,14 +800,19 @@ async function loadTemplates(b) {
   const timed = files.map((f) => ({ f, t: Number((f.match(/_(\d+(?:\.\d+)?)s/) || [])[1]) })).filter((x) => Number.isFinite(x.t) && !/_gone/.test(x.f));
   if (!timed.length) return null;
   const t0 = timed[0].t, tEnd = timed[timed.length - 1].t + 1;
-  // every 5 s, and every second of the last 12 s (for the countdown)
-  const pick = timed.filter((x, k) => k === 0 || tEnd - x.t <= 12 || Math.round(x.t - t0) % 5 === 0);
-  const out = [];
+  // every 5 s, and every second of the last minute (the big seconds show then: one frame per number reads the time exactly)
+  const pick = timed.filter((x, k) => k === 0 || tEnd - x.t <= 61 || Math.round(x.t - t0) % 5 === 0);
+  const out = [], imgs = [];
   for (const x of pick) {
     const img = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `/api/buffwatch/file?session=${encodeURIComponent(ses)}&file=${encodeURIComponent(x.f)}`; });
-    if (!img) continue;
-    const w = Math.max(8, Math.round(img.width / 4 * HALF)), c = document.createElement("canvas"); c.width = c.height = w;
-    const cx = c.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, w);
+    if (img) imgs.push([x, img]);
+  }
+  // a recording can change its box size part way (Pumpkin Pie: 58, 63, then 66 px) while the icon keeps its scale: every frame
+  // is cut to the smallest box, centred, so all frames show the icon at one scale
+  const mW = Math.min(...imgs.map(([, im]) => im.width));
+  for (const [x, img] of imgs) {
+    const w = Math.max(8, Math.round(mW / 4 * HALF)), c = document.createElement("canvas"); c.width = c.height = w;
+    const cx = c.getContext("2d", { willReadFrequently: true }), o = (img.width - mW) / 2; cx.drawImage(img, o, o, mW, mW, 0, 0, w, w);
     const d = cx.getImageData(0, 0, w, w).data, g = new Float32Array(w * w * 3), m = new Uint8Array(w * w);
     for (let k = 0; k < w * w; k++) { g[k * 3] = d[k * 4]; g[k * 3 + 1] = d[k * 4 + 1]; g[k * 3 + 2] = d[k * 4 + 2]; m[k] = d[k * 4 + 3] > 128 ? 1 : 0; }
     // the outer ring of a recorded frame is often the slot border or the next icon (blue edge pixels): only the inner icon counts
@@ -875,14 +885,42 @@ function bandProbes(tpls, lastK = 0) {
 }
 // The icon without its countdown numbers (big seconds in the middle, small minutes bottom-left): what tells one buff from another.
 const inDigits = (i, j, w) => (j >= w * .33 && j < w * .8 && i >= w * .1 && i < w * .9) || (j >= w * .62 && i < w * .38);
-function idAt(tp, x, y) {
-  const w = tp.w, e = tp.e; let n = 0; const ma = [0, 0, 0], mb = [0, 0, 0];
+function idAt(tp, x, y, fresh = null) {
+  const w = tp.w, e = tp.e, g = tp.gl || tp.g; let n = 0; const ma = [0, 0, 0], mb = [0, 0, 0];
   const each = (f) => { for (let j = e; j < w - e; j++) for (let i = e; i < w - e; i++) if (!inDigits(i, j, w)) f((j * w + i) * 3, ((y + j) * NW + x + i) * 3); };
-  each((q, p) => { for (let c = 0; c < 3; c++) { ma[c] += tp.g[q + c]; mb[c] += NG[p + c]; } n++; });
+  each((q, p) => { for (let c = 0; c < 3; c++) { ma[c] += g[q + c]; mb[c] += NG[p + c]; } n++; });
   for (let c = 0; c < 3; c++) { ma[c] /= n; mb[c] /= n; }
   let ab = 0, aa = 0, bb = 0;
-  each((q, p) => { for (let c = 0; c < 3; c++) { const a = tp.g[q + c] - ma[c], b = NG[p + c] - mb[c]; ab += a * b; aa += a * a; bb += b * b; } });
-  return aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
+  each((q, p) => { for (let c = 0; c < 3; c++) { const a = g[q + c] - ma[c], b = NG[p + c] - mb[c]; ab += a * b; aa += a * a; bb += b * b; } });
+  if (!(aa > 0 && bb > 0)) return 0;
+  // the pattern alone cannot tell look-alikes apart (Warrior and Speed Potion: one bottle, another colour): where the frame is
+  // coloured, the screen's colour must point the same way (red-green, blue-green; brightness does not count). Measured on the
+  // saved live picture: the right potion agrees 0.94-0.97, the other one 0.80-0.84, so below 0.92 costs 4x the shortfall.
+  const c0 = tp.g; let dot = 0, mag = 0;
+  // over the whole inner icon but the small minutes digit (the liquid sits where the big seconds go, which show only in the last minute)
+  for (let j = e; j < w - e; j++) for (let i = e; i < w - e; i++) { if (j >= w * .62 && i < w * .38) continue; const q = (j * w + i) * 3, p = ((y + j) * NW + x + i) * 3; {
+    const ta = c0[q] - c0[q + 1], tb = c0[q + 2] - c0[q + 1], tm = Math.hypot(ta, tb); if (tm < 20) continue;
+    const la = NG[p] - NG[p + 1], lb = NG[p + 2] - NG[p + 1], lm = Math.hypot(la, lb); if (lm < 1) continue;
+    dot += (ta * la + tb * lb) / tm; mag += lm;
+  } }
+  const agree = mag > 150 ? dot / mag : 1; lastColorDiff = agree;
+  return ab / Math.sqrt(aa * bb) - Math.max(0, .92 - agree) * 4;
+}
+let lastColorDiff = 1;
+// Learning from itself: a sure match (90% or more) blends the live icon into that frame, 1/8 at a time, outside the number
+// areas (the numbers differ by a few seconds within one frame), so the frames come to look like the icon on this screen
+// (its background, scaling and colours) and the match % climbs. About one frame a second per buff: almost no work.
+const learnAt = {};
+function learn(tp, x, y) {
+  const now = Date.now(), key = tp.f + "@" + tp.w; if (now - (learnAt[key] || 0) < 1000) return; learnAt[key] = now;
+  // into its own copy, used only to tell which buff it is: the recorded frame stays as it was for reading the time
+  const w = tp.w, a = 1 / 8, gl = tp.gl ??= Float32Array.from(tp.g);
+  for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
+    if (inDigits(i, j, w)) continue;
+    const q = (j * w + i) * 3, p = ((y + j) * NW + x + i) * 3;
+    for (let c = 0; c < 3; c++) gl[q + c] += (NG[p + c] - gl[q + c]) * a;
+  }
+  perf.learned = (perf.learned || 0) + 1;
 }
 function bandAt(tp, x, y, st = 1) {
   prepBand(tp);
@@ -901,35 +939,39 @@ function nccAt(tp, x, y, st = 1) {
 // Whole area, cheap: places every ~1/8 icon apart with every 3rd pixel of one frame; then the best few places exactly
 // with all frames. Near the last place: a few pixels around it, exactly.
 function searchTpl(tpls, near = null, lastK = 0) {
-  const w = tpls[0].w, mid = Math.floor(tpls.length / 2); let best = { s: -1, x: 0, y: 0, k: 0 };
+  const w = tpls[0].w, mid = Math.floor(tpls.length / 2);
   // where: a few probe frames only (the frame matched last time and its neighbours, a fresh icon, one with digits on it)
   const ks = [...new Set([lastK, lastK - 1, lastK + 1, 0, mid])].filter((k) => k >= 0 && k < tpls.length);
-  const exact = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0); y <= Math.min(NH - w, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(NW - w, x1); x++) for (const k of ks) { const sc = nccAt(tpls[k], x, y); if (sc > best.s) best = { s: sc, x, y, k }; } };
-  if (near) exact(near.x - 2, near.x + 2, near.y - 2, near.y + 2);
-  else {
-    // coarse: the fresh and the middle frame, each keeping its own 4 best spots (one frame scoring high on look-alike spots
-    // cannot push the real spot out), then the probes exactly around those spots
-    const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 2 : 1, probes = [tpls[0], tpls[mid]], tops = probes.map(() => []);
-    // the band (no numbers on it) and the middle frame (numbers and all), each keeping its own best spots
-    // the icon greys out over the buff, so the band of the frame matched last time, of a fresh icon and of a late (grey) one
-    const bands = bandProbes(tpls, lastK);
-    for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { let b = -1; for (const tp of bands) b = Math.max(b, bandAt(tp, x, y, sub)); tops[0].push({ sc: b, x, y }); tops[1].push({ sc: nccAt(tpls[mid], x, y, sub), x, y }); }
-    const seen = new Set(), h = Math.ceil(st / 2);
-    for (const t of tops) { t.sort((a, b) => b.sc - a.sc); for (const c of t.slice(0, 4)) { const key = c.x + "," + c.y; if (seen.has(key)) continue; seen.add(key); exact(c.x - h, c.x + h, c.y - h, c.y + h); } }
-  }
-  // which moment of the buff: every recorded frame, at that one spot only (the numbers and the grey fill give the time)
-  if (best.s > .5) for (let k = 0; k < tpls.length; k++) { const sc = nccAt(tpls[k], best.x, best.y); if (sc > best.s) best = { ...best, s: sc, k }; }
-  // which buff it is: the countdown numbers look the same on every buff, so the score that decides is the icon without them
-  if (best.s > .5) best = { ...best, full: best.s, s: idAt(tpls[best.k], best.x, best.y) };
+  const exact = (x0, x1, y0, y1) => { let b = { s: -1, x: 0, y: 0, k: 0 }; for (let y = Math.max(0, y0); y <= Math.min(NH - w, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(NW - w, x1); x++) for (const k of ks) { const sc = nccAt(tpls[k], x, y); if (sc > b.s) b = { s: sc, x, y, k }; } return b; };
+  // each place found is finished on its own: which moment of the buff (every recorded frame, at that spot only: the numbers and
+  // the grey fill give the time), then which buff it is (the icon without the numbers, and its colour). The best of those wins,
+  // so a look-alike in the next slot (the other potion) cannot win on shape alone.
+  const finish = (b) => {
+    if (b.s <= .5) return b;
+    for (let k = 0; k < tpls.length; k++) { const sc = nccAt(tpls[k], b.x, b.y); if (sc > b.s) b = { ...b, s: sc, k }; }
+    return { ...b, full: b.s, s: idAt(tpls[b.k], b.x, b.y, tpls[0]) };
+  };
+  if (near) return finish(exact(near.x - 2, near.x + 2, near.y - 2, near.y + 2));
+  // coarse: the band (no numbers on it, from several moments, as the icon greys out) and the middle frame (numbers and all),
+  // each keeping its own 4 best spots, then exactly around each spot
+  const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 2 : 1, tops = [[], []], bands = bandProbes(tpls, lastK);
+  for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { let b = -1; for (const tp of bands) b = Math.max(b, bandAt(tp, x, y, sub)); tops[0].push({ sc: b, x, y }); tops[1].push({ sc: nccAt(tpls[mid], x, y, sub), x, y }); }
+  const seen = [], h = Math.ceil(st / 2); let best = { s: -1, x: 0, y: 0, k: 0 };
+  for (const t of tops) { t.sort((a, b) => b.sc - a.sc); for (const c of t.slice(0, 4)) {
+    const e = exact(c.x - h, c.x + h, c.y - h, c.y + h); if (seen.some((p) => Math.abs(p.x - e.x) < 3 && Math.abs(p.y - e.y) < 3)) continue; seen.push(e);
+    const f = finish(e); if (f.s > best.s) best = f;
+  } }
   return best;
 }
 // The rows where other buffs were seen (icons line up): x in coarse steps along each row, +-2 px up and down, then exact around the best.
 function rowSearch(tpls, self) {
   const ys = [...new Set(Object.entries(known).filter(([j]) => +j !== self).map(([, p]) => p.y))]; if (!ys.length) return null;
-  const bands = bandProbes(tpls, lastK[self] || 0), w = tpls[0].w, mid = tpls[Math.floor(tpls.length / 2)], st = Math.max(1, Math.round(w / 8)); let top = { sc: -1 };
-  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { let sc = nccAt(mid, x, y, 2); for (const tp of bands) sc = Math.max(sc, bandAt(tp, x, y, 2)); if (sc > top.sc) top = { sc, x, y }; }
-  if (top.sc < .5) return null;
-  return searchTpl(tpls, { x: top.x, y: top.y });
+  const bands = bandProbes(tpls, lastK[self] || 0), w = tpls[0].w, mid = tpls[Math.floor(tpls.length / 2)], st = Math.max(1, Math.round(w / 8)); const all = [];
+  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { let sc = nccAt(mid, x, y, 2); for (const tp of bands) sc = Math.max(sc, bandAt(tp, x, y, 2)); if (sc >= .5) all.push({ sc, x, y }); }
+  // the best few slots (look-alikes score alike on shape), each finished, the best by which-buff score wins
+  all.sort((a, b) => b.sc - a.sc); const picked = []; let best = null;
+  for (const c of all) { if (picked.length >= 4) break; if (picked.some((p) => Math.abs(p.x - c.x) < w / 2)) continue; picked.push(c); const r = searchTpl(tpls, { x: c.x, y: c.y }); if (!best || r.s > best.s) best = r; }
+  return best;
 }
 // Two buffs can look alike (same frame, similar sprite): a spot belongs to the buff that matches it best.
 function takenByBetter(i, hit) {
@@ -937,7 +979,7 @@ function takenByBetter(i, hit) {
   return false;
 }
 const MATCH = .8;
-if (new URLSearchParams(location.search).has("debug")) window.__bw = { nccAt, searchTpl, atSize, findSize, rowSearch, TPL, pos, known, best, get NW() { return NW; }, get NH() { return NH; }, preset: () => preset() };   // the countdown numbers look alike on every icon; the sprite behind them must match too
+if (new URLSearchParams(location.search).has("debug")) window.__bw = { idAt, get NG() { return NG; }, get cd() { return lastColorDiff; }, nccAt, searchTpl, atSize, findSize, rowSearch, TPL, pos, known, best, get NW() { return NW; }, get NH() { return NH; }, preset: () => preset() };   // the countdown numbers look alike on every icon; the sprite behind them must match too
 // The game may run at another size than when it was recorded (windowed vs full screen): the frames are resampled to the size
 // the icon has now. That size is found by trying every size and kept per buff (b.tplW).
 const SCALED = {};
@@ -1029,7 +1071,7 @@ function checkBuff(b, i) {
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
-        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (hit.s >= .9) learn(tpls[hit.k], hit.x, hit.y); if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
         const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
@@ -1131,7 +1173,7 @@ function showPerf() {
   const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs;
   const full = perf.looks - perf.skipped;
   el.textContent = `${SW()}×${SH()} · ${useProc ? `${fps.toFixed(1)} frames a second from the capture` : "read from the video (this browser cannot read the capture directly)"} · `
-    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look`;
+    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches`;
   Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 
@@ -1185,7 +1227,7 @@ function runCommand(c) {
 function countdownStep(b, secs) {
   const c = cfgOf(b);
   if (c.sound) play(TICK);
-  if (c.visual) postAlert(`${b.name} ${secs}`, b.name, b.icon || b.full || "", c.key);
+  if (c.visual) postAlert(`${b.name} ${secs}`, b.name, b.full || b.icon || "", c.key);
 }
 // ---- recast: sound that repeats until the icon is back, banner, speech, overlay alert ----
 // The sound repeats every "repeat" ms; the voice is said fully, then waits its own pause; the overlay stays on the game
@@ -1201,7 +1243,7 @@ function recast(name, i) {
   const fire = () => { if (c.sound) playTone(c.tone); };
   nagFn[i] = fire; fire(); nags[i] = setInterval(fire, repeatMs);
   if (c.voice) { const loop = () => { if (!(i in nags)) return; voices[i] = setTimeout(() => { if (i in nags) sayThen(text, c, loop); }, voiceMs); }; voices[i] = 0; sayThen(text, c, loop); }
-  if (c.visual) postAlert(text, name, b?.icon || b?.full || "", c.key, true);
+  if (c.visual) postAlert(text, name, b?.full || b?.icon || "", c.key, true);
   if (c.stop > 0) stops[i] = setTimeout(() => endAlert(i), c.stop * 1000);
 }
 // The hub passes the alert to BWatcher, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
@@ -1242,7 +1284,7 @@ function drawBuffs() {
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
   const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
   const ico = { target: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
-  $("slots").innerHTML = buffs.length ? `<div class="bgrid">${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.icon || b.full; return `<div class="bcard${b.off ? " is-off" : ""}">
+  $("slots").innerHTML = buffs.length ? `<div class="bgrid">${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon; return `<div class="bcard${b.off ? " is-off" : ""}">
       <div class="bhead">
         <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label>
         ${pic ? `<img src="${esc(pic)}" alt="">` : "<span></span>"}
@@ -1469,7 +1511,7 @@ function drawCands() {
     const g = $("pjobf").value;
     list = ITEMS.filter((i) => (!g || itemGroup(i) === g) && (!q || unent(i.name).toLowerCase().includes(q)))
       .sort((a, b) => itemGroup(a).localeCompare(itemGroup(b)) || unent(a.name).localeCompare(unent(b.name)))
-      .map((i) => ({ name: unent(i.name), icon: i.icon_url, note: itemGroup(i) + " · " + i.duration_min + " min" }));
+      .map((i) => ({ name: unent(i.name), icon: fixIcon(unent(i.name), i.icon_url), note: itemGroup(i) + " · " + i.duration_min + " min" }));
   } else {
     const jobs = [...new Set(SKILLS.filter(isBuffSkill).map((s) => s.job).filter(Boolean))].sort();
     const presetJob = jobLine(preset().job) ? preset().job : "";

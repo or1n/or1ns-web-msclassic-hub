@@ -185,7 +185,7 @@ function loadBuffs() {
 }
 function pickBuff() {
   const b = PRESET_BUFFS[Number($("pvBuff").value) || 0];
-  values.buff = b?.name || "Buff"; values.iconSrc = b?.icon || b?.full || "";
+  values.buff = b?.name || "Buff"; values.iconSrc = b?.full || b?.icon || "";
   // each buff its own hotkey (none set: "?"), never the one of the buff shown before
   if (b) values.key = !b.hotkey ? "?" : b.hotkey === " " ? "Space" : b.hotkey;
   if (values.iconSrc) { const im = new Image(); im.crossOrigin = "anonymous"; im.src = values.iconSrc; values.iconImg = im; } else values.iconImg = null;
