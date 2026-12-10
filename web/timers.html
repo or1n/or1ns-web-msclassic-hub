@@ -846,6 +846,11 @@ function prepBand(tp) {
   const k = nn > 0 ? 1 / Math.sqrt(nn) : 0; for (let q = 0; q < z.length; q++) z[q] *= k;
   tp.zb = z; tp.bh = bh; return tp;
 }
+// Band templates to look with: the frame seen last time, the fresh icon, and frames a quarter, half and most of the way through
+// (the grey fill grows over the buff, so one band does not fit every moment).
+function bandProbes(tpls, lastK = 0) {
+  const n = tpls.length; return [...new Set([lastK, 0, n >> 2, n >> 1, Math.floor(n * .85)])].filter((k) => k >= 0 && k < n).map((k) => tpls[k]);
+}
 function bandAt(tp, x, y, st = 1) {
   prepBand(tp);
   const w = tp.w, e = tp.e, z = tp.zb; let dot = 0, cnt = 0;
@@ -873,7 +878,9 @@ function searchTpl(tpls, near = null, lastK = 0) {
     // cannot push the real spot out), then the probes exactly around those spots
     const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 2 : 1, probes = [tpls[0], tpls[mid]], tops = probes.map(() => []);
     // the band (no numbers on it) and the middle frame (numbers and all), each keeping its own best spots
-    for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { tops[0].push({ sc: bandAt(tpls[0], x, y, sub), x, y }); tops[1].push({ sc: nccAt(tpls[mid], x, y, sub), x, y }); }
+    // the icon greys out over the buff, so the band of the frame matched last time, of a fresh icon and of a late (grey) one
+    const bands = bandProbes(tpls, lastK);
+    for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { let b = -1; for (const tp of bands) b = Math.max(b, bandAt(tp, x, y, sub)); tops[0].push({ sc: b, x, y }); tops[1].push({ sc: nccAt(tpls[mid], x, y, sub), x, y }); }
     const seen = new Set(), h = Math.ceil(st / 2);
     for (const t of tops) { t.sort((a, b) => b.sc - a.sc); for (const c of t.slice(0, 4)) { const key = c.x + "," + c.y; if (seen.has(key)) continue; seen.add(key); exact(c.x - h, c.x + h, c.y - h, c.y + h); } }
   }
@@ -884,8 +891,8 @@ function searchTpl(tpls, near = null, lastK = 0) {
 // The rows where other buffs were seen (icons line up): x in coarse steps along each row, +-2 px up and down, then exact around the best.
 function rowSearch(tpls, self) {
   const ys = [...new Set(Object.entries(known).filter(([j]) => +j !== self).map(([, p]) => p.y))]; if (!ys.length) return null;
-  const w = tpls[0].w, mid = tpls[Math.floor(tpls.length / 2)], st = Math.max(1, Math.round(w / 8)); let top = { sc: -1 };
-  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { const sc = Math.max(bandAt(tpls[0], x, y, 2), nccAt(mid, x, y, 2)); if (sc > top.sc) top = { sc, x, y }; }
+  const bands = bandProbes(tpls, lastK[self] || 0), w = tpls[0].w, mid = tpls[Math.floor(tpls.length / 2)], st = Math.max(1, Math.round(w / 8)); let top = { sc: -1 };
+  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { let sc = nccAt(mid, x, y, 2); for (const tp of bands) sc = Math.max(sc, bandAt(tp, x, y, 2)); if (sc > top.sc) top = { sc, x, y }; }
   if (top.sc < .5) return null;
   return searchTpl(tpls, { x: top.x, y: top.y });
 }
@@ -973,7 +980,7 @@ function checkBuff(b, i) {
       const near = pos[i] || known[i]; let hit = near ? searchTpl(tpls, near, lastK[i] || 0) : null;
       // not where it was: first along the row the other buffs sit in (a new buff pushes the others sideways), then the whole area
       if ((!hit || hit.s < MATCH) && !near) { const r = rowSearch(tpls, i); if (r && r.s >= MATCH) hit = r; }
-      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 600 || !near) { lastSearch[i] = Date.now(); const r = rowSearch(tpls, i); hit = r && r.s >= MATCH ? r : searchTpl(tpls); } }
+      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 200 || !near) { lastSearch[i] = Date.now(); const r = rowSearch(tpls, i); hit = r && r.s >= MATCH ? r : searchTpl(tpls); } }
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
