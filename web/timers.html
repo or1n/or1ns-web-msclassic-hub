@@ -942,7 +942,8 @@ function checkBuff(b, i) {
       if (!raw) { setStatus(i, "grey", raw === false ? "record it first" : "loading frames…"); return; }
       // the size the icons were recorded at is tried first (same game size = same icon size: no search); the full size search runs
       // only when that size is not found, and after a search that found nothing it rests 30 s (searching every size costs the most)
-      if (!b.tplW && !sizeTried[b.name]) { sizeTried[b.name] = Date.now(); b.tplW = raw[0].w; }
+      if (b.tplW && (b.tplW > NW || b.tplW > NH)) { delete b.tplW; delete sweepDone[b.name]; }   // a size that cannot fit the area is wrong: find it again
+      if (!b.tplW && !sizeTried[b.name]) { sizeTried[b.name] = Date.now(); if (raw[0].w <= NW && raw[0].w <= NH) b.tplW = raw[0].w; }
       if (!b.tplW && Date.now() - (sweepDone[b.name] || 0) < 30000) { setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up"); return; }
       if (!b.tplW) { const r = findSize(b, raw); if (!r) { setStatus(i, "grey", `finding icon size… ${scan[b.name]?.w || ""} px`); return; } best[i] = r.s; if (!b.tplW) { setStatus(i, "grey", `not up · match ${Math.round(r.s * 100)}%`); return; } }
       const tpls = b.tplW ? atSize(b.name, raw, b.tplW) : raw;
