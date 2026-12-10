@@ -90,6 +90,27 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .tabs a { padding:.5rem 1rem; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
 .tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
 .rv-gap { align-self:center; font-size:.72rem; color:var(--warn); padding:0 .3rem; }
+/* wide screens: the share controls and the preset on the left, the buffs beside them, so the page fits without scrolling */
+@media (min-width: 72rem) {
+  main { max-width: 132rem; grid-template-columns: minmax(26rem, 34rem) minmax(0, 1fr); align-items: start; }
+  main > * { grid-column: 1 / -1; }
+  #cScreen { grid-column: 1; grid-row: 4; } #cPreset { grid-column: 1; grid-row: 5; }
+  #cBuffs { grid-column: 2; grid-row: 4 / span 3; }
+}
+/* the buffs as cards, as many side by side as fit (two on a normal wide window) */
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .6rem; }
+.bcard { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; display: grid; gap: .45rem; align-content: start; }
+.bcard.is-off > :not(.bhead) { opacity: .45; }
+.bhead { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: .55rem; align-items: center; }
+.bhead img { width: 30px; height: 30px; image-rendering: pixelated; }
+.bhead b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bhead small { color: var(--muted); font-size: .75rem; }
+.bhead .status { font-size: .95rem; text-align: right; min-width: 0; white-space: nowrap; }
+.bcard kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 .3rem; font: inherit; font-size: .72rem; }
+.bmid { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; justify-content: space-between; }
+.bcard .acts { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+.bcard .bset { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; border-top: 1px solid var(--line); padding-top: .45rem; }
+.bcard .bset input[data-hk] { width: 7rem; }
 </style>
 </head>
 <body>
@@ -107,7 +128,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
   <iframe id="designFrame" title="Alert design" hidden style="width:100%;border:0;min-height:80vh;background:transparent"></iframe>
   <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It only reads the picture you share: it does not read the game's files or memory, sends nothing to the game, and you press the keys yourself. A buff is "up" while its icon is on screen. When the icon goes, the sound repeats until it is back or you tap the banner.</p>
 
-  <section class="card" aria-label="Screen">
+  <section class="card" id="cScreen" aria-label="Screen">
     <div class="row">
       <button id="share" class="primary" type="button">Share the MapleStory window</button>
       <a class="btn" href="bwatcher://open" title="Opens the BWatcher Windows app (start it once after installing so the link works)">Open BWatcher</a>
@@ -165,7 +186,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     </details>
   </section>
 
-  <section class="card" aria-label="Preset">
+  <section class="card" id="cPreset" aria-label="Preset">
     <h2>Preset</h2>
     <div class="row">
       <select id="preset" aria-label="Preset"></select>
@@ -179,7 +200,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     </div>
   </section>
 
-  <section class="card" aria-label="Buffs">
+  <section class="card" id="cBuffs" aria-label="Buffs">
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>
@@ -1220,33 +1241,33 @@ function drawBuffs() {
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
   const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
   const ico = { target: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
-  $("slots").innerHTML = buffs.length ? `<table class="buffs">
-    <colgroup><col style="width:3.4rem"><col><col style="width:9rem"><col style="width:17rem"><col style="width:12.5rem"></colgroup>
-    <thead><tr><th scope="col">On</th><th scope="col">Buff</th><th scope="col">Status</th><th scope="col">Alerts</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
-    <tbody>${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.icon || b.full; return `<tr class="${b.off ? "is-off" : ""}">
-      <td><label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label></td>
-      <td><div class="nm">${pic ? `<img src="${esc(pic)}" alt="">` : ""}<div><b>${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : ""}${b.duration ? `${b.duration} s` : "not recorded"}</small></div></div></td>
-      <td><span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span></td>
-      <td><div class="al">
+  $("slots").innerHTML = buffs.length ? `<div class="bgrid">${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.icon || b.full; return `<div class="bcard${b.off ? " is-off" : ""}">
+      <div class="bhead">
+        <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label>
+        ${pic ? `<img src="${esc(pic)}" alt="">` : "<span></span>"}
+        <div><b title="${esc(b.name)}">${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : "no hotkey · "}${b.duration ? `${b.duration} s` : "not recorded"}</small></div>
+        <span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span>
+      </div>
+      <div class="bmid">
         <div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (BWatcher)")}</div>
         <div class="al2"><label title="Countdown before it runs out">Count <select data-count="${i}">${COUNT_CHOICES.map((v) => `<option value="${v}" ${Number(b.countAt ?? COUNT_DEFAULT) === v ? "selected" : ""}>${v ? v + " s" : "off"}</option>`).join("")}</select></label>
         <label title="The alert stops after this long (off: until the buff is back)">Stop <select data-f="alertStop" data-i="${i}">${[0, 10, 20, 30, 60, 120, 300].map((v) => `<option value="${v}" ${c.stop === v ? "selected" : ""}>${v ? v + " s" : "never"}</option>`).join("")}</select></label></div>
-      </div></td>
-      <td><div class="acts">
+      </div>
+      <div class="acts">
         <button type="button" class="iconbtn${rec?.i === i ? " primary" : ""}" data-rec="${i}" title="${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"}" aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
         <button type="button" data-cast="${i}" title="Cast this buff in the game, press this, then click its icon in the watched area">Casted</button>
         <button type="button" class="iconbtn" data-test="${i}" title="Test icon: find it now, check its frames and what time each one means" aria-label="Test icon">${ico.target}</button>
         <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
         <button type="button" class="iconbtn" data-folder="${i}" title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
         <button type="button" class="iconbtn danger" data-del="${i}" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">${ico.trash}</button>
-      </div></td></tr>${openSet.has(i) ? `<tr class="bset"><td></td><td colspan="4"><div class="grid">
+      </div>${openSet.has(i) ? `<div class="bset">
         <label>Hotkey <input data-hk="${i}" readonly value="${esc(c.key === " " ? "Space" : c.key)}" placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it."></label>
         <label>Sound <select data-f="sound" data-i="${i}">${TONES().map(([k, l]) => `<option value="${k}" ${c.tone === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Voice <select data-f="voiceName" data-i="${i}">${voiceOptions(c.voiceName)}</select></label>
         <label>Pitch <input type="range" data-f="pitch" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.pitch}"></label>
         <label>Speed <input type="range" data-f="rate" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.rate}"></label>
         <button type="button" data-try="${i}">Test alert</button>
-      </div></td></tr>` : ""}`; }).join("")}</tbody></table>` : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
+      </div>` : ""}</div>`; }).join("")}</div>` : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
 }
 function drawPresets() {
   $("preset").innerHTML = state.presets.map((p) => `<option value="${esc(p.id)}" ${p.id === state.active ? "selected" : ""}>${esc(p.name)}</option>`).join("");

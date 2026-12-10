@@ -186,11 +186,12 @@ function loadBuffs() {
 function pickBuff() {
   const b = PRESET_BUFFS[Number($("pvBuff").value) || 0];
   values.buff = b?.name || "Buff"; values.iconSrc = b?.icon || b?.full || "";
-  if (b?.hotkey) values.key = b.hotkey === " " ? "Space" : b.hotkey;
+  // each buff its own hotkey (none set: "?"), never the one of the buff shown before
+  if (b) values.key = !b.hotkey ? "?" : b.hotkey === " " ? "Space" : b.hotkey;
   if (values.iconSrc) { const im = new Image(); im.crossOrigin = "anonymous"; im.src = values.iconSrc; values.iconImg = im; } else values.iconImg = null;
   changed();
 }
-try { const c = JSON.parse(localStorage.getItem("msc.buffWatch.recCfg.v1") || "{}"); if (c.key) values.key = c.key === " " ? "Space" : c.key; } catch {}
+try { const c = JSON.parse(localStorage.getItem("msc.buffWatch.recCfg.v1") || "{}"); if (c.key && !PRESET_BUFFS.length) values.key = c.key === " " ? "Space" : c.key; } catch {}
 addEventListener("storage", (e) => { if (e.key === "msc.buffWatch.v5") loadBuffs(); });
 
 // ---- form <-> design ----
