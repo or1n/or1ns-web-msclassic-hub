@@ -997,7 +997,7 @@ function checkBuff(b, i) {
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
-        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (b.tplW) rememberSize(b.tplW); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
         const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
@@ -1015,10 +1015,12 @@ function checkBuff(b, i) {
 const lastSize = {}, sizeTried = {}, sweepDone = {};
 // Every buff icon is the same size on screen, and that size only depends on the game window size: one size per capture size,
 // kept for good, so a known game size is recognised at once and the first buff found sets the size for all the others.
-const SIZE_KEY = "msc.buffWatch.iconSize.v1"; let SIZES = {}; try { SIZES = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch {}
+const SIZE_KEY = "msc.buffWatch.iconScale.v1"; let SIZES = {}; try { SIZES = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch {}
 const sizeKey = () => `${SW()}x${SH()}`;
-function useSize(w) { for (const b of preset().buffs) { b.tplW = w; b.tplVW = SW(); delete scan[b.name]; delete sweepDone[b.name]; } }
-function rememberSize(w) { if (SIZES[sizeKey()] === w) return; SIZES[sizeKey()] = w; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} useSize(w); save(); }
+// Each recording was cropped at its own size, so what all buffs share is the scale (icon on screen / icon in the recording).
+const recW = (b) => TPL[b.name]?.[0]?.w || b.px || 0;
+function useSize(k) { for (const b of preset().buffs) { const r = recW(b); if (!r) continue; b.tplW = Math.max(8, Math.round(r * k)); b.tplVW = SW(); delete scan[b.name]; delete sweepDone[b.name]; } }
+function rememberSize(b) { const r = recW(b); if (!r || !b.tplW) return; const k = Math.round(b.tplW / r * 1000) / 1000; if (SIZES[sizeKey()] && !b.castW) return;   // the first buff found (or one set up by clicking it) sets the scale SIZES[sizeKey()] = k; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} for (const o of preset().buffs) if (o !== b && !o.castW) { const ro = recW(o); if (ro) { o.tplW = Math.max(8, Math.round(ro * k)); o.tplVW = SW(); } } save(); }
 // Setup per buff: cast it in the game, press "Casted", click its icon in the watched area. The icon's size and place are
 // found around the click from the recorded frames, kept for the buff, and then watched all the time.
 let pendingCast = null;
