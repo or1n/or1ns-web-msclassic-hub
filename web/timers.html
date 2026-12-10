@@ -1036,9 +1036,12 @@ async function tick() {
   busy = true;
   if (!rec && unchanged() && t0 - lastFull < 1000 && preset().buffs.every((b) => b.off || b.tplW || !TPL[b.name] || Date.now() - (sweepDone[b.name] || 0) < 30000)) { perf.skipped++; busy = false; return; }
   lastFull = t0;
+  // a map change fades the screen to black for a moment: every buff keeps its state, nothing is judged or learned meanwhile
+  if (screenDark()) { const now = Date.now(); for (const k of Object.keys(was)) if (was[k]) seenAt[k] = now; for (const t of Object.values(TRK)) t.lastAt = now; lastDarkAt = now; perf.dark = (perf.dark || 0) + 1; busy = false; perf.ms += performance.now() - t0; return; }
   try {
     const buffs = preset().buffs;
     for (let i = 0; i < buffs.length; i++) try { checkBuff(buffs[i], i); } catch (e) { console.warn(e); setStatus(i, "grey", "error: " + e.message); }
+    try { eliminate(buffs); } catch (e) { console.warn(e); }
     if (buffs.some((b, i) => !b.off && !was[i])) diagSnap();
   } catch (e) { console.warn(e); } finally { busy = false; perf.ms += performance.now() - t0; }
 }
@@ -1081,6 +1084,9 @@ function checkBuff(b, i) {
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
         setStatus(i, "on", (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + ` · ${Math.round(hit.s * 100)}%`);
         was[i] = true;
+        followSure(b, i, hit, tpls);
+      } else if (followOn(b, i)) {
+        // not matched by the recording, but followed by its own live picture (see "learning from the game")
       } else if (was[i] && Date.now() - (seenAt[i] || 0) >= GONE_MS) {
         setStatus(i, "gone", "recast"); lastSec[i] = null; was[i] = false; pos[i] = null;
         recast(b.name, i);
@@ -1091,6 +1097,103 @@ function checkBuff(b, i) {
   }
 }
 const lastSize = {}, sizeTried = {}, sweepDone = {};
+
+// ---- learning from the game, without help ----
+// Every buff that is up is followed second by second, and a picture of it is kept each second. When the buff runs out, the
+// time of each picture is known exactly (seconds before the end), so the pictures go to the buff's own live recording
+// (data/buffwatch/recordings/<date>_<buff>-live). Once that recording covers 80% of the buff, it replaces the old one: the
+// buff is then matched by pictures from this very screen (its size, background, filter and colours).
+//  - Found for sure (90%+), the recording gives the time; a buff the recording no longer fits is followed by its own last
+//    live picture along the row (icons shift when another buff ends), and a missing buff takes the free slot that fits it best
+//    (elimination).
+//  - Error checks: a cycle seen from the cast gives the true length; a recast before the end (the icon turns fresh) drops the
+//    old cycle; a loss when every buff vanishes at once (map change, loading screen, minimised) is not an end; a cycle whose
+//    length differs more than 10% from the known one is dropped; a short glitch (under 3.5 s) is bridged.
+let shareAt = 0, lastDarkAt = 0, lumaBase = 0;
+// The watched area's brightness (every 5th pixel), against its usual level: under 55% of it, or near black, is a map change.
+function screenDark() {
+  let sum = 0, n = 0; for (let q = 0; q < NG.length; q += 15) { sum += NG[q] + NG[q + 1] + NG[q + 2]; n++; }
+  const l = sum / n / 3; if (!lumaBase) { lumaBase = l; return l < 20; }
+  const dark = l < 20 || l < lumaBase * .55;
+  if (!dark) lumaBase = lumaBase * .98 + l * .02;   // the usual level follows slow changes (a darker map), not a sudden fade
+  return dark;
+}
+const TRK = {}, PEND = {};
+const pitchOf = (w) => { const xs = Object.values(pos).filter(Boolean).map((p) => p.x).sort((a, b) => a - b); let d = 0; for (let k = 1; k < xs.length; k++) { const g = xs[k] - xs[k - 1]; if (g >= w * .8 && (!d || g < d)) d = g; } return d || w + 1; };
+function livePatch(x, y, w) { const g = new Float32Array(w * w * 3); for (let j = 0; j < w; j++) { const r = ((y + j) * NW + x) * 3; g.set(NG.subarray(r, r + w * 3), j * w * 3); } return { f: "live", w, g, m: new Uint8Array(w * w).fill(1) }; }
+function shot(x, y, w) { const c = document.createElement("canvas"); c.width = c.height = w * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(nat, x, y, w, w, 0, 0, w * 4, w * 4); return c.toDataURL("image/png"); }
+function trkUpdate(t, x, y) {
+  const now = Date.now(); t.pos = { x, y }; t.prev = livePatch(x, y, t.w); t.lastAt = now;
+  if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; t.shots.push({ at: now, png: shot(x, y, t.w) }); }
+}
+const freshAppear = (i) => shareAt && Date.now() - shareAt > 5000 && Date.now() - (seenAt[i] || 0) > 5000;
+function trkStart(b, i, x, y, fresh) {
+  const p = PEND[i];
+  if (p && Date.now() - p.endAt < 3500) { delete PEND[i]; if (!fresh) { TRK[i] = p; trkUpdate(p, x, y); return p; } p.dropped = "recast"; }   // a glitch: the same cycle goes on
+  const t = TRK[i] = { firstAt: Date.now(), fresh, w: b.tplW, shots: [], lastShot: 0, pos: { x, y } }; trkUpdate(t, x, y); return t;
+}
+function followSure(b, i, hit, tpls) {
+  const left = tpls[hit.k].left, dur = b.liveDur || b.duration || 0, look = dur && left >= dur - 6;
+  let t = TRK[i];
+  if (t && t.w !== b.tplW) { delete TRK[i]; t = null; }
+  if (t && look && Date.now() - t.firstAt > 15000) { delete TRK[i]; t = null; perf.recasts = (perf.recasts || 0) + 1; }   // recast early: the old cycle is not a full one
+  if (!t) t = trkStart(b, i, hit.x, hit.y, freshAppear(i) || look); else trkUpdate(t, hit.x, hit.y);
+  t.sureLeft = left; t.sureAt = Date.now();
+}
+function followOn(b, i) {
+  const t = TRK[i]; if (!t || !NG || t.w !== b.tplW) return false;
+  const now = Date.now(), w = t.w, pitch = pitchOf(w); let best = { s: -1 };
+  for (let y = Math.max(0, t.pos.y - 2); y <= Math.min(NH - w, t.pos.y + 2); y++) for (let x = Math.max(0, t.pos.x - pitch - 3); x <= Math.min(NW - w, t.pos.x + pitch + 3); x++) {
+    const sc = nccAt(t.prev, x, y); if (sc > best.s) best = { s: sc, x, y };
+  }
+  if (best.s >= .85 && !Object.entries(pos).some(([j, p]) => +j !== i && p && Math.abs(p.x - best.x) < w / 2 && Math.abs(p.y - best.y) < w / 2)) {
+    trkUpdate(t, best.x, best.y); pos[i] = { x: best.x, y: best.y }; seenAt[i] = now; if (!was[i]) upSince[i] = now; was[i] = true; window.__lastSeen = now; endAlert(i);
+    const dur = b.liveDur || b.duration || 0, left = t.fresh && dur ? dur - (now - t.firstAt) / 1000 : t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null;
+    setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
+    return true;
+  }
+  if (now - t.lastAt < 2500) return true;   // a moment hidden (blink, something drawn over it): keep it
+  delete TRK[i]; t.endAt = t.lastAt; PEND[i] = t; setTimeout(() => finishCycle(b, i, t), 3600);
+  return false;
+}
+async function finishCycle(b, i, t) {
+  if (PEND[i] === t) delete PEND[i];
+  if (t.dropped || t.shots.length < 10) return;
+  if (Math.abs(lastDarkAt - t.endAt) < 4000 || (window.__lastSeen || 0) < t.endAt + 1500) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
+  const end = t.endAt + 500, seen = Math.round((end - t.firstAt) / 1000);
+  let dur = b.liveDur || 0;
+  if (t.fresh) { if (dur && Math.abs(seen - dur) > dur * .1) { perf.dropped = (perf.dropped || 0) + 1; return; } dur = dur || seen; b.liveDur = dur; }
+  if (!dur) return;   // the true length is learned from a cycle seen from its cast first
+  const ses = b.liveSession ??= `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}_${(b.name || "").replace(/[^A-Za-z0-9]+/g, "-")}-live`;
+  b.liveW = t.w; b.liveVW = SW(); save();
+  for (const sh of t.shots) { const since = Math.round(dur - (end - sh.at) / 1000); if (since < 0 || since >= dur) continue; await postJson("/api/buffwatch/frame", { session: ses, file: `f${String(since).padStart(4, "0")}_${since}.0s.png`, png: sh.png }); }
+  perf.cycles = (perf.cycles || 0) + 1;
+  const have = ((await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || []).length;
+  b.liveCover = Math.round(have / dur * 100); save(); drawBuffs();
+  if (have >= dur * .8 && b.session !== ses) {
+    b.session = ses; b.duration = dur; b.recVW = SW(); delete TPL[b.name]; for (const k of Object.keys(SCALED)) if (k.startsWith(b.name + "@")) delete SCALED[k];
+    b.tplW = t.w; save(); drawBuffs(); banner(`${b.name}: learned its own recording from the game (${dur} s, ${have} pictures)`);
+  }
+}
+// A buff not found by its recording takes the free slot in the row that fits it best (only slots holding an icon, only fits of 65%+).
+function eliminate(buffs) {
+  const known0 = Object.values(pos).filter(Boolean); if (!known0.length) return;
+  const miss = buffs.map((b, i) => i).filter((i) => !buffs[i].off && !was[i] && !TRK[i] && buffs[i].tplW && Array.isArray(TPL[buffs[i].name]));
+  if (!miss.length) return;
+  const w0 = buffs[miss[0]].tplW, pitch = pitchOf(w0), y = known0[0].y, x0 = Math.min(...known0.map((p) => p.x)), slots = [];
+  for (let n = -8; n <= 8; n++) { const x = x0 + n * pitch; if (x < 0 || x > NW - w0 || y > NH - w0) continue; if (known0.some((p) => Math.abs(p.x - x) < pitch / 2)) continue; if (patchVar(x + 3, y + 3, w0 - 6) / ((w0 - 6) ** 2) < 300) continue; slots.push(x); }
+  if (!slots.length) return;
+  const pairs = [];
+  for (const i of miss) { const b = buffs[i], tpls = atSize(b.name, TPL[b.name], b.tplW); for (const x of slots) { const r = searchTpl(tpls, { x, y }, lastK[i] || 0); if (r.s >= .45) pairs.push({ i, s: r.s, x: r.x, y: r.y }); } }
+  for (let k = pairs.length - 1; k >= 0; k--) if (pairs[k].s < .65) pairs.splice(k, 1);
+  pairs.sort((a, c) => c.s - a.s); const usedI = new Set(), usedX = [];
+  for (const p of pairs) {
+    if (usedI.has(p.i) || usedX.some((x) => Math.abs(x - p.x) < pitch / 2)) continue; usedI.add(p.i); usedX.push(p.x);
+    const b = buffs[p.i], now = Date.now();
+    trkStart(b, p.i, p.x, p.y, freshAppear(p.i)); pos[p.i] = { x: p.x, y: p.y }; seenAt[p.i] = now; upSince[p.i] = now; was[p.i] = true; endAlert(p.i);
+    setStatus(p.i, "on", `up · by elimination ${Math.round(p.s * 100)}%`);
+  }
+}
 // Every buff icon is the same size on screen, and that size only depends on the game window size: one size per capture size,
 // kept for good, so a known game size is recognised at once and the first buff found sets the size for all the others.
 const SIZE_KEY = "msc.buffWatch.iconScale.v1"; let SIZES = {}; try { SIZES = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch {}
@@ -1098,8 +1201,9 @@ const sizeKey = () => `${SW()}x${SH()}`;
 // Each recording was cropped at its own size, so what all buffs share is the scale (icon on screen / icon in the recording).
 // The first buff found (or one set up by clicking it) sets the scale.
 const recW = (b) => TPL[b.name]?.[0]?.w || b.px || 0;
-function useSize(k) { for (const b of preset().buffs) { const r = recW(b); if (!r) continue; b.tplW = Math.max(8, Math.round(r * k)); b.tplVW = SW(); delete scan[b.name]; delete sweepDone[b.name]; } }
-function rememberSize(b) { const r = recW(b); if (!r || !b.tplW) return; const k = Math.round(b.tplW / r * 1000) / 1000; if (SIZES[sizeKey()] && !b.castW) return; SIZES[sizeKey()] = k; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} for (const o of preset().buffs) if (o !== b && !o.castW) { const ro = recW(o); if (ro) { o.tplW = Math.max(8, Math.round(ro * k)); o.tplVW = SW(); } } save(); }
+function useSize(k) { for (const b of preset().buffs) { const r = recW(b); if (!r) continue; b.tplW = b.recVW === SW() ? r : Math.max(8, Math.round(r * k));   // a recording learned from this screen is at its size already
+    b.tplVW = SW(); delete scan[b.name]; delete sweepDone[b.name]; } }
+function rememberSize(b) { const r = recW(b); if (!r || !b.tplW || b.recVW === SW()) return; const k = Math.round(b.tplW / r * 1000) / 1000; if (SIZES[sizeKey()] && !b.castW) return; SIZES[sizeKey()] = k; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} for (const o of preset().buffs) if (o !== b && !o.castW && o.recVW !== SW()) { const ro = recW(o); if (ro) { o.tplW = Math.max(8, Math.round(ro * k)); o.tplVW = SW(); } } save(); }
 // Setup per buff: cast it in the game, press "Casted", click its icon in the watched area. The icon's size and place are
 // found around the click from the recorded frames, kept for the buff, and then watched all the time.
 let pendingCast = null;
@@ -1177,7 +1281,7 @@ function showPerf() {
   const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs;
   const full = perf.looks - perf.skipped;
   el.textContent = `${SW()}×${SH()} · ${useProc ? `${fps.toFixed(1)} frames a second from the capture` : "read from the video (this browser cannot read the capture directly)"} · `
-    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches`;
+    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches · ${perf.cycles || 0} buff cycles recorded from the game${perf.dropped ? `, ${perf.dropped} dropped (screen change or wrong length)` : ""}`;
   Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 
@@ -1563,7 +1667,7 @@ $("share").addEventListener("click", async () => {
     if (SIZES[sizeKey()]) useSize(SIZES[sizeKey()]); else for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
-    loop = bgTimer.every(tick, TICK_MS);
+    shareAt = Date.now(); loop = bgTimer.every(tick, TICK_MS);
   } catch { banner("Sharing was not started"); }
 });
 // ends the screen share completely: the capture, the video element and the watch loop
