@@ -41,6 +41,8 @@ const LAB = join(APPS, "scroll-lab");
 const COMPASS = join(APPS, "market-compass");
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 const db = openDb(join(DATA, "msclassic.db"));
+// ClassicRank fashion (worn Cash Shop items): read at start, then every hour
+import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
 const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
 const PORT = Number(process.env.PORT) || 8770;

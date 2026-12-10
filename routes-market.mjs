@@ -6,6 +6,22 @@ import { categoryFor } from "./lib/categories.mjs";
 import { fitCalibration } from "./lib/market-calibration.mjs";
 import { getPrefs, setPref } from "./lib/prefs-file.mjs";
 import { buildInflation } from "./lib/market-inflation.mjs";
+import { refreshWorn, wornByGameId, saveFashionPage } from "./lib/classicrank.mjs";
+import { cashInsights } from "./lib/cash-insights.mjs";
+import { readFileSync } from "node:fs";
+
+// what the active NX Portfolio profile holds, so the market knows it too
+export function activeHoldings(DATA) {
+  // the NX Portfolio keeps your data in your user folder; the hub's copy is the fallback
+  const dirs = [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "MSClassicSuite", "nx-portfolio"), join(DATA, "cash-portfolio-market")].filter(Boolean);
+  for (const dir of dirs) {
+    try {
+      const prof = JSON.parse(readFileSync(join(dir, "profiles.json"), "utf8")).active;
+      return JSON.parse(readFileSync(join(dir, "profiles", prof, "portfolio.json"), "utf8")).holdings || [];
+    } catch { /* next */ }
+  }
+  return [];
+}
 const CAL = { at: 0, data: null }, INF = { at: 0, data: null };
 
 const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale", "sinState", "labState", "gender"]);
@@ -37,6 +53,12 @@ function imageExt(buf) {
 
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
   const json = async () => { try { return JSON.parse(await readBody(req)); } catch { return null; } };
+
+  // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
+  if (req.method === "GET" && p === "/api/cash-insights") return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA) }));
+  if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
+  if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
+  if (req.method === "POST" && p === "/api/classicrank/refresh") return send(req, res, 200, await refreshWorn(db, { force: url.searchParams.get("force") === "1" }));
 
   // Price points from a list page (usual price, listed, sold, trend, last seen). Partial reads are fine.
   if (req.method === "POST" && p === "/api/price-points") {
