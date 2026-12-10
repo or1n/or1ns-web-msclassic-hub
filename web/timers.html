@@ -770,8 +770,12 @@ let NG = null, NW = 0, NH = 0;
 function takeNative() {
   const vw = SW(), vh = SH(); if (!vw) return false;
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
-  NW = Math.max(1, Math.round(sw * HALF)); NH = Math.max(1, Math.round(sh * HALF));
-  nat.width = NW; nat.height = NH; nctx.drawImage(SRC(), x0, y0, sw, sh, 0, 0, NW, NH);
+  // a window bigger than the game's own 1366 px (Windows display scaling, a 4K screen) is read at the game's size: the icons then
+  // have the size and look they were recorded at, and each look costs the same. Shrunk with averaging (sharp, not smeared).
+  const RS = Math.min(1, 1366 / vw);
+  NW = Math.max(1, Math.round(sw * RS)); NH = Math.max(1, Math.round(sh * RS));
+  if (nat.width !== NW || nat.height !== NH) { nat.width = NW; nat.height = NH; }
+  nctx.imageSmoothingEnabled = true; nctx.imageSmoothingQuality = "high"; nctx.drawImage(SRC(), x0, y0, sw, sh, 0, 0, NW, NH);
   const d = nctx.getImageData(0, 0, NW, NH).data; NG = new Float32Array(NW * NH * 3);
   for (let i = 0; i < NW * NH; i++) { NG[i * 3] = d[i * 4]; NG[i * 3 + 1] = d[i * 4 + 1]; NG[i * 3 + 2] = d[i * 4 + 2]; }
   buildIntegrals();
