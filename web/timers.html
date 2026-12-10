@@ -971,7 +971,17 @@ async function tick() {
   try {
     const buffs = preset().buffs;
     for (let i = 0; i < buffs.length; i++) try { checkBuff(buffs[i], i); } catch (e) { console.warn(e); setStatus(i, "grey", "error: " + e.message); }
+    if (buffs.some((b, i) => !b.off && !was[i])) diagSnap();
   } catch (e) { console.warn(e); } finally { busy = false; perf.ms += performance.now() - t0; }
+}
+// Troubleshooting: while a buff is not found, the exact watched area (as matched) is saved to the hub every 15 s, one file
+// that is overwritten (data/buffwatch/recordings/_diag/area.png), with what each buff scored, to test the matching against.
+let diagAt = 0;
+function diagSnap() {
+  if (Date.now() - diagAt < 15000 || !NW) return; diagAt = Date.now();
+  postJson("/api/buffwatch/frame", { session: "_diag", file: "area.png", png: nat.toDataURL("image/png") });
+  const info = preset().buffs.map((b, i) => ({ name: b.name, tplW: b.tplW, rec: recW(b), best: best[i], pos: pos[i] || null, up: !!was[i] }));
+  postJson("/api/appstate", { app: "buff-watch-diag", key: "last", value: JSON.stringify({ at: new Date().toISOString(), NW, NH, vw: SW(), vh: SH(), info }) });
 }
 function checkBuff(b, i) {
   {
