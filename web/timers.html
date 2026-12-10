@@ -1018,9 +1018,10 @@ const lastSize = {}, sizeTried = {}, sweepDone = {};
 const SIZE_KEY = "msc.buffWatch.iconScale.v1"; let SIZES = {}; try { SIZES = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch {}
 const sizeKey = () => `${SW()}x${SH()}`;
 // Each recording was cropped at its own size, so what all buffs share is the scale (icon on screen / icon in the recording).
+// The first buff found (or one set up by clicking it) sets the scale.
 const recW = (b) => TPL[b.name]?.[0]?.w || b.px || 0;
 function useSize(k) { for (const b of preset().buffs) { const r = recW(b); if (!r) continue; b.tplW = Math.max(8, Math.round(r * k)); b.tplVW = SW(); delete scan[b.name]; delete sweepDone[b.name]; } }
-function rememberSize(b) { const r = recW(b); if (!r || !b.tplW) return; const k = Math.round(b.tplW / r * 1000) / 1000; if (SIZES[sizeKey()] && !b.castW) return;   // the first buff found (or one set up by clicking it) sets the scale SIZES[sizeKey()] = k; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} for (const o of preset().buffs) if (o !== b && !o.castW) { const ro = recW(o); if (ro) { o.tplW = Math.max(8, Math.round(ro * k)); o.tplVW = SW(); } } save(); }
+function rememberSize(b) { const r = recW(b); if (!r || !b.tplW) return; const k = Math.round(b.tplW / r * 1000) / 1000; if (SIZES[sizeKey()] && !b.castW) return; SIZES[sizeKey()] = k; try { localStorage.setItem(SIZE_KEY, JSON.stringify(SIZES)); } catch {} for (const o of preset().buffs) if (o !== b && !o.castW) { const ro = recW(o); if (ro) { o.tplW = Math.max(8, Math.round(ro * k)); o.tplVW = SW(); } } save(); }
 // Setup per buff: cast it in the game, press "Casted", click its icon in the watched area. The icon's size and place are
 // found around the click from the recorded frames, kept for the buff, and then watched all the time.
 let pendingCast = null;
