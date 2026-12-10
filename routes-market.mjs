@@ -8,6 +8,8 @@ import { getPrefs, setPref } from "./lib/prefs-file.mjs";
 import { buildInflation } from "./lib/market-inflation.mjs";
 import { refreshWorn, wornByGameId, saveFashionPage } from "./lib/classicrank.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
+import { marketByType } from "./lib/market-by-type.mjs";
+import { scrollUsage } from "./lib/scroll-usage.mjs";
 import { readFileSync } from "node:fs";
 import { suiteRoot } from "../../../shared/node/userdir.mjs";
 
@@ -30,6 +32,7 @@ export function jobOpenUrl(job) {
   const p = job.params || {};
   let base = null;
   if (["list-prices", "page", "equip-db", "meso-price"].includes(job.kind)) base = p.url;
+  if (job.kind === "cozy-history") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
   if (job.kind === "mesowatch-scan") base = "https://meso.watch/";
   if (job.kind === "card-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
@@ -54,6 +57,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "GET" && p === "/api/cash-insights") return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA) }));
+  if (req.method === "GET" && p === "/api/market-by-type") return send(req, res, 200, { types: marketByType(db) });
+  if (req.method === "GET" && p === "/api/scroll-usage") return send(req, res, 200, scrollUsage(db));
   if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
   if (req.method === "POST" && p === "/api/classicrank/refresh") return send(req, res, 200, await refreshWorn(db, { force: url.searchParams.get("force") === "1" }));

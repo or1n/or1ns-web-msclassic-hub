@@ -233,6 +233,25 @@ async function renderCrates() {
   drawC(); drawI(); bindSort($("#cr-table"), sc, drawC); bindSort($("#ci-table"), si, drawI);
 }
 
+// Market: the whole market per item type, every Cash Shop item with what the hub knows of it (worn, sold, volume, NX rate, forecast),
+// what one crate is worth, and which scrolls the sold equips show were used.
+async function renderMarket() {
+  const host = $("#view-market"); host.innerHTML = tile("Market", '<p class="empty">Reading the hub…</p>');
+  const [t, ci, su] = await Promise.all([get("/api/market-by-type"), get("/api/cash-insights"), get("/api/scroll-usage")].map((p) => p.catch(() => null)));
+  const pctc = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v}%`);
+  host.innerHTML = tile("By item type", '<div id="mk-types"></div>', { sub: "Every listing and sale cozy.markets has seen, per type. Volume = sold × usual price; sell-through = sold ÷ listed." })
+    + (ci ? tile("Crates", '<div id="mk-crates"></div>', { sub: `What one crate is worth on average (drop rate × price now) against its NX price at ${fmt(Math.round(ci.nx_rate))} meso per NX, the median of the items sold for NX.` }) : "")
+    + (ci ? tile("Cash Shop items", '<div id="mk-cash"></div>', { sub: `Worn = characters wearing it (ClassicRank; a worn copy can never be traded). Sold ever = the highest of cozy.markets and meso.watch. Forecast = 30 days, its own trend pulled half way to the Cash Shop average (${pctc(Math.round(ci.avg_growth_d * 1000) / 10)} a day). Advice compares it with the average item.` }) : "")
+    + (su ? tile("Scrolls used on sold equips", '<div id="mk-scrolls"></div>', { sub: `From ${fmt(su.sales_read)} sales with stats: slots used, and the stat the base item never has split into the most likely scroll tiers.` }) : "");
+  const st = { key: "volume", dir: -1 }, sc = { key: "ev_ratio", dir: -1 }, si = { key: "score", dir: -1 }, ss = { key: "used", dir: -1 };
+  const dT = () => { $("#mk-types").innerHTML = table({ sort: st, rows: t?.types || [], columns: [{ key: "type", label: "Type" }, { key: "items", label: "Items", num: true }, { key: "listed", label: "Listed ever", num: true, cell: (r) => fmt(r.listed) }, { key: "sold", label: "Sold ever", num: true, cell: (r) => fmt(r.sold) }, { key: "sell_through", label: "Sell-through", num: true, cell: (r) => (r.sell_through == null ? "—" : r.sell_through + "%") }, { key: "volume", label: "Volume", num: true, cell: (r) => meso(r.volume) }, { key: "volume_share", label: "Share", num: true, cell: (r) => r.volume_share + "%" }] }); };
+  const dC = () => { if (ci) $("#mk-crates").innerHTML = table({ sort: sc, rows: ci.crates, columns: [{ key: "name", label: "Crate", cell: (r) => esc(r.name + (r.label ? ` (${r.label})` : "")) }, { key: "price_nx", label: "NX", num: true, cell: (r) => fmt(r.price_nx) }, { key: "ev_meso", label: "Worth of one", num: true, cell: (r) => meso(r.ev_meso) }, { key: "cost_meso", label: "NX in meso", num: true, cell: (r) => (r.cost_meso ? meso(r.cost_meso) : "—") }, { key: "ev_ratio", label: "Worth ÷ cost", num: true, cell: (r) => (r.ev_ratio == null ? "—" : `<span class="${r.ev_ratio >= 1 ? "up" : "down"}">${r.ev_ratio}×</span>`) }] }); };
+  const dI = () => { if (ci) $("#mk-cash").innerHTML = table({ sort: si, rows: ci.items.filter((x) => x.price), columns: [{ key: "name", label: "Item", cell: (r) => esc(r.name) + (r.held ? ` <span class="pill pill--ok" title="In your NX Portfolio">×${r.held.qty}</span>` : "") }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "worn", label: "Worn", num: true, cell: (r) => fmt(r.worn ?? "—") }, { key: "worn_7d", label: "Worn 7d", num: true, cell: (r) => fmt(r.worn_7d ?? "—") }, { key: "sold_total", label: "Sold ever", num: true, cell: (r) => fmt(r.sold_total ?? "—") }, { key: "listed_now", label: "Listed ever", num: true, cell: (r) => fmt(r.listed_now ?? "—") }, { key: "volume", label: "Volume", num: true, cell: (r) => (r.volume ? meso(r.volume) : "—") }, { key: "nx_rate", label: "Meso/NX", num: true, cell: (r) => (r.nx_rate ? fmt(Math.round(r.nx_rate)) + (r.nx_deal && r.nx_deal !== "fair" ? ` <span class="small">${esc(r.nx_deal)}</span>` : "") : "—") }, { key: "predict_pct", label: "30 days", num: true, cell: (r) => pctc(r.predict_pct) }, { key: "score", label: "Advice", num: true, cell: (r) => `<span class="pill ${r.action === "buy" ? "pill--ok" : r.action === "sell" ? "pill--off" : ""}" title="score ${r.score}/100">${esc(r.action)}</span>` }] }); };
+  const dS = () => { if (su) $("#mk-scrolls").innerHTML = su.scrolls.length ? table({ sort: ss, rows: su.scrolls, columns: [{ key: "scroll", label: "Scroll" }, { key: "used", label: "Seen used", num: true }, { key: "on_items", label: "On items", num: true }] }) : '<p class="empty">No sold equips with stats yet: the cozy.markets history job adds them.</p>'; };
+  dT(); dC(); dI(); dS();
+  bindSort($("#mk-types"), st, dT); if (ci) { bindSort($("#mk-crates"), sc, dC); bindSort($("#mk-cash"), si, dI); } if (su) bindSort($("#mk-scrolls"), ss, dS);
+}
+
 // The scan panel for any table: how many rows, and the share of rows that have each field. A row that does not hold a field counts as complete.
 // The "Get missing data" button of a scan panel: what it fetches is set by `missing` (see the click handler in main()).
 function missingBtn(missing) { return missing ? `<button class="btn btn--sm" data-missing="${esc(missing)}" type="button">Get missing data</button>` : ""; }
@@ -321,7 +340,7 @@ async function renderHealth() {
 function switchView(v) {
   drawWikiNav(document.querySelector(".hub-tabs"), v, switchView);
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
-  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
+  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "market") renderMarket(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 // "Get missing data" on a scan panel: fetches what that panel is missing, or says where it comes from.

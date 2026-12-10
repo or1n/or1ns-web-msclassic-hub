@@ -3,7 +3,7 @@
 //   import { drawWikiNav } from "./wiki-nav.mjs";  drawWikiNav(document.querySelector(".hub-tabs"), "items", onPick);
 const GROUPS = [
   { id: "items", label: "Items", icon: "▤", parts: [
-    { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" },
+    { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
     { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }] },
   { id: "data", label: "Data", icon: "◔", parts: [
     { id: "reference", label: "Reference" }, { id: "health", label: "Data health" },
