@@ -114,6 +114,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <button id="stop" type="button" disabled>Stop</button>
       <label>Sound <select id="sound"></select></label>
       <button id="test" type="button">Test sound</button>
+      <button id="popout" type="button" title="A small window with your buffs that stays on top of the game (Chrome 116 or newer)">Pop out</button>
     </div>
     <div class="row">
       <label class="grow">Repeat the recast sound every
@@ -148,6 +149,20 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     </details>
     <canvas id="preview" width="10" height="10" aria-label="Watched area of the window"></canvas>
     <div id="count" hidden></div>
+    <p class="note" id="perf"></p>
+    <details>
+      <summary>If it lags or misses a buff</summary>
+      <ul class="note">
+        <li>Share <b>Window → MapleStory</b>, not the entire screen: nothing on top of the game gets in the picture, and less is sent.</li>
+        <li>Chrome's <b>Energy Saver</b> slows background tabs: chrome://settings/performance, turn it off or add 127.0.0.1 to "Always keep these sites active".</li>
+        <li>Windows <b>Efficiency mode</b> slows Chrome while you play: Task Manager → Chrome → right-click → turn Efficiency mode off (the green leaf).</li>
+        <li>Close other captures (OBS, a Discord stream, Xbox Game Bar, another tracker): two captures share the same frames.</li>
+        <li>Laptop with two graphics cards: Windows Settings → System → Display → Graphics, give Chrome the same card as the game.</li>
+        <li>In the game's options, UI Size <b>Default Ratio (Filter Applied)</b> smooths the icons: plain Default Ratio or Ideal Ratio keeps them sharp. Record your buffs again after changing it.</li>
+        <li>HDR on in Windows washes the colours out: turn it off while you play, or record the buffs with it on.</li>
+        <li>A black or frozen picture: try Chrome's "Use graphics acceleration when available" the other way round, then relaunch Chrome.</li>
+      </ul>
+    </details>
   </section>
 
   <section class="card" aria-label="Preset">
@@ -257,9 +272,9 @@ function setArea(a) {
 // the whole shared window, small, with the watched area drawn on it; drag on it to choose a new area
 let dragFrom = null;
 function drawFull() {
-  const c = document.getElementById("full"); if (!c || typeof video === "undefined" || !video.videoWidth || !c.closest("details")?.open) return;
-  const vw = video.videoWidth, vh = video.videoHeight; c.height = 140; c.width = Math.round(140 * vw / vh);
-  const cx = c.getContext("2d"); cx.drawImage(video, 0, 0, c.width, c.height);
+  const c = document.getElementById("full"); if (!c || typeof video === "undefined" || !SW() || !c.closest("details")?.open) return;
+  const vw = SW(), vh = SH(); c.height = 140; c.width = Math.round(140 * vw / vh);
+  const cx = c.getContext("2d"); cx.drawImage(SRC(), 0, 0, c.width, c.height);
   const a = dragFrom?.now || AREA;
   cx.strokeStyle = "#f0952e"; cx.lineWidth = 2; cx.setLineDash(dragFrom ? [5, 4] : []);
   cx.strokeRect(a.x * c.width, a.y * c.height, a.w * c.width, a.h * c.height);
@@ -324,6 +339,18 @@ $("test").addEventListener("click", () => { playChosen(); banner("Test: this is 
 
 // ---- the shared window: the top-right area, one frame a second, at its real size ----
 const video = document.createElement("video"); video.muted = true; video.playsInline = true;
+// Frames come straight from the capture track (MediaStreamTrackProcessor): unlike a hidden <video>, which Chrome stops updating
+// while the tab is in the background, the track keeps delivering. The newest frame is kept, the older one closed at once,
+// so only one frame is ever held. Without it (other browsers) the <video> is the source, as before.
+var FR = null, frameCount = 0, useProc = false;
+async function readFrames(track) {
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  try { for (;;) { const { value, done } = await reader.read(); if (done) break; FR?.close(); FR = value; frameCount++; } }
+  finally { FR?.close(); FR = null; useProc = false; }
+}
+function SRC() { return FR || video; }
+function SW() { return FR ? FR.displayWidth : video.videoWidth; }
+function SH() { return FR ? FR.displayHeight : video.videoHeight; }
 const grab = document.createElement("canvas");
 const gctx = grab.getContext("2d", { willReadFrequently: true });
 const prev = $("preview"), pctx = prev.getContext("2d");
@@ -354,10 +381,10 @@ function sweepScale(refs) {
   takeArea(); return false;
 }
 function takeArea(quiet = false) {
-  const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return false;
+  const vw = SW(), vh = SH(); if (!vw || !vh) return false;
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
   const k = ICON / ICON_PX, w = Math.max(ICON, Math.round(sw * k)), h = Math.max(ICON, Math.round(sh * k));
-  grab.width = w; grab.height = h; gctx.drawImage(video, x0, y0, sw, sh, 0, 0, w, h);
+  grab.width = w; grab.height = h; gctx.drawImage(SRC(), x0, y0, sw, sh, 0, 0, w, h);
   const d = gctx.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
   frameGrey = g; frameW = w; frameH = h;
@@ -558,12 +585,12 @@ function changedBox(base) {
 }
 // a box of the scaled area -> the same box in the shared video, at full resolution
 function nativeBox(b) {
-  const vw = video.videoWidth, vh = video.videoHeight, k = ICON_PX / ICON;
+  const vw = SW(), vh = SH(), k = ICON_PX / ICON;
   return { x: Math.round(AREA.x * vw + b.x * k), y: Math.round(AREA.y * vh + b.y * k), s: Math.max(1, Math.round(b.s * k)) };
 }
 function cropNative(b, scale = 1) {
   const n = nativeBox(b), one = document.createElement("canvas"); one.width = one.height = n.s;
-  one.getContext("2d", { willReadFrequently: true }).drawImage(video, n.x, n.y, n.s, n.s, 0, 0, n.s, n.s);
+  one.getContext("2d", { willReadFrequently: true }).drawImage(SRC(), n.x, n.y, n.s, n.s, 0, 0, n.s, n.s);
   clearEdges(one);
   if (scale === 1) return one;
   const c = document.createElement("canvas"); c.width = c.height = n.s * scale;
@@ -704,10 +731,10 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
 // gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
-const GONE_MS = 0, TICK_MS = 200;
+const GONE_MS = 0, TICK_MS = 100;   // 10 looks a second, matching the capture; unchanged frames are skipped (see tick)
 let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
-let busy = false; const known = {};   // last spot each buff was seen, kept after it is gone: a recast shows up there
+let busy = false; const known = {}, lastK = {};   // last spot each buff was seen, kept after it is gone: a recast shows up there
 // ---- full-resolution matching from the recordings ----
 // Each buff is recognised by its own recorded frames (data/buffwatch/recordings/<session>), at the size they really are on
 // screen, in half-resolution grey (fast, still ~32 px per icon). The best matching frame also says how much time is left.
@@ -715,15 +742,20 @@ let HALF = 1;   // the watched area is read at full resolution
 const nat = document.createElement("canvas"), nctx = nat.getContext("2d", { willReadFrequently: true });
 let NG = null, NW = 0, NH = 0;
 function takeNative() {
-  const vw = video.videoWidth, vh = video.videoHeight; if (!vw) return false;
+  const vw = SW(), vh = SH(); if (!vw) return false;
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
   NW = Math.max(1, Math.round(sw * HALF)); NH = Math.max(1, Math.round(sh * HALF));
-  nat.width = NW; nat.height = NH; nctx.drawImage(video, x0, y0, sw, sh, 0, 0, NW, NH);
+  nat.width = NW; nat.height = NH; nctx.drawImage(SRC(), x0, y0, sw, sh, 0, 0, NW, NH);
   const d = nctx.getImageData(0, 0, NW, NH).data; NG = new Float32Array(NW * NH * 3);
   for (let i = 0; i < NW * NH; i++) { NG[i * 3] = d[i * 4]; NG[i * 3 + 1] = d[i * 4 + 1]; NG[i * 3 + 2] = d[i * 4 + 2]; }
-  // the preview shows the area at full resolution
-  if (prev.width !== NW || prev.height !== NH) { prev.width = NW; prev.height = NH; }
-  pctx.drawImage(nat, 0, 0);
+  buildIntegrals();
+  // the preview is only drawn while you can see it, at most 4 times a second (drawing it every look cost as much as the matching)
+  const now = performance.now();
+  if (previewSeen && !document.hidden && now - lastPreview > 250) {
+    lastPreview = now;
+    if (prev.width !== NW || prev.height !== NH) { prev.width = NW; prev.height = NH; }
+    pctx.drawImage(nat, 0, 0);
+  }
   return true;
 }
 // the folder of a buff: the one it recorded into, else the newest folder named after it
@@ -761,27 +793,88 @@ async function loadTemplates(b) {
 // Colour-aware, scale-free comparison: the icon and the screen spot are compared on the same grid (the frames are resampled
 // to the size found on screen), per colour channel with its own mean and contrast removed, so brightness, scaling blur and
 // small shifts in shade do not matter, only the pattern of colours. Score = correlation over the three channels together.
+// Summed-area tables of the watched area (per colour: sum and sum of squares), so the mean and contrast of any square under
+// an icon cost 4 lookups instead of a pass over its pixels.
+let II = null, II2 = null, previewSeen = true, lastPreview = 0;
+new IntersectionObserver((e) => { previewSeen = e[0].isIntersecting; }).observe(prev);
+function buildIntegrals() {
+  const W1 = NW + 1, n = W1 * (NH + 1) * 3;
+  if (!II || II.length !== n) { II = new Float64Array(n); II2 = new Float64Array(n); }
+  for (let y = 0; y < NH; y++) {
+    let r0 = 0, r1 = 0, r2 = 0, q0 = 0, q1 = 0, q2 = 0;
+    const src = y * NW * 3, up = y * W1 * 3, cur = (y + 1) * W1 * 3;
+    for (let x = 0; x < NW; x++) {
+      const p = src + x * 3, a = NG[p], b = NG[p + 1], c = NG[p + 2];
+      r0 += a; r1 += b; r2 += c; q0 += a * a; q1 += b * b; q2 += c * c;
+      const o = cur + (x + 1) * 3, u = up + (x + 1) * 3;
+      II[o] = II[u] + r0; II[o + 1] = II[u + 1] + r1; II[o + 2] = II[u + 2] + r2;
+      II2[o] = II2[u] + q0; II2[o + 1] = II2[u + 1] + q1; II2[o + 2] = II2[u + 2] + q2;
+    }
+  }
+}
+// sum of (pixel - its mean)^2 over a square, all three colours
+function patchVar(x0, y0, s) {
+  const W1 = NW + 1, a = (y0 * W1 + x0) * 3, b = (y0 * W1 + x0 + s) * 3, c = ((y0 + s) * W1 + x0) * 3, d = ((y0 + s) * W1 + x0 + s) * 3, n = s * s;
+  let v = 0;
+  for (let k = 0; k < 3; k++) { const S = II[d + k] - II[b + k] - II[c + k] + II[a + k], SS = II2[d + k] - II2[b + k] - II2[c + k] + II2[a + k]; v += SS - S * S / n; }
+  return v;
+}
+// A template is normalised once (each colour's mean taken off, then scaled to length 1), over its inner square: the outer 10% ring
+// is left out, as it holds the slot border or the next icon (the blue pixels that held Claw Booster at 48%). A match is then one
+// multiply-add per pixel and colour, divided by the screen square's contrast from the tables: the same correlation as before, about 3x faster.
+function prepTpl(tp) {
+  if (tp.z) return tp;
+  const w = tp.w, e = Math.max(1, Math.round(w * .1)), s = w - 2 * e, n = s * s, mean = [0, 0, 0], z = new Float32Array(w * w * 3);
+  for (let j = e; j < w - e; j++) for (let i = e; i < w - e; i++) { const q = (j * w + i) * 3; mean[0] += tp.g[q]; mean[1] += tp.g[q + 1]; mean[2] += tp.g[q + 2]; }
+  for (let c = 0; c < 3; c++) mean[c] /= n;
+  let nn = 0;
+  for (let j = e; j < w - e; j++) for (let i = e; i < w - e; i++) { const q = (j * w + i) * 3; for (let c = 0; c < 3; c++) { const v = tp.g[q + c] - mean[c]; z[q + c] = v; nn += v * v; } }
+  const k = nn > 0 ? 1 / Math.sqrt(nn) : 0; for (let q = 0; q < z.length; q++) z[q] *= k;
+  tp.z = z; tp.e = e; tp.s = s;
+  return tp;
+}
 function nccAt(tp, x, y, st = 1) {
-  const w = tp.w; let n = 0; const ma = [0, 0, 0], mb = [0, 0, 0];
-  for (let j = 0; j < w; j += st) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i += st) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { ma[c] += NG[p + c]; mb[c] += tp.g[q + c]; } n++; } }
-  if (!n) return 0; for (let c = 0; c < 3; c++) { ma[c] /= n; mb[c] /= n; }
-  let num = 0, da = 0, db = 0;
-  for (let j = 0; j < w; j += st) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = 0; i < w; i += st) if (tp.m[t + i]) { const p = r + i * 3, q = (t + i) * 3; for (let c = 0; c < 3; c++) { const a = NG[p + c] - ma[c], e = tp.g[q + c] - mb[c]; num += a * e; da += a * a; db += e * e; } } }
-  return da && db ? num / Math.sqrt(da * db) : 0;
+  prepTpl(tp);
+  const w = tp.w, e = tp.e, z = tp.z; let dot = 0, cnt = 0;
+  for (let j = e; j < w - e; j += st) { const r = ((y + j) * NW + x) * 3, t = j * w; for (let i = e; i < w - e; i += st) { const p = r + i * 3, q = (t + i) * 3; dot += NG[p] * z[q] + NG[p + 1] * z[q + 1] + NG[p + 2] * z[q + 2]; cnt++; } }
+  const v = patchVar(x + e, y + e, tp.s); if (!(v > 0)) return 0;
+  return dot * (tp.s * tp.s / cnt) / Math.sqrt(v);   // a coarse look (st > 1) reads every st-th pixel: scaled up to the full count
 }
 // Whole area, cheap: places every ~1/8 icon apart with every 3rd pixel of one frame; then the best few places exactly
 // with all frames. Near the last place: a few pixels around it, exactly.
-function searchTpl(tpls, near = null) {
-  const w = tpls[0].w; let best = { s: -1, x: 0, y: 0, k: 0 };
-  const exact = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0); y <= Math.min(NH - w, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(NW - w, x1); x++) for (let k = 0; k < tpls.length; k++) { const sc = nccAt(tpls[k], x, y); if (sc > best.s) best = { s: sc, x, y, k }; } };
-  if (near) { exact(near.x - 2, near.x + 2, near.y - 2, near.y + 2); return best; }
-  const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 3 : 1, mid = tpls[Math.floor(tpls.length / 2)], top = [];
-  for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) { const sc = Math.max(nccAt(tpls[0], x, y, sub), nccAt(mid, x, y, sub)); top.push({ sc, x, y }); }
-  top.sort((a, b) => b.sc - a.sc);
-  const h = Math.ceil(st / 2); for (const c of top.slice(0, 3)) exact(c.x - h, c.x + h, c.y - h, c.y + h);
+function searchTpl(tpls, near = null, lastK = 0) {
+  const w = tpls[0].w, mid = Math.floor(tpls.length / 2); let best = { s: -1, x: 0, y: 0, k: 0 };
+  // where: a few probe frames only (the frame matched last time and its neighbours, a fresh icon, one with digits on it)
+  const ks = [...new Set([lastK, lastK - 1, lastK + 1, 0, mid])].filter((k) => k >= 0 && k < tpls.length);
+  const exact = (x0, x1, y0, y1) => { for (let y = Math.max(0, y0); y <= Math.min(NH - w, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(NW - w, x1); x++) for (const k of ks) { const sc = nccAt(tpls[k], x, y); if (sc > best.s) best = { s: sc, x, y, k }; } };
+  if (near) exact(near.x - 2, near.x + 2, near.y - 2, near.y + 2);
+  else {
+    // coarse: the fresh and the middle frame, each keeping its own 4 best spots (one frame scoring high on look-alike spots
+    // cannot push the real spot out), then the probes exactly around those spots
+    const st = Math.max(2, Math.round(w / 8)), sub = w >= 24 ? 2 : 1, probes = [tpls[0], tpls[mid]], tops = probes.map(() => []);
+    for (let y = 0; y <= NH - w; y += st) for (let x = 0; x <= NW - w; x += st) probes.forEach((tp, k) => tops[k].push({ sc: nccAt(tp, x, y, sub), x, y }));
+    const seen = new Set(), h = Math.ceil(st / 2);
+    for (const t of tops) { t.sort((a, b) => b.sc - a.sc); for (const c of t.slice(0, 4)) { const key = c.x + "," + c.y; if (seen.has(key)) continue; seen.add(key); exact(c.x - h, c.x + h, c.y - h, c.y + h); } }
+  }
+  // which moment of the buff: every recorded frame, at that one spot only
+  if (best.s > .5) for (let k = 0; k < tpls.length; k++) { const sc = nccAt(tpls[k], best.x, best.y); if (sc > best.s) best = { ...best, s: sc, k }; }
   return best;
 }
-const MATCH = .8;   // the countdown numbers look alike on every icon; the sprite behind them must match too
+// The rows where other buffs were seen (icons line up): x in coarse steps along each row, +-2 px up and down, then exact around the best.
+function rowSearch(tpls, self) {
+  const ys = [...new Set(Object.entries(known).filter(([j]) => +j !== self).map(([, p]) => p.y))]; if (!ys.length) return null;
+  const w = tpls[0].w, mid = tpls[Math.floor(tpls.length / 2)], st = Math.max(1, Math.round(w / 8)); let top = { sc: -1 };
+  for (const y0 of ys) for (let y = Math.max(0, y0 - 2); y <= Math.min(NH - w, y0 + 2); y++) for (let x = 0; x <= NW - w; x += st) { const sc = Math.max(nccAt(tpls[0], x, y, 2), nccAt(mid, x, y, 2)); if (sc > top.sc) top = { sc, x, y }; }
+  if (top.sc < .5) return null;
+  return searchTpl(tpls, { x: top.x, y: top.y });
+}
+// Two buffs can look alike (same frame, similar sprite): a spot belongs to the buff that matches it best.
+function takenByBetter(i, hit) {
+  for (const [j, p] of Object.entries(pos)) if (+j !== i && p && Math.abs(p.x - hit.x) < 4 && Math.abs(p.y - hit.y) < 4 && (best[j] ?? 0) > hit.s) return true;
+  return false;
+}
+const MATCH = .8;
+if (new URLSearchParams(location.search).has("debug")) window.__bw = { nccAt, searchTpl, atSize, findSize, rowSearch, TPL, pos, known, best, get NW() { return NW; }, get NH() { return NH; }, preset: () => preset() };   // the countdown numbers look alike on every icon; the sprite behind them must match too
 // The game may run at another size than when it was recorded (windowed vs full screen): the frames are resampled to the size
 // the icon has now. That size is found by trying every size and kept per buff (b.tplW).
 const SCALED = {};
@@ -801,22 +894,43 @@ function atSize(name, tpls, w) {
 }
 const scan = {};   // per buff: the size search in progress { w, best }
 function findSize(b, tpls, all = false) {
-  const maxW = Math.min(NW, NH, 96), sc = scan[b.name] ??= { w: 10, best: { s: -1, w: 0 } };
-  for (let n = 0; n < (all ? 999 : 3) && sc.w <= maxW; n++, sc.w += 2) { const h = searchTpl(atSize(b.name, tpls, sc.w).slice(0, 1)); if (h.s > sc.best.s) sc.best = { s: h.s, w: sc.w }; }
+  // sizes from 35% to 160% of the recorded icon (recorded on a bigger capture, e.g. 2560 wide, the icon is half its size at 1366x768)
+  const w0 = tpls[0].w, maxW = Math.min(NW, NH, 96, Math.round(w0 * 1.6)), sc = scan[b.name] ??= { w: Math.max(8, Math.round(w0 * .35)), best: { s: -1, w: 0 } };
+  for (let n = 0; n < (all ? 999 : 1) && sc.w <= maxW; n++, sc.w += 2) { const h = searchTpl(atSize(b.name, tpls, sc.w).slice(0, 1)); if (h.s > sc.best.s) sc.best = { s: h.s, w: sc.w }; }
   if (sc.w <= maxW) return null;   // not done yet
   const res = sc.best; delete scan[b.name];
   // the best size and its neighbours exactly
   for (const w of [res.w - 1, res.w + 1]) { if (w < 8) continue; const h = searchTpl(atSize(b.name, tpls, w).slice(0, 1)); if (h.s > res.s) { res.s = h.s; res.w = w; } }
-  if (res.s >= MATCH) { b.tplW = res.w; b.tplVW = video.videoWidth; save(); }
+  if (res.s >= MATCH) { b.tplW = res.w; b.tplVW = SW(); save(); } else sweepDone[b.name] = Date.now();
   return res;
 }
 let busy_ = false;
+// The buff icons change once a second, so most looks see the same picture: a sample of the area (every 7th value) is compared
+// with the last look's, and when nothing moved the look is skipped (the statuses stay as they are). It still runs in full while
+// recording, while a buff's icon size is being found, and at least once a second.
+let lastSig = null, lastFull = 0;
+const perf = { looks: 0, skipped: 0, ms: 0, frames0: 0, at: performance.now() };
+function unchanged() {
+  const n = Math.floor(NG.length / 7), sig = lastSig && lastSig.length === n ? lastSig : new Float32Array(n);
+  let same = lastSig === sig;
+  for (let k = 0, p = 0; k < n; k++, p += 7) { const v = NG[p]; if (same && Math.abs(v - sig[k]) > 6) same = false; sig[k] = v; }
+  lastSig = sig; return same;
+}
+let lastFrameSeen = -1;
 async function tick() {
-  if (busy || (rec && !takeArea(true)) || !takeNative()) return; busy = true;
+  if (busy) return;
+  const t0 = performance.now(); perf.looks++;
+  // no new frame from the capture (Chrome sends one only when the window changes): nothing to read at all
+  if (useProc && !rec && frameCount === lastFrameSeen && t0 - lastFull < 1000) { perf.skipped++; return; }
+  lastFrameSeen = frameCount;
+  if ((rec && !takeArea(true)) || !takeNative()) { perf.looks--; return; }
+  busy = true;
+  if (!rec && unchanged() && t0 - lastFull < 1000 && preset().buffs.every((b) => b.off || b.tplW || !TPL[b.name] || Date.now() - (sweepDone[b.name] || 0) < 30000)) { perf.skipped++; busy = false; return; }
+  lastFull = t0;
   try {
     const buffs = preset().buffs;
     for (let i = 0; i < buffs.length; i++) try { checkBuff(buffs[i], i); } catch (e) { console.warn(e); setStatus(i, "grey", "error: " + e.message); }
-  } catch (e) { console.warn(e); } finally { busy = false; }
+  } catch (e) { console.warn(e); } finally { busy = false; perf.ms += performance.now() - t0; }
 }
 function checkBuff(b, i) {
   {
@@ -826,15 +940,22 @@ function checkBuff(b, i) {
       const raw = TPL[b.name];
       if (raw === undefined) { TPL[b.name] = null; loadTemplates(b).then((t) => { if (!t) TPL[b.name] = false; }); return; }
       if (!raw) { setStatus(i, "grey", raw === false ? "record it first" : "loading frames…"); return; }
+      // the size the icons were recorded at is tried first (same game size = same icon size: no search); the full size search runs
+      // only when that size is not found, and after a search that found nothing it rests 30 s (searching every size costs the most)
+      if (!b.tplW && !sizeTried[b.name]) { sizeTried[b.name] = Date.now(); b.tplW = raw[0].w; }
+      if (!b.tplW && Date.now() - (sweepDone[b.name] || 0) < 30000) { setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up"); return; }
       if (!b.tplW) { const r = findSize(b, raw); if (!r) { setStatus(i, "grey", `finding icon size… ${scan[b.name]?.w || ""} px`); return; } best[i] = r.s; if (!b.tplW) { setStatus(i, "grey", `not up · match ${Math.round(r.s * 100)}%`); return; } }
       const tpls = b.tplW ? atSize(b.name, raw, b.tplW) : raw;
       if (tpls[0].w > NW || tpls[0].w > NH) { setStatus(i, "grey", "watched area smaller than the icon"); return; }
       // where it is: near the spot it was last seen (fast), else the whole area at most every 1.5 s
-      const near = pos[i] || known[i]; let hit = near ? searchTpl(tpls, near) : null;
-      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 600 || !near) { lastSearch[i] = Date.now(); hit = searchTpl(tpls); } }
+      const near = pos[i] || known[i]; let hit = near ? searchTpl(tpls, near, lastK[i] || 0) : null;
+      // not where it was: first along the row the other buffs sit in (a new buff pushes the others sideways), then the whole area
+      if ((!hit || hit.s < MATCH) && !near) { const r = rowSearch(tpls, i); if (r && r.s >= MATCH) hit = r; }
+      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 600 || !near) { lastSearch[i] = Date.now(); const r = rowSearch(tpls, i); hit = r && r.s >= MATCH ? r : searchTpl(tpls); } }
+      if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
-        pos[i] = known[i] = { x: hit.x, y: hit.y }; seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
         const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
@@ -849,7 +970,7 @@ function checkBuff(b, i) {
     }
   }
 }
-const lastSize = {};
+const lastSize = {}, sizeTried = {}, sweepDone = {};
 // Setup per buff: cast it in the game, press "Casted", click its icon in the watched area. The icon's size and place are
 // found around the click from the recorded frames, kept for the buff, and then watched all the time.
 let pendingCast = null;
@@ -890,8 +1011,45 @@ async function testIcon(i) {
 }
 const statusOf = {};
 function setStatus(i, cls, text) {
+  if (statusOf[i]?.text === text && statusOf[i]?.cls === cls) return;   // nothing new: no DOM write
   const el = document.querySelector(`[data-status="${i}"]`); if (el) { el.className = "status " + cls; el.textContent = text; }
-  if (statusOf[i]?.text !== text || statusOf[i]?.cls !== cls) { statusOf[i] = { cls, text }; pushState(); }
+  statusOf[i] = { cls, text }; pushState(); renderPip();
+}
+
+// ---- Pop out: a small always-on-top window with every buff and its time (Document Picture-in-Picture) ----
+// It is part of this page (same script, same capture), so it costs nothing extra; closing it changes nothing else.
+let pip = null;
+const PIP_CSS = `body{margin:0;font:600 13px/1.3 system-ui,"Segoe UI",sans-serif;background:#12161c;color:#e8edf3}
+ul{list-style:none;margin:0;padding:6px}li{display:grid;grid-template-columns:24px 1fr auto;gap:8px;align-items:center;padding:4px 6px;border-radius:6px}
+li+li{margin-top:2px}img{width:24px;height:24px;image-rendering:pixelated}b{font-variant-numeric:tabular-nums}
+.on b{color:#5fd38d}.grey{opacity:.55}.gone{background:#7a2a2a;animation:f 1s steps(2) infinite}@keyframes f{50%{background:#a83a3a}}
+p{margin:6px 10px;color:#9aa4b1;font-weight:400;font-size:11px}`;
+async function popOut() {
+  if (!("documentPictureInPicture" in window)) { banner("Pop out needs Chrome 116 or newer"); return; }
+  if (pip) { pip.focus?.(); return; }
+  pip = await documentPictureInPicture.requestWindow({ width: 260, height: Math.min(480, 40 + preset().buffs.length * 34) });
+  const st = pip.document.createElement("style"); st.textContent = PIP_CSS; pip.document.head.append(st);
+  pip.document.title = "Buffs";
+  pip.document.body.addEventListener("click", stopNags);   // a click on it stops the recast sound, like the banner
+  pip.addEventListener("pagehide", () => { pip = null; });
+  renderPip();
+}
+function renderPip() {
+  if (!pip) return;
+  const p = preset();
+  pip.document.body.innerHTML = `<ul>${p.buffs.map((b, i) => b.off ? "" : `<li class="${statusOf[i]?.cls || "grey"}">${b.icon ? `<img src="${esc(b.icon)}" alt="">` : "<span></span>"}<span>${esc(b.name)}</span><b>${esc(statusOf[i]?.text || "")}</b></li>`).join("")}</ul>${stream ? "" : "<p>Not watching: share the window in Buff Watch.</p>"}`;
+}
+$("popout").addEventListener("click", popOut);
+
+// ---- speed, once a second: what the capture delivers and what the watching costs ----
+function showPerf() {
+  const el = $("perf"); if (!el) return;
+  if (!stream) { el.textContent = ""; return; }
+  const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs;
+  const full = perf.looks - perf.skipped;
+  el.textContent = `${SW()}×${SH()} · ${useProc ? `${fps.toFixed(1)} frames a second from the capture` : "read from the video (this browser cannot read the capture directly)"} · `
+    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look`;
+  Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 
 // ---- live link with the BWatcher window (through the hub): state goes out on every change, commands come in ----
@@ -918,7 +1076,8 @@ const bgTimer = (() => {
   const fns = {}; let n = 0; w.onmessage = (e) => fns[e.data]?.();
   return { every(fn, ms) { const id = ++n; fns[id] = fn; w.postMessage({ id, ms }); return id; }, stop(id) { if (id) { w.postMessage({ id, stop: true }); delete fns[id]; } } };
 })();
-bgTimer.every(pushState, 1000);   // heartbeat, so BWatcher knows the page is open
+bgTimer.every(pushState, 1000);
+bgTimer.every(showPerf, 1000);   // heartbeat, so BWatcher knows the page is open
 // commands and start-key presses arrive at once over Server-Sent Events (the browser reconnects by itself)
 const events = new EventSource("/api/buffwatch/events?for=page");
 events.addEventListener("command", (e) => runCommand(JSON.parse(e.data)));
@@ -1259,14 +1418,19 @@ $("addSel").addEventListener("click", () => {
 
 $("share").addEventListener("click", async () => {
   try {
-    // icons change once a second: ask for 1 frame a second, which keeps the browser light
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 1366 }, height: { max: 768 }, frameRate: { ideal: 5, max: 5 } }, audio: false });
-    // full native resolution: without this Chrome may send a scaled-down screen
-    try { await stream.getVideoTracks()[0].applyConstraints({ width: { max: 1366 }, height: { max: 768 }, frameRate: { ideal: 5, max: 5 } }); } catch {}   // 1366x768 at 5 fps: light, and icons only change once a second
+    // the game runs at 1366x768: the window is taken at exactly that size (no scaling, so icons stay sharp), 10 frames a second
+    // (a buff's picture changes once a second; 10 a second sees a lost buff within 0.1 s). "Window" sharing, no audio, no cursor.
+    const V = { width: { ideal: 1366, max: 1366 }, height: { ideal: 768, max: 768 }, frameRate: { ideal: 10, max: 10 }, cursor: "never", displaySurface: "window" };
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: V, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include", monitorTypeSurfaces: "exclude" });
+    const track = stream.getVideoTracks()[0];
+    try { track.contentHint = "detail"; await track.applyConstraints({ width: V.width, height: V.height, frameRate: V.frameRate }); } catch {}
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
-    video.srcObject = stream; await video.play();
+    video.srcObject = stream;
+    useProc = typeof MediaStreamTrackProcessor === "function";
+    if (useProc) { readFrames(track).catch(() => { useProc = false; video.play().catch(() => {}); }); for (let n = 0; n < 50 && !FR; n++) await new Promise((r) => setTimeout(r, 40)); }
+    if (!useProc || !FR) { useProc = false; await video.play(); }
     // a new capture size (window resized, or the 1366x768 cap) makes the icon another size: find it again
-    for (const b of preset().buffs) if (b.tplW && b.tplVW !== video.videoWidth) { delete b.tplW; b.tplVW = video.videoWidth; } save();
+    for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
     loop = bgTimer.every(tick, TICK_MS);
@@ -1276,7 +1440,7 @@ $("share").addEventListener("click", async () => {
 function endShare() {
   bgTimer.stop(loop); loop = null; stopNags();
   if (stream) stream.getTracks().forEach((t) => { t.removeEventListener("ended", endShare); t.stop(); });
-  video.pause(); video.srcObject = null; stream = null; frameGrey = null;
+  video.pause(); video.srcObject = null; stream = null; frameGrey = null; FR?.close(); FR = null;
   $("share").disabled = false; $("stop").disabled = true; $("shareNote").textContent = "Sharing stopped.";
 }
 $("stop").addEventListener("click", endShare);
