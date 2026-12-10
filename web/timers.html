@@ -787,6 +787,7 @@ async function sessionOf(b) {
   const slug = (b.name || "").replace(/[^A-Za-z0-9]+/g, "-");
   const hit = SESSIONS.filter((x) => x.endsWith("_" + slug)).pop(); if (hit) { b.session = hit; save(); } return hit || null;
 }
+window.__holdReload = () => !$("stop").disabled;   // while sharing, a hub update waits instead of ending the share
 const TPL = {};   // per buff name: [{ t, left, w, g, m, src }]
 async function loadTemplates(b) {
   const ses = await sessionOf(b); if (!ses) return null;
