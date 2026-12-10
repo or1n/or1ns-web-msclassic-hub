@@ -1249,26 +1249,33 @@ async function finishCycle(b, i, t) {
     b.tplW = b.liveW; save(); drawBuffs(); banner(`${b.name}: learned its own recording from the game (${dur} s, ${have} pictures)`);
   }
 }
-// The buff slots themselves: every buff sits in a bright square (white border, icon inside) on the dark row, so the squares are
-// found from the picture alone (no buff needs to be known): the rows and columns holding bright pixels give each square and its
-// size (squares glued together are split by that size). The size is kept per capture size, so the icons' size follows any scaling.
-const SLOTS = { at: 0, list: [], H: 0 };
+// The buff slots themselves: every buff sits in a square with a border (grey-blue, it greys with the buff), over whatever the map
+// shows behind it. So a slot is found by its outline alone: a sharp change of brightness along all four sides of a square (the
+// weakest side counts, so a stripe or a corner of the background is not a slot). Squares of the size most found win; that size is
+// kept per capture size, so the icon size follows any scaling. No colour and no buff needs to be known.
+const SLOTS = { at: 0, list: [], H: 0 }, SLOT_KEY = "msc.buffWatch.slotSize.v1";
+let SLOTSZ = {}; try { SLOTSZ = JSON.parse(localStorage.getItem(SLOT_KEY)) || {}; } catch {}
 function findSlots() {
-  const lit = new Uint8Array(NW * NH); for (let k = 0; k < NW * NH; k++) lit[k] = NG[k * 3] + NG[k * 3 + 1] + NG[k * 3 + 2] > 180 ? 1 : 0;
-  const rowN = new Array(NH).fill(0); for (let y = 0; y < NH; y++) for (let x = 0; x < NW; x++) rowN[y] += lit[y * NW + x];
-  const out = []; let H = 0;
-  for (let y = 0; y < NH;) {   // each band of lit rows
-    if (rowN[y] < 3) { y++; continue; } let y1 = y; while (y1 + 1 < NH && rowN[y1 + 1] >= 3) y1++;
-    const h = y1 - y + 1; if (h >= 10) {
-      const colN = []; for (let x = 0; x < NW; x++) { let c = 0; for (let yy = y; yy <= y1; yy++) c += lit[yy * NW + x]; colN.push(c); }
-      for (let x = 0; x < NW;) { if (colN[x] < h * .3) { x++; continue; } let x1 = x; while (x1 + 1 < NW && colN[x1 + 1] >= h * .3) x1++;
-        const L = x1 - x + 1, n = Math.max(1, Math.round(L / h)); if (L >= h * .6) for (let k = 0; k < n; k++) out.push({ x: Math.round(x + k * L / n), y, s: Math.round(L / n) });
-        x = x1 + 1; }
-      H = Math.max(H, h);
-    }
-    y = y1 + 1;
+  const L = new Float32Array(NW * NH); for (let k = 0; k < NW * NH; k++) L[k] = (NG[k * 3] + NG[k * 3 + 1] + NG[k * 3 + 2]) / 3;
+  // edge strength across vertical lines (gx, between x-1 and x) and horizontal lines (gy), summed along each line
+  const W1 = NW + 1, H1 = NH + 1, CX = new Float32Array(W1 * H1), CY = new Float32Array(W1 * H1);   // CX[x*H1+y]: gx summed down column x; CY[y*W1+x]: gy summed along row y
+  for (let x = 1; x < NW; x++) for (let y = 0; y < NH; y++) CX[x * H1 + y + 1] = CX[x * H1 + y] + Math.abs(L[y * NW + x] - L[y * NW + x - 1]);
+  for (let y = 1; y < NH; y++) for (let x = 0; x < NW; x++) CY[y * W1 + x + 1] = CY[y * W1 + x] + Math.abs(L[y * NW + x] - L[(y - 1) * NW + x]);
+  const col = (x, y0, y1) => (x <= 0 || x >= NW ? 0 : CX[x * H1 + y1] - CX[x * H1 + y0]), row = (y, x0, x1) => (y <= 0 || y >= NH ? 0 : CY[y * W1 + x1] - CY[y * W1 + x0]);
+  const known = SLOTSZ[sizeKey()], cands = [];
+  const sMin = known ? known - 2 : 14, sMax = known ? known + 2 : Math.min(NH, 80);
+  for (let s = sMin; s <= sMax; s++) for (let y = 0; y + s <= NH; y++) for (let x = 0; x + s <= NW; x++) {
+    const m = s - 4, a = y + 2, c = x + 2;   // the middle of each side (corners are rounded)
+    const sc = Math.min(col(x, a, a + m), col(x + s, a, a + m), row(y, c, c + m), row(y + s, c, c + m)) / m;
+    if (sc >= 18) cands.push({ x, y, s, sc });
   }
-  return { list: out, H };
+  cands.sort((p, q) => q.sc * q.s - p.sc * p.s); const out = [];   // the whole outline counts: the slot beats the icon's own edges inside it
+  for (const c of cands) { if (out.some((o) => Math.abs(o.x - c.x) < o.s * .7 && Math.abs(o.y - c.y) < o.s * .7)) continue; out.push(c); if (out.length >= 24) break; }
+  if (!out.length) return { list: [], H: 0 };
+  // the size most squares share is the slot size (each buff the same size); learned for this capture size
+  const n = {}; for (const o of out) n[o.s] = (n[o.s] || 0) + o.sc; const H = +Object.entries(n).sort((p, q) => q[1] - p[1])[0][0];
+  if (!known && out[0].sc >= 30) { SLOTSZ[sizeKey()] = H; try { localStorage.setItem(SLOT_KEY, JSON.stringify(SLOTSZ)); } catch {} }
+  return { list: out.filter((o) => Math.abs(o.s - H) <= 2), H };
 }
 // A buff not found by its recording is looked for in each slot no found buff holds: every size near the slot size, centred on the
 // slot. The best buff per slot takes it (65%+, each buff and slot once), and is then followed and learned from the game.
