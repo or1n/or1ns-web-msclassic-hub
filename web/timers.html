@@ -1115,9 +1115,12 @@ const lastSize = {}, sizeTried = {}, sweepDone = {};
 //    old cycle; a loss when every buff vanishes at once (map change, loading screen, minimised) is not an end; a cycle whose
 //    length differs more than 10% from the known one is dropped; a short glitch (under 3.5 s) is bridged.
 let shareAt = 0, lastDarkAt = 0, lumaBase = 0;
-// The watched area's brightness (every 5th pixel), against its usual level: under 55% of it, or near black, is a map change.
+// The game window's brightness against its usual level: under 55% of it, or near black, is a map change.
+// The whole game window is measured (a 32x18 thumbnail), not the buff row: a row with few buffs is mostly black anyway.
+const dthumb = document.createElement("canvas"); dthumb.width = 32; dthumb.height = 18; const tctx = dthumb.getContext("2d", { willReadFrequently: true });
 function screenDark() {
-  let sum = 0, n = 0; for (let q = 0; q < NG.length; q += 15) { sum += NG[q] + NG[q + 1] + NG[q + 2]; n++; }
+  let sum = 0, n = 0;
+  try { tctx.drawImage(SRC(), 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data; for (let q = 0; q < d.length; q += 4) { sum += d[q] + d[q + 1] + d[q + 2]; n++; } } catch { return false; }
   const l = sum / n / 3; if (!lumaBase) { lumaBase = l; return l < 20; }
   const dark = l < 20 || l < lumaBase * .55;
   if (!dark) lumaBase = lumaBase * .98 + l * .02;   // the usual level follows slow changes (a darker map), not a sudden fade
