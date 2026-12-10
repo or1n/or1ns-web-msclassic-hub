@@ -185,6 +185,9 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   if (req.method === "POST" && p === "/api/buffwatch/state") {
     const body = JSON.parse(await readBody(req));
+    // two Buff Watch tabs open: the one sharing the game wins; a second tab that is not sharing must not make BWatcher flip
+    // between "Watching" and "Get started" every second
+    if (!body.sharing && buffState.sharing && body.tab && buffState.tab && body.tab !== buffState.tab && Date.now() - buffState.at < 5000) return send(req, res, 200, { ok: true, ignored: true });
     buffState = { ...body, at: Date.now(), seq: buffState.seq + 1 };
     broadcast("app", "state", stateOut());
     // the buff list is kept on disk too, so BWatcher shows it after a hub restart, before the page is open again

@@ -1179,13 +1179,14 @@ function showPerf() {
 
 // ---- live link with the BWatcher window (through the hub): state goes out on every change, commands come in ----
 let pushPending = false, lastCmd = null;
+const TAB_ID = Math.random().toString(36).slice(2);   // this tab, so the hub can tell two open Buff Watch tabs apart
 function pushState() {
   if (pushPending) return; pushPending = true;
   setTimeout(() => {
     pushPending = false;
     const p = preset();
     const state = {
-      preset: p.name, sharing: !!stream, count: $("count")?.textContent || "",
+      tab: TAB_ID, preset: p.name, sharing: !!stream, count: $("count")?.textContent || "",
       buffs: p.buffs.map((b, i) => ({ i, name: b.name, hotkey: cfgOf(b).key, icon: b.icon && !String(b.icon).startsWith("data:") ? b.icon : "", learned: !!b.ref, duration: b.duration || 0, cls: statusOf[i]?.cls || "grey", status: statusOf[i]?.text || (b.ref ? "waiting" : "learn it first") })),
       rec: rec ? { i: rec.i, name: p.buffs[rec.i]?.name, armed: !!rec.armed, secs: rec.t0 ? Math.round((Date.now() - rec.t0) / 1000) : 0, frames: rec.frames.length, session: rec.session || "" } : null,
       review: review ? { name: p.buffs[review.i]?.name, frames: review.frames.length, kept: review.frames.filter((f) => f.keep && !f.deleted).length, session: review.session || "" } : null,
