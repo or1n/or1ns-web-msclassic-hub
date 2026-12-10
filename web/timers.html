@@ -707,7 +707,7 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 const GONE_MS = 0, TICK_MS = 200;
 let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
-let busy = false;
+let busy = false; const known = {};   // last spot each buff was seen, kept after it is gone: a recast shows up there
 // ---- full-resolution matching from the recordings ----
 // Each buff is recognised by its own recorded frames (data/buffwatch/recordings/<session>), at the size they really are on
 // screen, in half-resolution grey (fast, still ~32 px per icon). The best matching frame also says how much time is left.
@@ -751,6 +751,8 @@ async function loadTemplates(b) {
     const cx = c.getContext("2d", { willReadFrequently: true }); cx.drawImage(img, 0, 0, w, w);
     const d = cx.getImageData(0, 0, w, w).data, g = new Float32Array(w * w * 3), m = new Uint8Array(w * w);
     for (let k = 0; k < w * w; k++) { g[k * 3] = d[k * 4]; g[k * 3 + 1] = d[k * 4 + 1]; g[k * 3 + 2] = d[k * 4 + 2]; m[k] = d[k * 4 + 3] > 128 ? 1 : 0; }
+    // the outer ring of a recorded frame is often the slot border or the next icon (blue edge pixels): only the inner icon counts
+    { const e = Math.max(1, Math.round(w * .1)); for (let yy = 0; yy < w; yy++) for (let xx = 0; xx < w; xx++) if (xx < e || yy < e || xx >= w - e || yy >= w - e) m[yy * w + xx] = 0; }
     const over = b.frameLeft?.[x.f];   // edited by hand: what this frame means
     out.push({ f: x.f, t: x.t - t0, left: over ?? Math.max(0, tEnd - x.t), w, g, m, src: img.src });
   }
@@ -805,12 +807,12 @@ function findSize(b, tpls, all = false) {
   const res = sc.best; delete scan[b.name];
   // the best size and its neighbours exactly
   for (const w of [res.w - 1, res.w + 1]) { if (w < 8) continue; const h = searchTpl(atSize(b.name, tpls, w).slice(0, 1)); if (h.s > res.s) { res.s = h.s; res.w = w; } }
-  if (res.s >= MATCH) { b.tplW = res.w; save(); }
+  if (res.s >= MATCH) { b.tplW = res.w; b.tplVW = video.videoWidth; save(); }
   return res;
 }
 let busy_ = false;
 async function tick() {
-  if (busy || !takeArea(true) || !takeNative()) return; busy = true;
+  if (busy || (rec && !takeArea(true)) || !takeNative()) return; busy = true;
   try {
     const buffs = preset().buffs;
     for (let i = 0; i < buffs.length; i++) try { checkBuff(buffs[i], i); } catch (e) { console.warn(e); setStatus(i, "grey", "error: " + e.message); }
@@ -828,11 +830,11 @@ function checkBuff(b, i) {
       const tpls = b.tplW ? atSize(b.name, raw, b.tplW) : raw;
       if (tpls[0].w > NW || tpls[0].w > NH) { setStatus(i, "grey", "watched area smaller than the icon"); return; }
       // where it is: near the spot it was last seen (fast), else the whole area at most every 1.5 s
-      let hit = pos[i] ? searchTpl(tpls, pos[i]) : null;
-      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 1500 || !pos[i]) { lastSearch[i] = Date.now(); hit = searchTpl(tpls); } }
+      const near = pos[i] || known[i]; let hit = near ? searchTpl(tpls, near) : null;
+      if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 600 || !near) { lastSearch[i] = Date.now(); hit = searchTpl(tpls); } }
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
-        pos[i] = { x: hit.x, y: hit.y }; seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        pos[i] = known[i] = { x: hit.x, y: hit.y }; seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
         endAlert(i);
         const left = tpls[hit.k].left, t = left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) };
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
@@ -1258,11 +1260,13 @@ $("addSel").addEventListener("click", () => {
 $("share").addEventListener("click", async () => {
   try {
     // icons change once a second: ask for 1 frame a second, which keeps the browser light
-    stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 10, max: 15 }, resizeMode: "none" }, audio: false });
+    stream = await navigator.mediaDevices.getDisplayMedia({ video: { width: { max: 1366 }, height: { max: 768 }, frameRate: { ideal: 5, max: 5 } }, audio: false });
     // full native resolution: without this Chrome may send a scaled-down screen
-    try { await stream.getVideoTracks()[0].applyConstraints({ resizeMode: "none", frameRate: { ideal: 10, max: 15 } }); } catch {}
+    try { await stream.getVideoTracks()[0].applyConstraints({ width: { max: 1366 }, height: { max: 768 }, frameRate: { ideal: 5, max: 5 } }); } catch {}   // 1366x768 at 5 fps: light, and icons only change once a second
     stream.getVideoTracks().forEach((t) => t.addEventListener("ended", endShare));   // "Stop sharing" in the browser bar
     video.srcObject = stream; await video.play();
+    // a new capture size (window resized, or the 1366x768 cap) makes the icon another size: find it again
+    for (const b of preset().buffs) if (b.tplW && b.tplVW !== video.videoWidth) { delete b.tplW; b.tplVW = video.videoWidth; } save();
     $("share").disabled = true; $("stop").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
     loop = bgTimer.every(tick, TICK_MS);
