@@ -209,8 +209,14 @@ export function forecastRun(run, items, models, today, { tax = 0.03, drift = 0 }
     const now = curveAt(curve, Math.max(0, pNow)); if (!now) return null;
     // the low is a date on the crate's own timeline: ahead of today, or already behind it
     const passed = pNow > t.buy.p + 0.02, lowAt = curveAt(curve, t.buy.p);
-    const expLow = passed ? null : it.price * lowAt / now, expPeak = t.sell ? it.price * t.sell.ratio / now : null;
-    return { name: it.name, rate: it.rate, price: it.price, buyOn: dateOf(t.buy.p), passed, expectedLow: expLow, lowVsNow: expLow == null ? null : expLow / it.price - 1, sellOn: t.sell ? dateOf(t.sell.p) : null, expectedPeak: expPeak, edge: expPeak ? (expPeak * (1 - tax)) / (expLow ?? it.price) - 1 : null, buyNow: !passed && pNow >= t.buy.p - 0.05 };
+    // each item moves along the curve with its own strength: amp = how far it already moved against how far the curve moved (1 = like the
+    // typical item), from its own prices in this run; an item with few prices is pulled back toward 1
+    const amp = Number.isFinite(it.amp) ? it.amp : 1;
+    const expLow = passed ? null : it.price * Math.pow(lowAt / now, amp), expPeak = t.sell ? it.price * Math.pow(t.sell.ratio / now, amp) : null;
+    const buyAt = expLow ?? it.price, gain = expPeak ? expPeak * (1 - tax) - buyAt : null;
+    // how sure: an item that sells often follows the market; one that barely sells may not find a buyer at the peak
+    const sure = Number.isFinite(it.perDay) ? it.perDay / (it.perDay + 1) : null;
+    return { name: it.name, rate: it.rate, price: it.price, amp: +amp.toFixed(2), perDay: it.perDay ?? null, sure, buyOn: dateOf(t.buy.p), passed, expectedLow: expLow, lowVsNow: expLow == null ? null : expLow / it.price - 1, sellOn: t.sell ? dateOf(t.sell.p) : null, expectedPeak: expPeak, edge: expPeak ? (expPeak * (1 - tax)) / buyAt - 1 : null, gain, buyNow: !passed && pNow >= t.buy.p - 0.05 };
   }).filter(Boolean);
   return { status, progress: pNow, lengthDays: len, graceEnds: run.end + GRACE_DAYS, items: out };
 }
@@ -256,4 +262,28 @@ export function playsNow(rows, { liquid = 2, matureDays = 45, matureUp = 3 } = {
     const score = g == null ? null : g * Math.min(1, (sold ?? 3) / 10 + 0.3);
     return { ...r, play, why, score };
   });
+}
+
+/** How strongly one item follows the crate curve so far: log of its own move since the run opened over the curve's move (clamped 0.5..1.5),
+ * pulled toward 1 when it has few prices (weight n / (n + 3)). pts: [{ day, price }]. */
+export function itemAmp(pts, run, curve, today) {
+  const len = Math.max(1, run.end - run.start), pNow = progress(today, run.start, run.end);
+  const inRun = pts.filter((x) => x.day >= run.start && x.day <= today && x.price > 0);
+  if (inRun.length < 2) return 1;
+  const c0 = curveAt(curve, 0), cN = curveAt(curve, Math.max(0, pNow)); if (!c0 || !cN) return 1;
+  const itemR = inRun[inRun.length - 1].price / inRun[0].price, curveR = cN / c0;
+  if (Math.abs(Math.log(curveR)) < 0.02 || Math.abs(Math.log(itemR)) < 0.005) return 1;
+  const raw = Math.max(0.5, Math.min(1.5, Math.log(itemR) / Math.log(curveR)));
+  const w = inRun.length / (inRun.length + 3);
+  return 1 + w * (raw - 1);
+}
+
+/** Price expected in `days`: inflation plus the item's own real growth, the recent rate blended with the 30-day one, kept inside the market's own range (clamp: e.g. the
+ * 5th..95th percentile of every item's rate), shrunk toward 0 when it rests on few prices (n / (n + 10)) and fading with a 7-day half-life (a trend does not run forever). */
+export function forecastPrice({ price, inflDay = 0, realDay = null, realLong = null, n = 0, clamp = null }, days) {
+  if (!(price > 0)) return null;
+  const parts = [realDay, realLong].filter(Number.isFinite), g0 = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+  const gc = clamp ? Math.max(clamp[0], Math.min(clamp[1], g0)) : g0, g = gc * (n / (n + 10)), h = 7 / Math.LN2;
+  const realGrowth = g * h * (1 - Math.exp(-days / h));        // the sum of a daily rate that fades away
+  return price * Math.pow(1 + inflDay, days) * Math.exp(realGrowth);
 }
