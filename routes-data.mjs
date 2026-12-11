@@ -480,7 +480,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }
   if (req.method === "POST" && p === "/api/fix-categories") {
     let n = 0; for (const r of db.prepare("SELECT json FROM cards").all()) { try { applyCard(db, JSON.parse(r.json)); n++; } catch { /* skip */ } }
-    return send(req, res, 200, { ok: true, cards: n, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
+    const { sortUnsorted } = await import("./lib/sort-other.mjs"); const sorted = sortUnsorted(db);
+    return send(req, res, 200, { ok: true, cards: n, sorted, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
   }
   if (req.method === "POST" && p === "/api/meowdb/card") {
     const body = JSON.parse(await readBody(req));
