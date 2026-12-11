@@ -1233,8 +1233,11 @@ function shot(x, y, w) {
   const S = Math.max(w, slotW()), sx = Math.max(0, Math.min(NW - S, Math.round(x - (S - w) / 2))), sy = Math.max(0, Math.min(NH - S, Math.round(y - (S - w) / 2)));
   const c = document.createElement("canvas"); c.width = c.height = S * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(nat, sx, sy, S, S, 0, 0, S * 4, S * 4); return { png: c.toDataURL("image/png"), S };
 }
+/* mean brightness of a spot: a map change fades black over the icons (the spot gets darker), a buff that ends is simply
+   removed (the spot shows the bar behind it, not darker) */
+function spotLum(x, y, w) { let s = 0, n = 0; for (let j = 0; j < w; j += 2) { const r = ((y + j) * NW + x) * 3; for (let i = 0; i < w; i += 2) { const p = r + i * 3; s += NG[p] + NG[p + 1] + NG[p + 2]; n++; } } return s / Math.max(1, n) / 3; }
 function trkUpdate(t, x, y) {
-  const now = Date.now(); t.pos = { x, y }; t.prev = livePatch(x, y, t.w); t.lastAt = now;
+  const now = Date.now(); t.pos = { x, y }; t.prev = livePatch(x, y, t.w); t.lastAt = now; t.lum = spotLum(x, y, t.w); t.miss = 0;
   if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(x, y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, g: Uint8ClampedArray.from(t.prev.g) }); }
 }
 const freshAppear = (i) => shareAt && Date.now() - shareAt > 5000 && Date.now() - (seenAt[i] || 0) > 5000;
@@ -1268,7 +1271,12 @@ function followOn(b, i) {
     setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
     return true;
   }
-  if (now - t.lastAt < 450) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
+  /* gone at once: two looks in a row where the spot is not darker than when it last matched (no fade over it) and the screen was
+     not dark just now; the wait below stays for the last 15 s, when an icon blinks before its end */
+  const lumNow = spotLum(t.pos.x, t.pos.y, w), notFaded = t.lum && lumNow >= t.lum * .85 && now - lastDarkAt > 600;
+  t.miss = notFaded ? (t.miss || 0) + 1 : 0;
+  const leftNow = t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null, blinkZone = leftNow != null && leftNow < 15;
+  if (t.miss < 2 || blinkZone) if (now - t.lastAt < 450) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
     if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(t.pos.x, t.pos.y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, blink: true }); }
     return true;
   }
