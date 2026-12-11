@@ -60,6 +60,7 @@ export function computeBuild(kb, state) {
   let watk = 0, gearLuk = 0, gearStr = 0, gearInt = 0, dexFree = 0, dexReq = 0, critRate = (critOn ? num(c.critRate ?? c.base_crit_rate) : 0) + num(c.buffCritRate), critDmg = (critOn ? num(c.critDmg ?? c.base_crit_dmg) : 0) + num(c.buffCritDmg);   // + crit potions
   let itemCost = 0, scrollCost = 0, starCost = 0;
   const missing = [];
+  let reqClaw = null, reqOther = null;
   for (const slot of SLOT_ORDER) {
     const e = state.equips?.[slot];
     const item = itemById(kb, e?.item);
@@ -74,6 +75,8 @@ export function computeBuild(kb, state) {
     if (fx.stat === "critDmg") part.critDmg += fx.gain;
     watk += part.watk; gearLuk += part.luk; gearStr += part.str; gearInt += part.int; critRate += part.critRate; critDmg += part.critDmg;
     if (DEX_FREE_SLOTS.has(slot)) dexFree += part.dex; else dexReq += part.dex;
+    // the real DEX each worn piece needs (hub item requirements); the claw and the rest are kept apart
+    { const rd = Number(item.req?.dex); if (Number.isFinite(rd) && rd > 0) { if (slot === "claw") reqClaw = Math.max(reqClaw ?? 0, rd); else reqOther = Math.max(reqOther ?? 0, rd); } }
     // gear you already own (and scrolls already on it) is not paid for again
     const owned = !!e.owned, ownedScrolls = owned && e.ownedScrolls === JSON.stringify(e.scrolls || {});
     if (!owned) { if (item.price == null) missing.push(`${item.name}: no price`); else itemCost += item.price; }
@@ -91,7 +94,7 @@ export function computeBuild(kb, state) {
     starCost = sets * star.price_per_set;
     starsTotal = star.per_set ? sets * star.per_set : null;
   }
-  const autoBaseDex = baseDexNeeded({ gearDexFree: dexFree, gearDexReq: dexReq, clawReq: c.claw_dex_req ?? 50, clothesReq: c.clothes_dex_req ?? 40 });
+  const autoBaseDex = baseDexNeeded({ gearDexFree: dexFree, gearDexReq: dexReq, clawReq: reqClaw ?? c.claw_dex_req ?? 50, clothesReq: reqOther ?? c.clothes_dex_req ?? 40 });
   // Stats: either you set your own base stats (manual) or the best split of the pool is worked out for you.
   const manual = !!c.manual;
   const baseDex = manual ? num(c.baseDex) : autoBaseDex;
