@@ -66,6 +66,7 @@ export const DATASETS = [
     ["/api/coverage", "What we hold per kind of item and source"],
     ["/api/hub/gaps", "Fields still missing"],
     ["/api/scan-plan", "What to scan next"],
+    ["/api/scan-plan?gap=listings", "Items whose last scan saved no listings while the market showed 3+ listed (scan again)"],
     ["/api/sources", "Sources and when each was read"],
     ["/api/buffwatch/sessions", "Buff Watch sessions"],
     ["/api/buffwatch/state", "Buff Watch now"],

@@ -329,6 +329,14 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
           AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other'))`).all(grp);
       return send(req, res, 200, { grp, total: rows.length, meowdb_ids: rows.map((r) => r.meowdb_id) });
     }
+    if (sp.get("gap") === "listings") {   // the last scan saved no listings while the market page counted 3+ listed: scan again
+      const rows = db.prepare(`WITH ls AS (SELECT item_id, MAX(captured_at) at FROM scans GROUP BY item_id),
+        sn AS (SELECT item_id, listed, captured_at FROM market_snapshots m WHERE captured_at = (SELECT MAX(captured_at) FROM market_snapshots WHERE item_id = m.item_id))
+        SELECT i.id, i.name, i.game_id, sn.listed, sn.captured_at AS snapshot_at, ls.at AS last_scan FROM ls JOIN scans s ON s.item_id = ls.item_id AND s.captured_at = ls.at
+        JOIN sn ON sn.item_id = ls.item_id JOIN items i ON i.id = ls.item_id
+        WHERE sn.listed >= 3 AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.scan_id = s.id) ORDER BY sn.listed DESC`).all();
+      return send(req, res, 200, { gap: "listings", total: rows.length, items: rows });
+    }
     const scope = sp.get("scope") === "equips" ? "equips" : "scrolls";
     const STAT_NAME = { watk: ["Attack Scroll"], matk: ["Magic Attack"], critRate: ["Crit. Rate"], critDmg: ["Crit. Damage"], luk: [" LUK"], dex: [" DEX"], str: [" STR"], int: [" INT"], acc: ["Accuracy"], avoid: ["Evasion"], speed: [" Speed"], jump: [" Jump"], hp: [" HP"], mp: [" MP"], wdef: [" DEF", "Def."] };
     const where = [], args = [];
