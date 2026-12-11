@@ -5,6 +5,7 @@ import { parseItemCard } from "./lib/item-card.mjs";
 import { evaluateRules, dataGaps } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
 import { upsertItemStats } from "./lib/db.mjs";
+import { skillBuild } from "./lib/skill-build.mjs";
 
 async function json(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }
@@ -79,6 +80,11 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   if (req.method === "GET" && p === "/api/skills") {
     const j = await json(join(DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
     return send(req, res, 200, j);
+  }
+  // One character's skills: job line, SP per job at its level, max levels, icons and buff lengths per level (Sin Builder, Buff Watch).
+  if (req.method === "GET" && p === "/api/skill-build") {
+    const q = new URL(req.url, "http://x").searchParams;
+    return send(req, res, 200, await skillBuild(DATA, { job: q.get("job"), level: q.get("level") }));
   }
   if (req.method === "POST" && p === "/api/skills") {
     const body = JSON.parse(await readBody(req));

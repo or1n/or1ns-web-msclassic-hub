@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <link rel="stylesheet" href="/shared/design/ui.css?v=1">
+<link rel="stylesheet" href="/shared/design/components.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MSClassic Buff Watch</title>
 <style>
@@ -101,8 +102,8 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 @media (min-width: 72rem) {
   main { max-width: 132rem; grid-template-columns: minmax(26rem, 34rem) minmax(0, 1fr); align-items: start; }
   main > * { grid-column: 1 / -1; }
-  #cScreen { grid-column: 1; grid-row: 4; } #cPreset { grid-column: 1; grid-row: 5; }
-  #cBuffs { grid-column: 2; grid-row: 4 / span 3; }
+  #cScreen { grid-column: 1; grid-row: 4 / span 3; }
+  #cPreset { grid-column: 2; grid-row: 4; } #cAdd { grid-column: 2; grid-row: 5; } #cBuffs { grid-column: 2; grid-row: 6; }
 }
 /* the buffs as cards, as many side by side as fit (two on a normal wide window) */
 .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .6rem; }
@@ -203,8 +204,26 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     <div class="row">
       <label>Name <input id="pname" maxlength="30"></label>
       <label>Level <input id="plevel" type="number" min="1" max="300" placeholder="47"></label>
-      <label>Job <input id="pjob" maxlength="30" placeholder="Assassin"></label>
+      <label>Job <select id="pjob"></select></label>
     </div>
+    <h3 class="small">Skills <span class="note" id="pskNote"></span></h3>
+    <div id="pskills"></div>
+  </section>
+
+  <section class="card" id="cAdd" aria-label="Add buffs">
+    <h2>Add buffs</h2>
+    <p class="note" id="addNote">Only the buffs this character can use. A skill's length comes from its level in the skill build above.</p>
+      <div class="row">
+        <select id="pkind" aria-label="Kind">
+          <option value="skill">Active buff skills</option>
+          <option value="item">Potions and food</option>
+        </select>
+        <select id="pjobf" aria-label="Job"></select>
+        <input id="pq" type="search" placeholder="Search" aria-label="Search">
+      </div>
+      <div id="cands" class="cands"></div>
+      <div class="row"><button id="addSel" class="primary" type="button">Add selected</button><span class="note" id="candNote"></span></div>
+      <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
   </section>
 
   <section class="card" id="cBuffs" aria-label="Buffs">
@@ -252,20 +271,6 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
         <button type="button" id="rvDrop">Discard</button>
       </div>
     </dialog>
-    <details>
-      <summary>Add buffs</summary>
-      <div class="row">
-        <select id="pkind" aria-label="Kind">
-          <option value="skill">Active buff skills</option>
-          <option value="item">Potions and food</option>
-        </select>
-        <select id="pjobf" aria-label="Job"></select>
-        <input id="pq" type="search" placeholder="Search" aria-label="Search">
-      </div>
-      <div id="cands" class="cands"></div>
-      <div class="row"><button id="addSel" class="primary" type="button">Add selected</button><span class="note" id="candNote"></span></div>
-      <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
-    </details>
   </section>
 </main>
 </div>
@@ -274,6 +279,8 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 <script type="module">
 import "/shared/js/central-store.mjs?app=buff-watch&prefix=msc.buffWatch.";
 import { initShell } from "/shared/js/shell.mjs";
+import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
+import { ALL_JOBS } from "/formulas/jobs.mjs";
 initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
 const KEY = "msc.buffWatch.v5", OLD = "msc.buffWatch.v4", REPEAT_KEY = "msc.buffWatch.repeatMs", SOUND_KEY = "msc.buffWatch.sound";
@@ -1554,7 +1561,7 @@ function drawBuffs() {
 function drawPresets() {
   $("preset").innerHTML = state.presets.map((p) => `<option value="${esc(p.id)}" ${p.id === state.active ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   const p = preset();
-  $("pname").value = p.name; $("plevel").value = p.level ?? ""; $("pjob").value = p.job ?? "";
+  $("pname").value = p.name; $("plevel").value = p.level ?? ""; $("pjob").value = p.job ?? ""; queueMicrotask(drawSkills);
   $("pdel").disabled = state.presets.length < 2;
 }
 function drawAll() { drawPresets(); drawBuffs(); drawCands(); }
@@ -1570,8 +1577,27 @@ $("pdel").addEventListener("click", () => {
   state.presets = state.presets.filter((p) => p.id !== state.active); state.active = state.presets[0].id; resetWatch(); save(); drawAll();
 });
 $("pname").addEventListener("change", (e) => { preset().name = e.target.value.trim() || preset().name; save(); drawPresets(); });
-$("plevel").addEventListener("change", (e) => { preset().level = e.target.value; save(); });
-$("pjob").addEventListener("change", (e) => { preset().job = e.target.value.trim(); save(); $("pjobf").dataset.kind = ""; drawCands(); });
+$("plevel").addEventListener("change", (e) => { preset().level = e.target.value; save(); drawSkills(); });
+$("pjob").addEventListener("change", (e) => { preset().job = e.target.value; save(); $("pjobf").dataset.kind = ""; drawSkills(); });
+$("pjob").innerHTML = `<option value="">Pick the job…</option>` + ALL_JOBS.map((j) => `<option>${j}</option>`).join("");
+// The character's skills: the same table as the Sin Builder (shared/js/skill-build.mjs, hub /api/skill-build).
+let SKB = null, skbBound = null;
+async function drawSkills() {
+  const p = preset(), host = $("pskills");
+  if (!p.job) { SKB = null; host.innerHTML = `<p class="note">Pick the job and level to set the skills; then only its buffs are offered, with their length at your level.</p>`; $("pskNote").textContent = ""; drawCands(); return; }
+  try { SKB = await loadSkillBuild(p.job, p.level || 1); } catch (e) { host.innerHTML = `<p class="note">The skills did not load from the hub (${esc(e.message)}).</p>`; return; }
+  p.skills = fitLevels(SKB, p.skills || {});
+  host.innerHTML = skillBuildHtml(SKB, p.skills, { only: (s) => true });
+  $("pskNote").textContent = SKB.line.join(" → ") + (p.level ? ` · level ${p.level}` : "");
+  if (skbBound !== host) { skbBound = host; bindSkillBuild(host, { get jobs() { return SKB.jobs; } }, () => preset().skills, (lv) => { preset().skills = lv; syncBuffLevels(); save(); drawSkills(); }); }
+  syncBuffLevels(); drawCands();
+}
+// a skill buff in the preset takes its level, and so its length, from the skill build
+function syncBuffLevels() {
+  if (!SKB) return; const p = preset(); let ch = false;
+  for (const b of p.buffs) { const s = SKB.jobs.flatMap((j) => j.skills).find((x) => x.name === b.name && x.durations); if (!s) continue; const lv = Number(p.skills?.[s.name]) || 0; if (lv && b.lvl !== lv) { b.durKey = b.durKey || s.durKey; b.lvl = lv; b.duration = buffSeconds(s, lv); b.liveDur = b.duration; ch = true; } }
+  if (ch) { save(); drawBuffs(); }
+}
 
 let pendingLearn = null;
 $("slots").addEventListener("change", (e) => {
@@ -1580,7 +1606,7 @@ $("slots").addEventListener("change", (e) => {
   const f = e.target.dataset.f;
   if (f) { const b = preset().buffs[e.target.dataset.i]; b[f] = e.target.type === "range" || f === "alertStop" ? Number(e.target.value) : e.target.value; save(); drawBuffs(); return; }
   const lv = e.target.dataset.lvl;
-  if (lv != null) { const b = preset().buffs[lv], t = durTable(b); b.lvl = Number(e.target.value); if (t) { b.duration = t[b.lvl - 1]; b.liveDur = b.duration; } save(); resetWatch(); drawBuffs(); return; }
+  if (lv != null) { const b = preset().buffs[lv], t = durTable(b); b.lvl = Number(e.target.value); if (t) { b.duration = t[b.lvl - 1]; b.liveDur = b.duration; } if (SKB) { const p = preset(); p.skills = { ...(p.skills || {}), [b.name]: b.lvl }; } save(); resetWatch(); drawBuffs(); if (SKB) drawSkills(); return; }
   const i = e.target.dataset.count; if (i == null) return;
   preset().buffs[i].countAt = Number(e.target.value); save();
 });
@@ -1768,6 +1794,15 @@ function drawCands() {
     list = ITEMS.filter((i) => (!g || itemGroup(i) === g) && (!q || unent(i.name).toLowerCase().includes(q)))
       .sort((a, b) => itemGroup(a).localeCompare(itemGroup(b)) || unent(a.name).localeCompare(unent(b.name)))
       .map((i) => ({ name: unent(i.name), icon: fixIcon(unent(i.name), i.icon_url), group: itemGroup(i), note: fmtDur(i.duration_min * 60), known: i.duration_min * 60 }));
+  } else if (SKB) {
+    const cur = wasKind === "skill-line" ? prev : "";
+    $("pjobf").innerHTML = `<option value="">${esc(SKB.line.join(", "))}</option>` + SKB.line.map((j) => `<option value="${esc(j)}" ${j === cur ? "selected" : ""}>${esc(j)} only</option>`).join("");
+    $("pjobf").setAttribute("aria-label", "Job"); $("pjobf").dataset.kind = "skill-line";
+    const sel = $("pjobf").value, lv = preset().skills || {};
+    list = SKB.jobs.filter((j) => !sel || j.job === sel).flatMap((j) => j.skills.filter((s) => s.buff && (!q || s.name.toLowerCase().includes(q))).map((s) => {
+      const L = Number(lv[s.name]) || 0, sec = buffSeconds(s, L);
+      return { name: s.name, icon: s.icon, durKey: s.durations ? s.durKey : null, lvl: L, known: null, skillSec: sec, group: j.job, note: L ? `Lv ${L}${sec ? " · " + fmtS(sec) : ""}` : "not learned (0 SP)" };
+    }));
   } else {
     const presetJob = jobLine(preset().job) ? preset().job : "";
     const cur = wasKind === "skill" ? prev : (presetJob ? "@preset" : "");
@@ -1795,8 +1830,8 @@ $("addSel").addEventListener("click", () => {
   const p = preset(); let added = 0;
   document.querySelectorAll("[data-cand]:checked").forEach((el) => {
     const c = CANDS[Number(el.dataset.cand)]; if (!c || p.buffs.some((b) => b.name === c.name)) return;
-    const t = c.durKey ? SKILLDUR[c.durKey] : null;
-    p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT, durKey: c.durKey || null, lvl: t ? t.length : null, known: c.known || null, duration: c.known || (t ? t[t.length - 1] : 0) }); added++; refFromIcon(p.buffs[p.buffs.length - 1]);
+    const t = c.durKey ? SKILLDUR[c.durKey] : null, lv = c.lvl || (t ? t.length : null);
+    p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT, durKey: c.durKey || null, lvl: lv, known: c.known || null, duration: c.known || c.skillSec || (t && lv ? t[lv - 1] : 0) }); added++; refFromIcon(p.buffs[p.buffs.length - 1]);
   });
   if (added) { save(); resetWatch(); drawBuffs(); drawCands(); }
   banner(added ? `Added ${added}. Now press Learn picture on each.` : "Tick the buffs to add first");
