@@ -136,7 +136,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
   <iframe id="designFrame" title="Alert design" hidden style="width:100%;border:0;min-height:80vh;background:transparent"></iframe>
   <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It only reads the picture you share: it does not read the game's files or memory, sends nothing to the game, and you press the keys yourself. A buff is "up" while its icon is on screen. When the icon goes, the sound repeats until it is back or you tap the banner.</p>
 
-  <section class="card" id="cScreen" aria-label="Screen">
+  <section class="card" id="cScreen" aria-label="Screen" data-collapse="screen">
     <div class="row">
       <button id="share" class="primary" type="button">Share the MapleStory window</button>
       <span id="bwStat" class="note" role="status">BWatcher: checking…</span><a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the BWatcher Windows app (start it once after installing so the link works)">Open BWatcher</a>
@@ -194,7 +194,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     </details>
   </section>
 
-  <section class="card" id="cPreset" aria-label="Preset">
+  <section class="card" id="cPreset" aria-label="Preset" data-collapse="preset">
     <h2>Preset</h2>
     <div class="row">
       <select id="preset" aria-label="Preset"></select>
@@ -206,11 +206,11 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <label>Level <input id="plevel" type="number" min="1" max="300" placeholder="47"></label>
       <label>Job <select id="pjob"></select></label>
     </div>
-    <h3 class="small">Skills <span class="note" id="pskNote"></span></h3>
-    <div id="pskills"></div>
+    <div id="pskWrap" data-collapse="skills"><h3 class="small">Skills <span class="note" id="pskNote"></span></h3>
+    <div id="pskills"></div></div>
   </section>
 
-  <section class="card" id="cAdd" aria-label="Add buffs">
+  <section class="card" id="cAdd" aria-label="Add buffs" data-collapse="add">
     <h2>Add buffs</h2>
     <p class="note" id="addNote">Only the buffs this character can use. A skill's length comes from its level in the skill build above.</p>
       <div class="row">
@@ -226,7 +226,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
   </section>
 
-  <section class="card" id="cBuffs" aria-label="Buffs">
+  <section class="card" id="cBuffs" aria-label="Buffs" data-collapse="buffs">
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>
@@ -280,6 +280,8 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 import "/shared/js/central-store.mjs?app=buff-watch&prefix=msc.buffWatch.";
 import { initShell } from "/shared/js/shell.mjs";
 import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
+import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
+enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
 initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
@@ -1523,6 +1525,27 @@ function voiceOptions(sel) {
   const vs = "speechSynthesis" in window ? speechSynthesis.getVoices() : [];
   return `<option value="">System voice</option>` + vs.map((v) => `<option value="${esc(v.name)}" ${v.name === sel ? "selected" : ""}>${esc(v.name)}</option>`).join("");
 }
+// The build's skill for a buff, and whether the job line has it and the level reaches its job (SP > 0).
+const skbSkill = (b) => SKB?.jobs.flatMap((j) => j.skills).find((x) => x.name === b.name) || null;
+function unusable(b) {
+  if (!SKB || b.src === "item" || !(b.durKey || durTable(b))) return "";
+  const s = skbSkill(b); if (!s) return `${preset().job} does not have ${b.name}`;
+  const sp = SKB.jobs.find((j) => j.job === s.job)?.sp; return sp === 0 ? `Level ${preset().level || "?"} has not reached ${s.job} yet` : "";
+}
+// The level: from the skill build when it sets it; a button to set it there when it does not; otherwise the old choice.
+function lvlPart(b, i) {
+  const t = durTable(b); if (!t) return "";
+  const why = unusable(b); if (why) return `<small class="muted">${esc(why)}</small>`;
+  const s = SKB && skbSkill(b);
+  if (s) { const lv = Number(preset().skills?.[s.name]) || 0; return lv ? `<small class="muted" title="Set in the skill build above">Lv ${lv} (skill build)</small>` : `<button type="button" class="btn btn--sm" data-setsk="${esc(s.name)}" title="This character has no level in ${esc(s.name)} yet">Set it for the character</button>`; }
+  return `<label class="lvl" title="Your skill level sets how long it lasts">Lv <select data-lvl="${i}">${t.map((d, k) => `<option value="${k + 1}" ${Number(b.lvl) === k + 1 ? "selected" : ""}>${k + 1} · ${fmtDur(d)}</option>`).join("")}</select></label>`;
+}
+$("slots").addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-setsk]"); if (!b) return;
+  openSection($("cPreset")); openSection($("pskWrap"));
+  const card = [...document.querySelectorAll("#pskills .skill-card")].find((c) => c.dataset.skill === b.dataset.setsk);
+  if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.add("is-flash"); card.querySelector("input")?.focus(); setTimeout(() => card.classList.remove("is-flash"), 2000); }
+});
 function drawBuffs() {
   pushState();
   const buffs = preset().buffs;
@@ -1531,10 +1554,10 @@ function drawBuffs() {
   const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
   const ico = { target: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
   $("slots").innerHTML = buffs.length ? `<div class="bgrid">${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon; return `<div class="bcard${b.off ? " is-off" : ""}">
-      <div class="bhead">
+      <div class="bhead${unusable(b) ? " is-unusable" : ""}" title="${unusable(b) ? esc(unusable(b)) : ""}">
         <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label>
         ${pic ? `<img src="${esc(pic)}" alt="">` : "<span></span>"}
-        <div><b title="${esc(b.name)}">${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${durTable(b) ? `<label class="lvl" title="Your skill level sets how long it lasts">Lv <select data-lvl="${i}">${durTable(b).map((d, k) => `<option value="${k + 1}" ${Number(b.lvl) === k + 1 ? "selected" : ""}>${k + 1} · ${fmtDur(d)}</option>`).join("")}</select></label>` : ""}</div>
+        <div><b title="${esc(b.name)}">${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
         <span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span>
       </div>
       <div class="bmid">
