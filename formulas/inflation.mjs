@@ -184,13 +184,26 @@ export function curveAt(curve, p) {
  * progress after it (the highest point once supply has stopped). Returns { buy: {p, ratio}, sell: {p, ratio} | null, edge } where edge is the
  * net gain of buying at the low and selling at the peak after the sale tax.
  */
-export function timing(curve, { graceP = 1.5, tax = 0.03 } = {}) {
+export function timing(curve0, { graceP = 1.5, tax = 0.03 } = {}) {
+  // A bucket can rest on fewer crates than its neighbour (3 against 5), so single buckets jump (x1.0 next to x4.7). Taking the highest
+  // raw bucket picked those spikes. Each point is first the run-weighted median of the buckets within 0.1 progress of it, and only
+  // buckets that most learned crates agree on (60% of the most runs, at least 3) count.
+  const maxRuns = Math.max(...curve0.map((c) => c.runs ?? 3)), minRuns = Math.max(3, Math.ceil(maxRuns * 0.6));
+  const curve = smoothCurve(curve0.filter((c) => (c.runs ?? 3) >= minRuns || c.p < 1));
   const on = curve.filter((c) => c.p <= graceP);
   if (on.length < 3) return null;
   const buy = on.reduce((m, c) => (c.ratio < m.ratio ? c : m), on[0]);
   const after = curve.filter((c) => c.p > buy.p && c.p >= 1 && c.p <= graceP + 0.5 && (c.runs ?? 3) >= 3);   // only where at least 3 crates agree, and not far past the grace window
   const sell = after.length >= 2 ? after.reduce((m, c) => (c.ratio > m.ratio ? c : m), after[0]) : null;
   return { buy: { p: buy.p, ratio: buy.ratio, lo: buy.lo, hi: buy.hi }, sell: sell && sell.ratio > buy.ratio ? { p: sell.p, ratio: sell.ratio } : null, edge: sell ? (sell.ratio * (1 - tax)) / buy.ratio - 1 : null };
+}
+/** Each bucket's ratio as the median of the buckets within `w` progress, weighted by how many crates each rests on. */
+export function smoothCurve(curve, w = 0.1) {
+  return curve.map((c) => {
+    const near = curve.filter((x) => Math.abs(x.p - c.p) <= w + 1e-9).flatMap((x) => Array(Math.max(1, x.runs ?? 1)).fill(x.ratio)).sort((a, b) => a - b);
+    const m = near.length % 2 ? near[(near.length - 1) / 2] : (near[near.length / 2 - 1] + near[near.length / 2]) / 2;
+    return { ...c, raw: c.ratio, ratio: m };
+  });
 }
 export const rateTier = (rate) => (rate == null ? "all" : rate <= 0.0101 ? "rare" : rate <= 0.0201 ? "mid" : "common");
 
@@ -206,9 +219,10 @@ export function forecastRun(run, items, models, today, { tax = 0.03, drift = 0 }
   const out = items.map((it) => {
     const curve = models[rateTier(it.rate)] || models.all; if (!curve?.length || !(it.price > 0)) return null;
     const t = timing(curve, { graceP: 1 + GRACE_DAYS / len, tax }); if (!t) return null;
-    const now = curveAt(curve, Math.max(0, pNow)); if (!now) return null;
+    const sc = smoothCurve(curve);   // the same smoothed curve the timing reads, so today and the peak are measured alike
+    const now = curveAt(sc, Math.max(0, pNow)); if (!now) return null;
     // the low is a date on the crate's own timeline: ahead of today, or already behind it
-    const passed = pNow > t.buy.p + 0.02, lowAt = curveAt(curve, t.buy.p);
+    const passed = pNow > t.buy.p + 0.02, lowAt = curveAt(sc, t.buy.p);
     // each item moves along the curve with its own strength: amp = how far it already moved against how far the curve moved (1 = like the
     // typical item), from its own prices in this run; an item with few prices is pulled back toward 1
     const amp = Number.isFinite(it.amp) ? it.amp : 1;

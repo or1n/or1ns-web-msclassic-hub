@@ -65,7 +65,11 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   const json = async () => { try { return JSON.parse(await readBody(req)); } catch { return null; } };
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
-  if (req.method === "GET" && p === "/api/cash-insights") return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA) }));
+  if (req.method === "GET" && p === "/api/cash-insights") {
+    if (!INF.at || Date.now() - INF.at > 600000) { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
+    const forecast = new Map((INF.data.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why }]));
+    return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast }));
+  }
   if (req.method === "GET" && p === "/api/market-by-type") return send(req, res, 200, { types: marketByType(db) });
   if (req.method === "GET" && p === "/api/scroll-prices") return send(req, res, 200, scrollPrices(db));
   if (req.method === "GET" && p === "/api/variants") {
@@ -151,6 +155,22 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     await writeFile(join(dir, `${id}.${ext}`), buf);
     upsertItems(db, [{ id, name: null, icon_url: `/data/icons/cozy/${id}.${ext}`, icon_source: body.source_url ?? null }]);
     return send(req, res, 200, { ok: true, icon_url: `/data/icons/cozy/${id}.${ext}` });
+  }
+  // MSClassic's own icons (meowdb's files of the game): MSClassic recoloured some items (Warrior Potion is purple there, orange in GMS),
+  // so a meowdb picture always wins over maplestory.io's. The browser reads them on cdn.meowdb.com (meowdb refuses server downloads)
+  // and sends the bytes here; they are kept in data/icons/meowdb/<gameId>.png and every item with that game id uses them.
+  if (req.method === "POST" && (m = /^\/api\/icons\/meowdb\/(\d+)$/.exec(p))) {
+    const body = await json(); const buf = Buffer.from(String(body?.data_base64 || ""), "base64");
+    if (buf.length < 50 || buf.length > 200 * 1024 || imageExt(buf) !== "png") return send(req, res, 400, { error: "a PNG of 50 bytes to 200 KB required" });
+    const gid = Number(m[1]), dir = join(DATA, "icons", "meowdb"); await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${gid}.png`), buf);
+    const n = db.prepare("UPDATE items SET icon_url = ?, icon_source = 'meowdb' WHERE game_id = ? AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%')").run(`/data/icons/meowdb/${gid}.png`, gid).changes;
+    return send(req, res, 200, { ok: true, items: n, icon_url: `/data/icons/meowdb/${gid}.png` });
+  }
+  // game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)
+  if (req.method === "GET" && p === "/api/icons/meowdb-needed") {
+    const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY game_id").all();
+    return send(req, res, 200, { ids: rows.map((r) => r.game_id) });
   }
   if (req.method === "GET" && p === "/api/icons/missing") {
     const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));

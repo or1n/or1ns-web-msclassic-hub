@@ -100,3 +100,15 @@ console.log("inflation tests passed");
   assert.deepEqual(out.map((x) => x.play), ["rising", "mature", "falling", "value", "thin"]);
   console.log("recent plays tests passed");
 }
+
+// A bucket resting on fewer crates must not set the sell point: a lone x4.7 between x1.0 buckets is smoothed away.
+import { timing as timing2, smoothCurve as smooth2 } from "./inflation.mjs";
+(() => {   // sell timing ignores a spike from a few crates
+  const c = [];
+  for (let i = 0; i < 30; i++) { const p = i * 0.1; c.push({ p, ratio: p < 1 ? 1 - p * 0.3 : 1 + (p - 1) * 0.2, runs: 5 }); }
+  c.push({ p: 1.75, ratio: 4.7, runs: 3 });
+  c.sort((a, b) => a.p - b.p);
+  const t = timing2(c, { graceP: 1.5 });
+  assert.ok(t.sell.ratio < 1.5, "sell ratio " + t.sell.ratio);
+  assert.equal(smooth2([{ p: 0, ratio: 1, runs: 1 }]).length, 1);
+})();
