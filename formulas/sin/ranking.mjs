@@ -72,10 +72,11 @@ export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates 
         const delta = { ...Object.fromEntries(Object.entries(c.base || {}).filter(([k]) => k in KEY || k === "dex")), [stat === "critDamage" ? "critDmg" : stat]: v.g * hubUnit(stat) + fill };
         for (const [k, x] of Object.entries(worn?.stats || {})) delta[k] = num(delta[k]) - x;
         const dmg = damageOf(model, totals, slot, delta);
+        const want = { stat, value: Math.round((num(c.base?.[stat === "critDamage" ? "critDmg" : stat]) / hubUnit(stat) + v.g) * 100) / 100, slots: v.s };   // to find the listings of exactly this state
         const name = `${c.name}, ${stat} ${v.g} (${v.kind})${sc && v.s ? ` + ${v.s}× ${sc.label}` : ""}`;
-        out.push({ slot, kind: v.s === book.slots ? "replace" : "pre-scrolled", what: name, stat, damage: dmg, cost: v.price + fillCost - num(worn?.resale), hubId: c.hubId, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
+        out.push({ slot, kind: v.s === book.slots ? "replace" : "pre-scrolled", what: name, stat, damage: dmg, cost: v.price + fillCost - num(worn?.resale), hubId: c.hubId, want, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
         if (v.askMin != null && v.soldMedian != null && v.sold >= 3 && v.askMin < v.soldMedian * 0.85)
-          out.push({ slot, kind: "bargain", what: `${name}, listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
+          out.push({ slot, kind: "bargain", what: `${name}, listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, want, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
       }
     }
   }
