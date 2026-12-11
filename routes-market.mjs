@@ -1,4 +1,10 @@
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
+import { freshPace, nextPace } from "./lib/pace.mjs";
+import { readFile as rfPace, writeFile as wfPace } from "node:fs/promises";
+let PACES = null, paceT = null;
+const PACE_FILE = new URL("./data/pace.json", import.meta.url);
+async function paces() { if (!PACES) { try { PACES = JSON.parse(await rfPace(PACE_FILE, "utf8")); } catch { PACES = {}; } } return PACES; }
+function savePaces() { clearTimeout(paceT); paceT = setTimeout(() => wfPace(PACE_FILE, JSON.stringify(PACES, null, 1)).catch(() => {}), 1000); }
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { hunt, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
@@ -362,6 +368,29 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   if (req.method === "GET" && p === "/api/meso-prices") {
     return send(req, res, 200, { latest: db.prepare("SELECT m.* FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency").all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
+  }
+  // The extension's learned pace per site (lib/pace.mjs). GET gives it; POST { host, kind, status } reports one answer and gives
+  // the new pace back. Kept in memory and saved to data/pace.json, so what it learned stays.
+  if (p === "/api/pace") {
+    const host = String((req.method === "GET" ? url.searchParams.get("host") : null) || "").slice(0, 80);
+    if (req.method === "GET") { const all = await paces(); return send(req, res, 200, host ? { host, pace: freshPace(all[host]) } : all); }
+    if (req.method === "POST") {
+      const b = await json(); if (!b || typeof b.host !== "string" || !["ok", "limit", "error"].includes(b.kind)) return send(req, res, 400, { error: "host and kind (ok, limit, error) required" });
+      const all = await paces(), h = b.host.slice(0, 80);
+      all[h] = nextPace(freshPace(all[h]), b.kind, b.status ?? null); savePaces();
+      return send(req, res, 200, { host: h, pace: all[h] });
+    }
+  }
+  // Everything the extension logs (every request with its status, time and headers, every step, error and pace change), one JSON
+  // line each in web-apps/data/logs/extension-YYYY-MM-DD.jsonl, to read when working on it.
+  if (req.method === "POST" && p === "/api/ext-log") {
+    const { appendFile, mkdir } = await import("node:fs/promises");
+    const b = await json(); const lines = Array.isArray(b?.lines) ? b.lines.slice(0, 2000) : [];
+    if (!lines.length) return send(req, res, 400, { error: "lines required" });
+    const dir = new URL("../../../data/logs/", import.meta.url); await mkdir(dir, { recursive: true });
+    const day = new Date().toISOString().slice(0, 10);
+    await appendFile(new URL(`extension-${day}.jsonl`, dir), lines.map((l) => JSON.stringify({ ...l, msg: String(l.msg ?? "").slice(0, 4000) })).join("\n") + "\n");
+    return send(req, res, 200, { ok: true, n: lines.length });
   }
   // Sites that told us to slow down (HTTP 429): kept so the apps can show a notice.
   if (req.method === "POST" && p === "/api/rate-limits") {
