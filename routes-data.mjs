@@ -349,6 +349,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       const tiers = list("tiers"); if (tiers.length) { where.push("(" + tiers.map(() => "i.name LIKE ?").join(" OR ") + ")"); for (const t of tiers) args.push("%: " + t + "%"); }
     } else {
       where.push("i.site_category = 'Equip'");
+      // cash equips (meowdb: "Cash Equip / …") have no upgrade slots: never scanned for scrolling
+      where.push("NOT EXISTS (SELECT 1 FROM item_stats cs WHERE cs.name_key = LOWER(i.name) AND cs.stat = 'category_meowdb' AND cs.raw LIKE 'Cash%')");
       const subs = list("subs"); if (subs.length) { where.push("i.site_sub IN (" + subs.map(() => "?").join(",") + ")"); args.push(...subs); }
       const job = sp.get("job"); if (job && job !== "all") { where.push("(i.job = ? OR i.job = 'Any' OR i.job IS NULL)"); args.push(job); }
       if (Number(sp.get("lvMin")) > 0) { where.push("i.level >= ?"); args.push(Number(sp.get("lvMin"))); }

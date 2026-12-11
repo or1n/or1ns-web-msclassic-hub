@@ -210,8 +210,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const category = url.searchParams.get("category");
     const rows = category
       // the site's own sub-category wins (Dark Pilfer is saved under "Equip" and Dark Cleave under "Claw", but both say Hat / Gloves on the site)
-      ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?) ORDER BY name").all(category, category)
-      : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') ORDER BY name").all();
+      ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE (site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?)) AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all(category, category)
+      : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all();   // cash equips cannot be scrolled
     const stats = itemStatsForRows(db, rows);
     return send(req, res, 200, { items: rows.map((r) => ({ ...r, stats: stats.get(r.id) || {} })) });
   }
