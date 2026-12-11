@@ -32,23 +32,31 @@ export const variantLabel = (delta) => (delta < 0 ? "below average" : delta > 0 
  * Returns { base, slots, range: { min, max } (deltas the market showed), variants: [{ delta, g, label, asks, sold, ask, askMin, soldMedian, price }] }.
  */
 export function variantBook(obs, { base, stat, slots, askQ = 0.25 }) {
-  const b = base?.[stat] ?? 0, groups = new Map();
+  const b = base?.[stat] ?? 0, groups = new Map(), states = new Map();
+  const summary = (v) => {
+    const ask = v.asks.length ? quantile(v.asks, askQ) : null, soldMedian = v.sold.length ? quantile(v.sold, 0.5) : null;
+    return { asks: v.asks.length, sold: v.sold.length, ask, askMin: v.asks.length ? Math.min(...v.asks) : null, soldMedian, price: ask ?? soldMedian };
+  };
   for (const o of obs) {
     const st = normStats(o.stats), s = st.slots;
     // a stat the base item does not have (W.ATK on gloves) is simply absent on a clean one: that is 0, not unknown
     const g = Number.isFinite(st[stat]) ? st[stat] : b === 0 && Number.isFinite(s) ? 0 : undefined;
-    if (!Number.isFinite(g) || !(o.price > 0) || !Number.isFinite(s) || s !== slots) continue;
-    const d = g - b;
-    if (!groups.has(d)) groups.set(d, { delta: d, g, asks: [], sold: [] });
-    groups.get(d)[o.kind === "sold" ? "sold" : "asks"].push(o.price);
+    if (!Number.isFinite(g) || !(o.price > 0) || !Number.isFinite(s) || s > slots) continue;
+    const map = s === slots ? groups : states, k = s === slots ? g - b : `${s}|${g}`;
+    if (!map.has(k)) map.set(k, { s, g, asks: [], sold: [] });
+    map.get(k)[o.kind === "sold" ? "sold" : "asks"].push(o.price);
   }
-  const variants = [...groups.values()].sort((x, y) => x.delta - y.delta).map((v) => {
-    const ask = v.asks.length ? quantile(v.asks, askQ) : null, soldMedian = v.sold.length ? quantile(v.sold, 0.5) : null;
-    // the price to plan a buy with: the cheap end of today's asks; with no ask, what it sold for
-    return { delta: v.delta, g: v.g, label: variantLabel(v.delta), asks: v.asks.length, sold: v.sold.length, ask, askMin: v.asks.length ? Math.min(...v.asks) : null, soldMedian, price: ask ?? soldMedian };
-  });
+  // Which clean rolls are real: only stats the base item has roll, and rolls spread out from the base without gaps. A "clean" item
+  // far from the rest (crit 7 on a crit 2 glove with nothing at 3-6) is a listing whose slot count was read wrong: it is left out.
+  const ok = new Set([0]);
+  if (b !== 0) { for (let d = 1; groups.has(d); d++) ok.add(d); for (let d = -1; groups.has(d); d--) ok.add(d); }
+  const all = [...groups.entries()].sort((x, y) => x[0] - y[0]);
+  const variants = all.filter(([d]) => ok.has(d)).map(([d, v]) => ({ delta: d, g: v.g, label: variantLabel(d), ...summary(v) }));
+  const doubtful = all.filter(([d]) => !ok.has(d)).map(([d, v]) => ({ delta: d, g: v.g, n: v.asks.length + v.sold.length }));
+  // partly and fully scrolled states (fewer slots left): each one is a place to start from too
+  const scrolled = [...states.values()].map((v) => ({ s: v.s, g: v.g, used: slots - v.s, label: v.s === 0 ? "fully scrolled" : "partly scrolled", ...summary(v) })).sort((x, y) => y.s - x.s || x.g - y.g);
   const ds = variants.map((v) => v.delta);
-  return { base: b, slots, range: ds.length ? { min: Math.min(...ds), max: Math.max(...ds) } : null, variants };
+  return { base: b, slots, range: ds.length ? { min: Math.min(...ds), max: Math.max(...ds) } : null, variants, doubtful, scrolled };
 }
 
 /** Expected stat added when following the solver's plan from (s, g), counting failed scrolls and lost items. */
@@ -68,10 +76,10 @@ function expectedGain(rec, s, g, destroy, memo = new Map()) {
  * Returns rows: { ...variant, buy, value (expected sale after the plan), profit, roi, firstScroll, gain (expected stat added),
  *   firsts: [{ scroll, value, profit }] (forcing that scroll on slot 1, then the best plan: failed slots resold or scrolled on) }.
  */
-export function variantRoutes({ book, scrolls, market, destroy = 0 }) {
+export function variantRoutes({ book, scrolls, market, destroy = 0, rows = book.variants }) {
   const rec = makeSolver({ scrolls, market, destroy });
-  const s = book.slots;
-  return book.variants.map((v) => {
+  return rows.map((v) => {
+    const s = v.s ?? book.slots;
     const buy = v.price;
     const top = rec(s, v.g);
     const firsts = scrolls.filter((sc) => sc.price >= 0 && s > 0).map((sc) => {

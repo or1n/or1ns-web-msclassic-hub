@@ -64,16 +64,18 @@ export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates 
   for (const c of candidates) {
     for (const [stat, book] of Object.entries(c.books || {})) {
       const sc = bestScroll(scrollsByStat[stat === "critDamage" ? "critDmg" : stat] || [], 0);
-      for (const v of book.variants) {
+      // every place to start: clean rolls (all slots left) and partly or fully scrolled items, each filled with the best scroll per meso
+      const starts = [...book.variants.map((v) => ({ ...v, s: book.slots, kind: `${v.label}, clean` })), ...(book.scrolled || []).map((v) => ({ ...v, kind: `${v.label}, ${v.s} of ${book.slots} slots left` }))];
+      for (const v of starts) {
         if (!(v.price > 0)) continue;
-        const fill = sc ? book.slots * sc.success * sc.gain : 0, fillCost = sc ? book.slots * sc.cost : 0;
+        const fill = sc ? v.s * sc.success * sc.gain : 0, fillCost = sc ? v.s * sc.cost : 0;
         const delta = { ...Object.fromEntries(Object.entries(c.base || {}).filter(([k]) => k in KEY || k === "dex")), [stat === "critDamage" ? "critDmg" : stat]: v.g * hubUnit(stat) + fill };
         for (const [k, x] of Object.entries(worn?.stats || {})) delta[k] = num(delta[k]) - x;
         const dmg = damageOf(model, totals, slot, delta);
-        const cost = v.price + fillCost - num(worn?.resale);
-        out.push({ slot, kind: "replace", what: `${c.name} ${v.label} (${stat} ${v.g})${sc ? ` + ${book.slots}× ${sc.label}` : ""}`, stat, damage: dmg, cost, hubId: c.hubId, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
+        const name = `${c.name}, ${stat} ${v.g} (${v.kind})${sc && v.s ? ` + ${v.s}× ${sc.label}` : ""}`;
+        out.push({ slot, kind: v.s === book.slots ? "replace" : "pre-scrolled", what: name, stat, damage: dmg, cost: v.price + fillCost - num(worn?.resale), hubId: c.hubId, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
         if (v.askMin != null && v.soldMedian != null && v.sold >= 3 && v.askMin < v.soldMedian * 0.85)
-          out.push({ slot, kind: "bargain", what: `${c.name} ${v.label} (${stat} ${v.g}) listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
+          out.push({ slot, kind: "bargain", what: `${name}, listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
       }
     }
   }
