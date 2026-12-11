@@ -24,9 +24,10 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
   if (req.method === "GET" && p === "/api/items") {
     const q = (url.searchParams.get("q") || "").trim();
     const category = url.searchParams.get("category");
-    const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 1000);
+    const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 20000), siteCat = url.searchParams.get("site_category");   // the NX reader needs every Cash item (2700+)
     const where = [], args = [];
     if (category) { where.push("category = ?"); args.push(category); }
+    if (siteCat) { where.push("site_category = ?"); args.push(siteCat); }
     if (q) { where.push("(name LIKE ? OR CAST(id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
     const rows = db.prepare(`SELECT * FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY name LIMIT ${limit}`).all(...args);
     return send(req, res, 200, { items: rows });
