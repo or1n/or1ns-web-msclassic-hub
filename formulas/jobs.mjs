@@ -27,11 +27,11 @@ export const tierOf = (job) => Math.max(0, jobLine(job).length - 1);
 /** The class a job belongs to (Warrior, Magician, Bowman, Thief), or Beginner. */
 export const classOf = (job) => jobLine(job)[1] || "Beginner";
 
-/** Skill points for each job in the line at a character level. 1st and 2nd job: spTotals (1 at the advancement, then 3 a level).
+/** Skill points for each job in the line at a character level. 1st and 2nd job: spTotals (1 + 3 extra at the advancement, then 3 a level).
  *  3rd job follows the same rule from level 70. Beginner points are not known to the hub: null, so only the skills' max levels cap them. */
 export function spByJob(level, job) {
   const L = Math.max(1, Math.floor(Number(level) || 1)), t = spTotals(L), out = {};
-  jobLine(job).forEach((j, tier) => { out[j] = tier === 0 ? null : tier === 1 ? t[1] : tier === 2 ? t[2] : L >= 70 ? 1 + 3 * (L - 70) : 0; });
+  jobLine(job).forEach((j, tier) => { out[j] = tier === 0 ? null : tier === 1 ? t[1] : tier === 2 ? t[2] : L >= 70 ? 4 + 3 * (L - 70) : 0; });
   return out;
 }
 

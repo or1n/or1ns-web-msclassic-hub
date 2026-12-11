@@ -36,7 +36,7 @@ export function hpMp({ job = "Thief", level, maxHpPct = 0, maxMpPct = 0, equipHp
 }
 export const totalAp = (level) => 25 + 5 * (level - 1);
 export const freeAp = (level) => totalAp(level) - 16;
-export const sp = { first: (lv) => (lv < 10 ? 0 : 1 + 3 * (Math.min(lv, 30) - 10)), second: (lv) => (lv < 30 ? 0 : 1 + 3 * (Math.min(lv, 70) - 30)), third: (lv) => (lv < 70 ? 0 : 1 + 3 * (lv - 70)) };
+export const sp = { first: (lv) => (lv < 10 ? 0 : 4 + 3 * (Math.min(lv, 30) - 10)), second: (lv) => (lv < 30 ? 0 : 4 + 3 * (Math.min(lv, 70) - 30)), third: (lv) => (lv < 70 ? 0 : 4 + 3 * (lv - 70)) };
 
 // ---- Citizenship and crafting ----
 export const CITIZEN = [null, ["Traveler", 12, 0], ["Visitor", 17, 1500], ["Helpful Stranger", 22, 3500], ["Recognized Guest", 27, 4000], ["Town Resident", 32, 4500], ["Trusted Neighbor", 37, 5000], ["Distinguished Citizen", 42, 5500], ["Town Patron", 47, 6000], ["Guardian of the Village", 52, 6500], ["Citizen of Honor", 57, 8500]];
