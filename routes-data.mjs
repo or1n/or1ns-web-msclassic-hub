@@ -132,6 +132,13 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   const safeSession = (s) => String(s || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
   const safeFile = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80);
   // a recording's own notes (the map-change recorder: brightness and match scores per look) next to its pictures
+  // NX reader: an icon you named after it was not recognised (its picture and how the matching ranked it), for improving the reader
+  if (req.method === "POST" && p === "/api/nx-teach") {
+    const body = JSON.parse(await readBody(req)); if (!body?.name) return send(req, res, 400, { error: "name required" });
+    const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
+    return send(req, res, 200, { ok: true });
+  }
   if (req.method === "POST" && p === "/api/buffwatch/note") {
     const body = JSON.parse(await readBody(req)); const session = safeSession(body.session);
     if (!session || !body.data) return send(req, res, 400, { error: "session and data required" });
