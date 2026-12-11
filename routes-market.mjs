@@ -169,7 +169,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   // game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)
   if (req.method === "GET" && p === "/api/icons/meowdb-needed") {
-    const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY game_id").all();
+    // use items (2xxxxxx: potions, buffs, scrolls) first: the apps show them most
+    const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY (game_id / 1000000 = 2) DESC, game_id").all();
     // skip ids already saved on disk and ids meowdb does not have (remembered in _missing.json), so each run moves on
     const { readdir, readFile: rfI } = await import("node:fs/promises");
     const dir = new URL("./data/icons/meowdb/", import.meta.url);
