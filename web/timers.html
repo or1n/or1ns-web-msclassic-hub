@@ -1239,7 +1239,7 @@ function shot(x, y, w) {
 function fadedCopy(prev, x, y, w) {
   const c = livePatch(x, y, w).g, p = prev.g; let cp = 0, pp = 0; for (let q = 0; q < p.length; q++) { cp += c[q] * p[q]; pp += p[q] * p[q]; }
   if (!(pp > 0)) return false; const k = cp / pp; let e = 0; for (let q = 0; q < p.length; q++) { const d = c[q] - k * p[q]; e += d * d; }
-  return k < .97 && Math.sqrt(e / pp) < .06;
+  return { faded: k < .97 && Math.sqrt(e / pp) < .06, err: Math.sqrt(e / pp) };
 }
 function trkUpdate(t, x, y) {
   const now = Date.now(); t.pos = { x, y }; t.prev = livePatch(x, y, t.w); t.lastAt = now; t.miss = 0;
@@ -1278,10 +1278,12 @@ function followOn(b, i) {
   }
   /* a fade over it: a map change, keep it as if seen. Otherwise gone at once after two looks in a row with other content there
      (screen not dark just now); the wait below stays for the last 15 s, when an icon blinks before its end */
-  if (t.prev && fadedCopy(t.prev, t.pos.x, t.pos.y, w)) { t.lastAt = now; seenAt[i] = now; lastDarkAt = now; t.miss = 0; return true; }
-  t.miss = now - lastDarkAt > 600 ? (t.miss || 0) + 1 : 0;
-  const leftNow = t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null, blinkZone = leftNow != null && leftNow < 15;
-  if (t.miss < 2 || blinkZone) if (now - t.lastAt < 450) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
+  const fc = t.prev ? fadedCopy(t.prev, t.pos.x, t.pos.y, w) : null;
+  if (fc?.faded) { t.lastAt = now; seenAt[i] = now; lastDarkAt = now; t.miss = 0; return true; }
+  /* gone: one look when the spot is plainly something else (error over 0.3: the icon removed), two looks when it is only partly
+     different (the cursor or a window over it); a blink near the end counts as gone too, it is time to recast anyway */
+  t.miss = now - lastDarkAt > 600 ? (t.miss || 0) + (fc && fc.err > .3 ? 2 : 1) : 0;
+  if (t.miss < 2) if (now - t.lastAt < 450) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
     if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(t.pos.x, t.pos.y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, blink: true }); }
     return true;
   }
