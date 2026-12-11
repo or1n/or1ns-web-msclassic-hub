@@ -1430,7 +1430,7 @@ function pushState() {
     const p = preset();
     const state = {
       tab: TAB_ID, preset: p.name, sharing: !!stream, count: $("count")?.textContent || "",
-      buffs: p.buffs.map((b, i) => ({ i, name: b.name, hotkey: cfgOf(b).key, icon: b.icon && !String(b.icon).startsWith("data:") ? b.icon : "", learned: !!b.ref, duration: b.duration || 0, cls: statusOf[i]?.cls || "grey", status: statusOf[i]?.text || (b.ref ? "waiting" : "learn it first") })),
+      buffs: p.buffs.map((b, i) => ({ i, name: b.name, hotkey: cfgOf(b).key, icon: b.icon && !String(b.icon).startsWith("data:") ? b.icon : "", learned: !!b.ref, duration: realDur(b), cls: statusOf[i]?.cls || "grey", status: statusOf[i]?.text || (b.ref ? "waiting" : "learn it first") })),
       rec: rec ? { i: rec.i, name: p.buffs[rec.i]?.name, armed: !!rec.armed, secs: rec.t0 ? Math.round((Date.now() - rec.t0) / 1000) : 0, frames: rec.frames.length, session: rec.session || "" } : null,
       review: review ? { name: p.buffs[review.i]?.name, frames: review.frames.length, kept: review.frames.filter((f) => f.keep && !f.deleted).length, session: review.session || "" } : null,
       cfg: (() => { const c = rec ? rec.cfg : cfgOf(p.buffs[0]); return { key: c.key, secs: c.secs, every: c.every, autoStop: false }; })(),
@@ -1761,6 +1761,9 @@ let SKILLS = [], ITEMS = [], SKILLDUR = {};
 // seconds per skill level, keyed by the meowdb page path "job/skill" (data/knowledge/skill-durations.json)
 const durKeyOf = (s) => String(s?.source_url || "").split("/skills/")[1] || "";
 const durTable = (b) => (b?.durKey && SKILLDUR[b.durKey]) || null;
+// the real length of a buff: the skill's own table at the level set for it (Haste level 4), an item's known length (a 10-minute
+// potion), else what its recording measured
+const realDur = (b) => { const t = durTable(b); if (t && b.lvl && t[b.lvl - 1]) return t[b.lvl - 1]; return b.known || b.duration || 0; };
 const fmtDur = (sec) => (sec >= 60 ? Math.floor(sec / 60) + " min" + (sec % 60 ? " " + (sec % 60) + " s" : "") : sec + " s");
 async function loadLists() {
   try { SKILLDUR = (await (await fetch("/data/knowledge/skill-durations.json")).json()).skills || {}; } catch {}

@@ -31,6 +31,6 @@ export function skillEffects(levels = {}) {
  *  the points of a level past 30 going to the 2nd job. */
 export function spTotals(level) {
   const L = Math.max(1, Math.floor(Number(level) || 1));
-  // each job advancement adds 3 SP on top of the level's own points
-  return { 1: L >= 10 ? 4 + 3 * (Math.min(L, 30) - 10) : 0, 2: L >= 30 ? 4 + 3 * (Math.min(L, 70) - 30) : 0 };
+  // 1 SP at each job advancement level (10, 30), then 3 a level: 1st job 61 at 30, 2nd job 55 at level 48
+  return { 1: L >= 10 ? 1 + 3 * (Math.min(L, 30) - 10) : 0, 2: L >= 30 ? 1 + 3 * (Math.min(L, 70) - 30) : 0 };
 }
