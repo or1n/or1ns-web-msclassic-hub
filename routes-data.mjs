@@ -131,6 +131,14 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   const recRoot = join(DATA, "buffwatch", "recordings");
   const safeSession = (s) => String(s || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
   const safeFile = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80);
+  // a recording's own notes (the map-change recorder: brightness and match scores per look) next to its pictures
+  if (req.method === "POST" && p === "/api/buffwatch/note") {
+    const body = JSON.parse(await readBody(req)); const session = safeSession(body.session);
+    if (!session || !body.data) return send(req, res, 400, { error: "session and data required" });
+    await mkdir(join(recRoot, session), { recursive: true });
+    await writeFile(join(recRoot, session, "log.json"), JSON.stringify(body.data, null, 1));
+    return send(req, res, 200, { ok: true });
+  }
   if (req.method === "POST" && p === "/api/buffwatch/frame") {
     const body = JSON.parse(await readBody(req));
     const session = safeSession(body.session), file = safeFile(body.file);

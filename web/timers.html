@@ -141,6 +141,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <button id="share" class="primary" type="button">Share the MapleStory window</button>
       <span id="bwStat" class="note" role="status">BWatcher: checking…</span><a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the BWatcher Windows app (start it once after installing so the link works)">Open BWatcher</a>
       <button id="stop" type="button" disabled>Stop</button>
+      <button id="recMap" type="button" disabled title="Records the watched area for 30 s while you change maps a few times (with your buffs up): pictures, brightness and how well each buff matched, saved in the hub so the map-change check can be tuned">Record map changes (30 s)</button>
       <label>Sound <select id="sound"></select></label>
       <button id="test" type="button">Test sound</button>
       <button id="popout" type="button" title="A small window with your buffs that stays on top of the game (Chrome 116 or newer)">Pop out</button>
@@ -567,6 +568,24 @@ const saveRecCfg = () => { try { localStorage.setItem(REC_CFG_KEY, JSON.stringif
 let recTimer = null, armPoll = null, armBase = 0;
 const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
 const big = (x, y) => { const c = document.createElement("canvas"); c.width = c.height = ICON * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(grab, x, y, ICON, ICON, 0, 0, ICON * 4, ICON * 4); return c.toDataURL("image/png"); };
+// ---- map-change recorder: 30 s of the watched area, 10 looks a second (brightness, dark or not, each buff's match and
+// status), a picture 4 times a second; saved as data/buffwatch/recordings/<time>_mapchange ----
+async function recordMapChanges() {
+  const btn = $("recMap"); if (!NG) { btn.textContent = "Share the game first"; return; }
+  const ses = `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}_mapchange`, log = [], t0 = Date.now(); let k = 0, saving = [];
+  const c = document.createElement("canvas"), cx = c.getContext("2d");
+  while (Date.now() - t0 < 30000) {
+    const t = Date.now() - t0; btn.textContent = `Recording… ${Math.ceil((30000 - t) / 1000)} s (change maps now)`;
+    let sum = 0, n = 0; try { tctx.drawImage(SRC(), 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data; for (let q = 0; q < d.length; q += 4) { sum += d[q] + d[q + 1] + d[q + 2]; n++; } } catch {}
+    const luma = Math.round(sum / Math.max(1, n) / 3);
+    log.push({ t, luma, base: Math.round(lumaBase), darkAt: lastDarkAt ? lastDarkAt - t0 : null, buffs: preset().buffs.map((b, i) => ({ name: b.name, best: best[i] != null ? Math.round(best[i] * 100) : null, up: !!was[i], status: statusOf[i]?.text || "" })) });
+    if (k++ % 4 === 0) { try { c.width = NW; c.height = NH; cx.drawImage(nat, 0, 0); saving.push(postJson("/api/buffwatch/frame", { session: ses, file: `f${String(t).padStart(6, "0")}_${(t / 1000).toFixed(1)}s.png`, png: c.toDataURL("image/png") })); } catch {} }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  btn.textContent = "Saving…"; await Promise.all(saving); await postJson("/api/buffwatch/note", { session: ses, data: { started: new Date(t0).toISOString(), looks: log } });
+  btn.textContent = "Saved: " + ses; setTimeout(() => { btn.textContent = "Record map changes (30 s)"; }, 8000);
+}
+$("recMap").addEventListener("click", recordMapChanges);
 async function postJson(url, body) { try { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return r.ok ? r.json() : null; } catch { return null; } }
 
 // Record pressed: with a start key it waits (armed) for that key, from the page or, through BWatcher, while the game has focus
@@ -1145,7 +1164,7 @@ function screenDark() {
   let sum = 0, n = 0;
   try { tctx.drawImage(SRC(), 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data; for (let q = 0; q < d.length; q += 4) { sum += d[q] + d[q + 1] + d[q + 2]; n++; } } catch { return false; }
   const l = sum / n / 3; if (!lumaBase) { lumaBase = l; return l < 20; }
-  const dark = l < 20 || l < lumaBase * .55;
+  const dark = l < 20 || l < lumaBase * .75;   /* recorded map changes: one look already at 25-50% while fading, black 0.3-0.5 s, back within 0.3 s */
   if (!dark) lumaBase = lumaBase * .98 + l * .02;   // the usual level follows slow changes (a darker map), not a sudden fade
   return dark;
 }
@@ -1249,7 +1268,7 @@ function followOn(b, i) {
     setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
     return true;
   }
-  if (now - t.lastAt < 900) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
+  if (now - t.lastAt < 450) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
     if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(t.pos.x, t.pos.y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, blink: true }); }
     return true;
   }
@@ -1260,7 +1279,7 @@ async function finishCycle(b, i, t) {
   if (PEND[i] === t) delete PEND[i];
   if (t.dropped || t.shots.length < 10) return;
   // a screen change: the screen went dark, or other buffs that were up vanished at the same moment (a buff alone ending is just its end)
-  if (Math.abs(lastDarkAt - t.endAt) < 4000 || (t.others > 0 && (window.__lastSeen || 0) < t.endAt + 1500)) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
+  if (Math.abs(lastDarkAt - t.endAt) < 1500 || (t.others > 0 && (window.__lastSeen || 0) < t.endAt + 1500)) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
   const end = Math.max(t.endAt, ...t.shots.map((sh) => sh.at)) + 500, seen = Math.round((end - t.firstAt) / 1000);
   let dur = b.liveDur || 0;
   if (!t.fresh && !dur) dur = b.duration || 0;   // not seen from the cast: the length known from its recording
@@ -1890,7 +1909,7 @@ $("share").addEventListener("click", async () => {
     if (!useProc || !FR) { useProc = false; await video.play(); }
     // a new capture size (window resized, or the 1366x768 cap) makes the icon another size: find it again
     if (SIZES[sizeKey()]) useSize(SIZES[sizeKey()]); else for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
-    $("share").disabled = true; $("stop").disabled = false;
+    $("share").disabled = true; $("stop").disabled = false; $("recMap").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
     shareAt = Date.now(); loop = bgTimer.every(tick, TICK_MS);
   } catch { banner("Sharing was not started"); }
@@ -1900,7 +1919,7 @@ function endShare() {
   bgTimer.stop(loop); loop = null; stopNags();
   if (stream) stream.getTracks().forEach((t) => { t.removeEventListener("ended", endShare); t.stop(); });
   video.pause(); video.srcObject = null; stream = null; frameGrey = null; FR?.close(); FR = null;
-  $("share").disabled = false; $("stop").disabled = true; $("shareNote").textContent = "Sharing stopped.";
+  $("share").disabled = false; $("stop").disabled = true; $("recMap").disabled = true; $("shareNote").textContent = "Sharing stopped.";
 }
 $("stop").addEventListener("click", endShare);
 
