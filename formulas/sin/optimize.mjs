@@ -10,7 +10,7 @@
 //
 // Damage is the same formula as computeBuild (checked in tests). Scroll results are random: the numbers are expected values, and `low` is the
 // damage you can count on (10th percentile, from the spread of the scrolls' results). Pure: no DOM, no network.
-import { starDamage } from "./damage.mjs";
+import { starDamage, DEFAULTS } from "./damage.mjs";
 import { computeBuild, SLOT_ORDER, TIERS, itemById, scrollFor, scrollEffect, baseDexNeeded, cloneState, resaleOf } from "./build.mjs";
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -25,7 +25,7 @@ export function damageModel(kb, state) {
   const avg = (t) => {
     const autoBaseDex = baseDexNeeded({ gearDexFree: t.dexFree, gearDexReq: t.dexReq, clawReq: c.claw_dex_req ?? 50, clothesReq: c.clothes_dex_req ?? 40 });
     const baseDex = manual ? num(c.baseDex) : autoBaseDex, baseLuk = manual ? num(c.baseLuk) : num(c.pool) - autoBaseDex;
-    return starDamage({ wAtk: t.watk, luk: baseLuk + t.luk, strDex: baseStr + t.str + baseDex + t.dexFree + t.dexReq, attackPower: ap, crit: critRate0 + t.critRate, critDmg: critDmg0 + t.critDmg }).avg;
+    return starDamage({ wAtk: t.watk, luk: baseLuk + t.luk, strDex: baseStr + t.str + baseDex + t.dexFree + t.dexReq, attackPower: ap, crit: critRate0 + t.critRate, critDmg: critDmg0 + t.critDmg, c: c.clawMasteryFactor != null ? { ...DEFAULTS, clawMastery: c.clawMasteryFactor } : DEFAULTS }).avg;
   };
   // how much one unit of each stat moves the average damage here (to turn the scrolls' spread into a spread of damage)
   const slope = (t, key, d) => (avg({ ...t, [key]: t[key] + d }) - avg(t)) / d;

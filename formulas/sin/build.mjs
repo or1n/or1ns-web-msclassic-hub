@@ -6,7 +6,7 @@
 //   equips:    { claw: { item: "steel-slain-clean-34", scrolls: { lesser: 7 }, scrollStat?: "watk" }, gloves: {...}, ... },
 //   stars:     { id: "icicle", sets: 3 },
 // }
-import { starDamage } from "./damage.mjs";
+import { starDamage, DEFAULTS } from "./damage.mjs";
 
 export const SLOT_ORDER = ["claw", "gloves", "cape", "earring", "top", "bottom", "hat", "overall", "shoes", "pet"];
 export const TIERS = ["lesser", "intermediate", "greater", "chaos"];
@@ -101,7 +101,7 @@ export function computeBuild(kb, state) {
   const dex = baseDex + dexFree + dexReq;
   const str = baseStr + gearStr;
   const ap = c.mastery != null ? num(c.mastery) + (c.apBuff != null ? num(c.apBuff) : (c.warriorPot ? num(c.warriorPotValue ?? 10) : 0) + (c.cider ? 5 : 0)) : num(c.attackPower ?? c.attack_power) + (c.cider ? 5 : 0);
-  const dmg = starDamage({ wAtk: watk, luk, strDex: str + dex, attackPower: ap, crit: critRate, critDmg });
+  const dmg = starDamage({ wAtk: watk, luk, strDex: str + dex, attackPower: ap, crit: critRate, critDmg, c: c.clawMasteryFactor != null ? { ...DEFAULTS, clawMastery: c.clawMasteryFactor } : DEFAULTS });
   const wear = [];   // no wear warnings: the old DEX / level rules were wrong for some items (a level 40 claw needs 40 DEX, not 50)
   return {
     watk, luk, dex, str, strDex: str + dex, baseDex, baseLuk, baseStr, autoBaseDex, gear: { luk: gearLuk, str: gearStr, int: gearInt, dex: dexFree + dexReq }, critRate, critDmg, attackPower: ap, starWatk, starsTotal,
