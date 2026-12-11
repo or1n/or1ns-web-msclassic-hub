@@ -27,3 +27,17 @@ Also in `js/game-tables.mjs`: EXP table and party EXP, death loss, meso piles, H
 - Intermediate has the best expected gain (1.2); HP/MP ladders are +10/+15/+20/+25, so Lesser wins there (10 vs 9).
 - 7 Intermediate scrolls: perfect 2.799%, most likely 5-6 successes; 7 Greater perfect is about 1 in 10 million.
 - Cheapest per expected stat decides; temporary gear gets Lesser, permanent gear Intermediate. Claw and dagger scroll markets are separate.
+
+## Analog forecast (formulas/analogs.mjs)
+
+Every item's price history is cut into moments, one a week. For each moment the hub notes what the item looked like and what its real price
+(inflation taken out) did over the next 30 days. An item is forecast from the 30 past moments of other items that looked most like it now:
+
+- looks like: real growth a day over 14 and 30 days, price against its own 30-day level, age, units sold a day, burn = worn / (worn + listed),
+  turnover = sold / (sold + listed), from a crate and its drop-rate percentile there (0 = rarest), and price level against the market median
+- forecast = median outcome (q50); bad case q10; extreme case q90 (one in ten look-alikes did at least this); sure = share that went up
+- price in 30 days = price x (1 + q50) x (1 + base inflation over 30 days); gain after tax = that x 0.97 - price; the same as a rate a day, an hour and a minute
+- call: buy when the median keeps 5%+ after tax and 60%+ rose; sell when the median falls and 60%+ fell; hold otherwise
+- nothing is capped: past extremes are real and show in q90 ("extreme" when q90 >= +100% real)
+
+Equips also get the states that sell (sales of the last 60 days by slots left, clean = every slot of the item).
