@@ -312,6 +312,18 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (!INF.at || Date.now() - INF.at > 600000 || url.searchParams.get("refresh") === "1") { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
     return send(req, res, 200, INF.data);
   }
+  // The look-alike forecast for a few items (by id or name), from the same build as /api/inflation: for apps that show one
+  // column of it (NX Portfolio, Sin Builder, Scroll Lab). Each: call (buy/hold/sell) and why, price in 30 days with the bad to
+  // extreme range, growth a day and an hour, and the share of look-alikes that rose.
+  if (req.method === "GET" && p === "/api/forecast") {
+    if (!INF.at || Date.now() - INF.at > 600000) { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
+    const ids = new Set(String(url.searchParams.get("ids") || "").split(",").map(Number).filter(Boolean));
+    const names = new Set(String(url.searchParams.get("names") || "").split("|").map((n) => n.trim().toLowerCase()).filter(Boolean));
+    const pick = (o) => ({ id: o.id, name: o.name, price: o.price, call: o.call30?.call || null, why: o.call30?.why || null, f30: o.f30 ?? null, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, perHour: o.rate?.hour ?? null, up: o.analog?.up ?? null, n: o.analog?.n ?? 0, extreme: !!o.extreme });
+    const all = url.searchParams.get("all") === "1";
+    const items = (INF.data.items || []).filter((o) => all || ids.has(o.id) || names.has(String(o.name).toLowerCase())).map(pick);
+    return send(req, res, 200, { at: new Date(INF.at).toISOString(), horizon: 30, items });
+  }
   if (req.method === "GET" && p === "/api/market-calibration") {
     if (!CAL.at || Date.now() - CAL.at > 600000 || url.searchParams.get("refresh") === "1") { CAL.data = fitCalibration(db); CAL.at = Date.now(); }
     return send(req, res, 200, CAL.data);

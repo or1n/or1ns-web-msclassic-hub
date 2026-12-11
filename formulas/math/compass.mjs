@@ -12,6 +12,22 @@ export function compassMath(INF) {
         { name: "Basket return and index", formula: "R(t) = trimmed mean of r(i,t) over the items that have both days (20% cut per tail, at least 5 items)\nIndex(t) = exp( sum of R up to t )      drift per day = exp( (mean(R) + median(R)) / 2 ) - 1", live: b ? [["base inflation", pc(b.perDay, 2) + " a day"], ["month", pc(b.perMonth, 0)], ["items", b.items], ["days", b.daysUsed], ["confidence", b.confidence]] : [] },
         { name: "Whole market (index)", formula: "total = every item with 6+ prices      base = items outside crates (steady supply) = the headline and the deflator\nscrolls = scroll prices      crates = crate items      crates after sale = crate items 7+ days after their sale ended", note: "Crate items run hotter than the base because their supply stops when a crate ends; the base is the fair measure of how fast mesos lose value." },
       ] },
+      { title: "Look-alike forecast (30 days)", items: [
+        { name: "Moments", formula: "every item's history is cut every 7 days into moments; each moment notes what the item looked like and its real price change (inflation taken out) over the next 30 days" + (INF?.analogModel ? `      ${INF.analogModel.n ?? INF.analogModel.rows ?? ""} moments in the model now` : "") },
+        { name: "What 'looks like' means", formula: `r14, r30 = real growth a day over 2 and 4 weeks      vs = price against its 30-day level      age = log days priced
+liq = log units sold a day      burn = worn / (worn + listed)      turn = sold / (sold + listed)
+crate = from a crate, rateP = its drop-rate percentile in the crate      lvl = log price against the market median
+each feature is divided by its spread (16th to 84th percentile) and weighted: r14 2, r30 1.5, vs 1.2, crate 1.2, liq 1, burn 1, turn 0.8, rateP 0.8, age 0.6, lvl 0.6` },
+        { name: "Forecast", formula: `the 30 past moments of OTHER items nearest to this item now (weighted distance)
+median of their outcomes = forecast      10th percentile = bad case      90th = extreme case (nothing is capped)
+up = share of them that rose      price in 30 days = price now × (1 + median) × (1 + inflation over 30 days)` },
+        { name: "Call", formula: `buy  when the gain after the 3% sale tax is over 5% and 60%+ rose
+hold when the median is up and 50%+ rose
+sell when the median is down and 40% or fewer rose
+else hold (look-alikes split)` },
+        { name: "Growth a day, hour, minute", formula: "day = (1 + gain30)^(1/30) - 1      hour = (1 + day)^(1/24) - 1      minute = (1 + day)^(1/1440) - 1" },
+        { name: "Where it shows", formula: "Market (item table and crate tables), NX Portfolio (Look-alikes, 30 d), Scroll Lab (This item in 30 days), Sin Builder (bargain finder: In 30 days). Code: hub/formulas/analogs.mjs, served by /api/inflation and /api/forecast" },
+      ] },
       { title: "Crate lifecycle and forecast", items: [
         { name: "Progress and grace window", formula: "p = ( day - T0 ) / ( Tend - T0 )      grace window = Tend .. Tend + 7 days (crates bought on the last day can still be opened)" },
         { name: "Price curve", formula: "ratio(i,p) = real price at p / the item's own real price in its first 2 days\ncurve(p) = median over crates of ( median over that crate's items )      each crate counts once per step, 2+ crates needed", note: "Every finished crate of 30 days or less teaches the curve, the Founder's crate included." },
