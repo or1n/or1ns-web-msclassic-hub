@@ -773,7 +773,7 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 
 // ---- monitoring: the icon is followed at its spot; gone only after 3 misses; the time comes from the learned digits ----
 // gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
-const GONE_MS = 0, TICK_MS = 100;   // 10 looks a second, matching the capture; unchanged frames are skipped (see tick)
+const GONE_MS = 0, TICK_MS = 50;   // 20 looks a second, matching the capture; unchanged frames are skipped (see tick)
 let seenAt = {}, best = {};
 let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
 let busy = false; const known = {}, lastK = {};   // last spot each buff was seen, kept after it is gone: a recast shows up there
@@ -1238,7 +1238,10 @@ function followOn(b, i) {
   for (let y = Math.max(0, t.pos.y - 2); y <= Math.min(NH - w, t.pos.y + 2); y++) for (let x = Math.max(0, t.pos.x - pitch - 3); x <= Math.min(NW - w, t.pos.x + pitch + 3); x++) {
     const sc = nccAt(t.prev, x, y); if (sc > best.s) best = { s: sc, x, y };
   }
-  if (best.s >= .85 && !Object.entries(pos).some(([j, p]) => +j !== i && p && Math.abs(p.x - best.x) < w / 2 && Math.abs(p.y - best.y) < w / 2)) {
+  // the spot followed must still look like this buff (its icon without the numbers): following only its own last picture kept an
+  // emptied spot "up" for a long time after the buff was gone or the watched area changed
+  const raw = TPL[b.name], tp = raw && b.tplW ? atSize(b.name, raw, w) : null, idOk = !tp || (best.s >= .85 && idAt(tp[Math.min(tp.length - 1, lastK[i] || 0)], best.x, best.y, tp[0]) >= MATCH * .85);
+  if (best.s >= .85 && idOk && !Object.entries(pos).some(([j, p]) => +j !== i && p && Math.abs(p.x - best.x) < w / 2 && Math.abs(p.y - best.y) < w / 2)) {
     trkUpdate(t, best.x, best.y); pos[i] = { x: best.x, y: best.y }; seenAt[i] = now; if (!was[i]) upSince[i] = now; was[i] = true; window.__lastSeen = now; endAlert(i);
     const dur = b.liveDur || b.duration || 0, left = t.fresh && dur ? dur - (now - t.firstAt) / 1000 : t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null;
     const rd = digRead(b, best.x, best.y, w);
@@ -1246,7 +1249,7 @@ function followOn(b, i) {
     setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
     return true;
   }
-  if (now - t.lastAt < 2500) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
+  if (now - t.lastAt < 900) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
     if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(t.pos.x, t.pos.y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, blink: true }); }
     return true;
   }
@@ -1875,7 +1878,7 @@ $("share").addEventListener("click", async () => {
   try {
     // the window is taken at its own size (no scaling, so icons stay sharp), 10 frames a second
     // (a buff's picture changes once a second; 10 a second sees a lost buff within 0.1 s). "Window" sharing, no audio, no cursor.
-    const V = { frameRate: { ideal: 10, max: 10 }, cursor: "never", displaySurface: "window" };   // no size: the window's own pixels, never rescaled (rescaling blurs the icons)
+    const V = { frameRate: { ideal: 20, max: 20 }, cursor: "never", displaySurface: "window" };   // no size: the window's own pixels, never rescaled (rescaling blurs the icons)
     stream = await navigator.mediaDevices.getDisplayMedia({ video: V, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include", monitorTypeSurfaces: "exclude" });
     const track = stream.getVideoTracks()[0];
     try { track.contentHint = "detail"; await track.applyConstraints({ frameRate: V.frameRate }); } catch {}
