@@ -173,7 +173,7 @@ const $ = (id) => document.getElementById(id);
 const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "effectColor", "effectW", "x", "y", "anim", "speed", "show", "layout", "textDx", "textDy"];
 const TOK = [...["buff", "key"].flatMap((p) => ["mode", "color", "weight", "scale", "italic", "dx", "dy"].map((f) => [p, f])), ["icon", "scale"], ["icon", "dx"], ["icon", "dy"]];
 let D = structuredClone(DEFAULT);
-const values = { buff: "Buff", key: "Alt", iconImg: null };
+const values = { buff: "Buff", key: "?", iconImg: null };
 // the buffs of the active Buff Watch preset: the preview (and the live alert) use their real names and pictures
 let PRESET_BUFFS = [];
 function loadBuffs() {
@@ -185,7 +185,7 @@ function loadBuffs() {
 }
 function pickBuff() {
   const b = PRESET_BUFFS[Number($("pvBuff").value) || 0];
-  values.buff = b?.name || "Buff"; values.iconSrc = b?.full || b?.icon || "";
+  values.buff = b?.name || "Buff"; values.iconSrc = b?.icon ? "/api/icon?src=" + encodeURIComponent(b.icon) : b?.full || "";   // the base icon, served by the hub (same origin, so it draws)
   // each buff its own hotkey (none set: "?"), never the one of the buff shown before
   if (b) values.key = !b.hotkey ? "?" : b.hotkey === " " ? "Space" : b.hotkey;
   if (values.iconSrc) { const im = new Image(); im.crossOrigin = "anonymous"; im.src = values.iconSrc; values.iconImg = im; } else values.iconImg = null;

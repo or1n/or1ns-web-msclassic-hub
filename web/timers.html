@@ -1491,7 +1491,7 @@ function recast(name, i) {
   const fire = () => { if (c.sound) playTone(c.tone); };
   nagFn[i] = fire; fire(); nags[i] = setInterval(fire, repeatMs);
   if (c.voice) { const loop = () => { if (!(i in nags)) return; voices[i] = setTimeout(() => { if (i in nags) sayThen(text, c, loop); }, voiceMs); }; voices[i] = 0; sayThen(text, c, loop); }
-  if (c.visual) postAlert(text, name, b?.full || b?.icon || "", c.key, true);
+  if (c.visual) postAlert(text, name, b?.icon ? "/api/icon?src=" + encodeURIComponent(b.icon) : b?.full || "", c.key, true);   // the buff's own base picture, not a recorded frame
   if (c.stop > 0) stops[i] = setTimeout(() => endAlert(i), c.stop * 1000);
 }
 // The hub passes the alert to BWatcher, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.

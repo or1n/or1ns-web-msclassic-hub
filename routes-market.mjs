@@ -180,6 +180,29 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const ids = rows.map((r) => r.game_id).filter((g) => !skip.has(Number(g)));
     return send(req, res, 200, { ids, saved: have.size, missing: miss.length });
   }
+  // One address for any game picture: /api/icon?src=<url> sends the MSClassic copy saved in the hub when there is one
+  // (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Buff Watch, its design page and BWatcher use it.
+  if (req.method === "GET" && p === "/api/icon") {
+    const { access } = await import("node:fs/promises"); const src = String(url.searchParams.get("src") || "");
+    const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);
+    for (const local of [sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
+      try { await access(new URL("." + local, import.meta.url)); res.writeHead(302, { Location: local, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not saved */ }
+    }
+    if (/^(https?:)?\/\//.test(src) || src.startsWith("/")) { res.writeHead(302, { Location: src }); return res.end(); }
+    return send(req, res, 404, { error: "no picture" });
+  }
+  // Skill icons (meowdb.com/msclassic/classes/icons/<id>.png) saved by the extension into data/icons/skills/<id>.png
+  if (req.method === "GET" && p === "/api/icons/skills-needed") {
+    const { readdir, readFile: rfS } = await import("node:fs/promises");
+    const have = new Set((await readdir(new URL("./data/icons/skills/", import.meta.url)).catch(() => [])).map((f) => f.replace(/\.png$/, "")));
+    let cat = { skills: [] }; try { cat = JSON.parse(await rfS(new URL("./data/reference/skills-catalog.json", import.meta.url), "utf8")); } catch { /* none */ }
+    const list = []; for (const sk of cat.skills || []) { const m = String(sk.icon_url || "").match(/\/icons\/(\d+)\.png/); if (m && !have.has(m[1])) list.push({ id: m[1], url: sk.icon_url }); }
+    return send(req, res, 200, { items: list, saved: have.size });
+  }
+  { const m = req.method === "POST" && p.match(/^\/api\/icons\/skill\/(\d+)$/);
+    if (m) { const { writeFile: wfS, mkdir: mkS } = await import("node:fs/promises"); const b = await json(); const buf = Buffer.from(String(b?.data_base64 || ""), "base64");
+      if (buf.length < 8 || buf[0] !== 0x89 || buf[1] !== 0x50) return send(req, res, 400, { error: "not a PNG" });
+      const dir = new URL("./data/icons/skills/", import.meta.url); await mkS(dir, { recursive: true }); await wfS(new URL(m[1] + ".png", dir), buf); return send(req, res, 200, { ok: true }); } }
   // ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json
   if (req.method === "POST" && p === "/api/icons/meowdb-miss") {
     const { readFile: rfI, writeFile: wfI, mkdir: mkI } = await import("node:fs/promises");
