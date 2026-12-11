@@ -16,6 +16,12 @@ Also in `js/game-tables.mjs`: EXP table and party EXP, death loss, meso piles, H
 - Star running cost per hour (1,800 casts, max Claw Mastery 25% retrieval): Subi 810 ... Hwabi 2,700 mesos. First sets cost more than the upkeep.
 - Slains: Steel Slain with more scrolled W.ATK beats an unscrolled Sapphire Slain.
 
+## Clean variants (`scroll/variants.mjs`, data: `lib/variants-data.mjs`, `GET /api/variants`)
+- Variant = clean stat minus base stat, on items with every base slot left. Which deltas exist comes from the market (30 days of asks, each listing once, plus every sale with stats from cozy.markets and meso.watch), not from an assumed roll range.
+- Base stats: cozy.markets item data; meowdb.com fills the stats cozy lacks. A stat the base item lacks (W.ATK on gloves) is 0 on a clean item.
+- Resale per state: median of at least 3 sales with the same slots and stat; otherwise the cheap end of fenced asks times the category's sold/ask ratio, only where listed.
+- Per variant: buy, then the best plan (sell whenever it pays more), every first-slot scroll forced once; chaos is weighed on its real price and destroy chance.
+
 ## Complete Scrolling Guide
 - Tiers: Lesser 100% +1, Intermediate 60% +2, Greater 10% +3, Chaos 10% +4 with 50% destroy on failure. Matches `scrolls-catalog.mjs`.
 - Intermediate has the best expected gain (1.2); HP/MP ladders are +10/+15/+20/+25, so Lesser wins there (10 vs 9).

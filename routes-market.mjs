@@ -11,6 +11,7 @@ import { cashInsights } from "./lib/cash-insights.mjs";
 import { saveMegaphone, megaphoneFor, megaphoneAll } from "./lib/megaphone.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
+import { variantData } from "./lib/variants-data.mjs";
 import { readFileSync } from "node:fs";
 import { suiteRoot } from "../../../shared/node/userdir.mjs";
 
@@ -59,6 +60,11 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "GET" && p === "/api/cash-insights") return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA) }));
   if (req.method === "GET" && p === "/api/market-by-type") return send(req, res, 200, { types: marketByType(db) });
+  if (req.method === "GET" && p === "/api/variants") {
+    const id = Number(url.searchParams.get("item_id")); if (!id) return send(req, res, 400, { error: "item_id required" });
+    const d = variantData(db, id, { stat: url.searchParams.get("stat") || null, days: Number(url.searchParams.get("days")) || 30, withObs: url.searchParams.get("obs") === "1" });
+    return d ? send(req, res, 200, d) : send(req, res, 404, { error: "no such item" });
+  }
   if (req.method === "GET" && p === "/api/scroll-usage") return send(req, res, 200, scrollUsage(db));
   if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }

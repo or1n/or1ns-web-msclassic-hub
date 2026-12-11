@@ -6,6 +6,7 @@ import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { esc, fmt, meso, ago, tile, table, bindSort } from "/shared/js/bento.mjs";
 import { listingInfo } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
+import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const HUB = "http://127.0.0.1:8770";
@@ -196,6 +197,7 @@ async function openItem(id) {
     </div>`, { sub: `${esc(it.top)} · ${esc(it.sub || "")}` });
   enhanceInputs(box);
   itemExtras(it).then((h) => { if (h) $(".detail", box)?.insertAdjacentHTML("beforeend", h); });
+  if (it.top === "Equip") { $(".detail", box)?.insertAdjacentHTML("beforeend", `<h3 class="small">Clean variants: buy, scroll, flip</h3><div id="d-variants"></div>`); const sl = String(it.sub || "").toLowerCase().replace(/s$/, ""); mountVariantPanel($("#d-variants"), { itemId: id, slot: { glove: "gloves", shoe: "shoes", earring: "earring" }[sl] || sl || null }); }
   $("#d-icon")?.addEventListener("click", async () => { $("#d-msg").textContent = "Looking for the icon…"; const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_id: id }) }).then((x) => x.json()).catch(() => null); $("#d-msg").textContent = r ? (r.found ? "Icon saved." : "maplestory.io has no item with exactly this name.") : "The hub did not answer."; if (r?.found) openItem(id); });
   $("#d-data")?.addEventListener("click", async () => { $("#d-msg").textContent = "The extension opens the page and reads it…"; try { await getNewData({ kind: "items-scan", params: { ids: [id] } }, { onProgress: (t) => { $("#d-msg").textContent = t; } }); openItem(id); } catch (e) { $("#d-msg").textContent = e.message; } });
 }
