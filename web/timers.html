@@ -807,10 +807,13 @@ function takeNative() {
 // the folder of a buff: the one it recorded into, else the newest folder named after it
 let SESSIONS = null;
 async function sessionOf(b) {
-  if (b.session) return b.session;
+  // the newest recording of the buff wins, also one followed from the game ("-live"): a skill levelled up lasts longer and shows
+  // looks the older recording never had (Haste level 4: the 2-minute corner). A recording picked by hand (sessionPinned) stays.
+  if (b.session && b.sessionPinned) return b.session;
   SESSIONS ??= await fetch("/api/buffwatch/sessions").then((r) => r.json()).then((j) => j.sessions || []).catch(() => []);
   const slug = (b.name || "").replace(/[^A-Za-z0-9]+/g, "-");
-  const hit = SESSIONS.filter((x) => x.endsWith("_" + slug)).pop(); if (hit) { b.session = hit; save(); } return hit || null;
+  const hit = SESSIONS.filter((x) => x.endsWith("_" + slug) || x.endsWith("_" + slug + "-live")).sort().pop() || b.session;
+  if (hit && hit !== b.session) { b.session = hit; save(); } return hit || null;
 }
 window.__holdReload = () => !$("stop").disabled;   // while sharing, a hub update waits instead of ending the share
 const TPL = {};   // per buff name: [{ t, left, w, g, m, src }]
@@ -1178,7 +1181,12 @@ const corr = (a, b) => { const n = a.length; let ma = 0, mb = 0; for (let k = 0;
 function digBest(libs, kind, g, w) {
   const bx = kind === "min" ? MINBOX(w) : SECBOX(w), shifts = [];
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) shifts.push(lumaBox(g, w, bx, dx, dy));
-  const per = {};
+  const per = {}, bw = bx.x1 - bx.x0, bh = bx.y1 - bx.y0;
+  // glyphs learned at another icon size are scaled to this one, so every number seen at any size helps (32 px and 34 px share them)
+  const more = []; for (const [k, L] of Object.entries(DIG)) { const ow = Number(k.split("@")[1]); if (!ow || ow === w || !L?.[kind]) continue; const ob = kind === "min" ? MINBOX(ow) : SECBOX(ow), obw = ob.x1 - ob.x0, obh = ob.y1 - ob.y0, sc = {};
+    for (const [v, e] of Object.entries(L[kind])) { if (e.n < 2 || e.a.length !== obw * obh) continue; const a = new Array(bw * bh); for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) a[y * bw + x] = e.a[Math.min(obh - 1, Math.floor(y * obh / bh)) * obw + Math.min(obw - 1, Math.floor(x * obw / bw))]; sc[v] = { a, n: e.n }; }
+    more.push({ [kind]: sc }); }
+  libs = [...libs, ...more];
   for (const lib of libs) for (const [v, e] of Object.entries(lib?.[kind] || {})) { if (e.n < 2 || e.a.length !== shifts[0].length) continue; let s = -1; for (const sv of shifts) s = Math.max(s, corr(sv, e.a)); per[v] = Math.max(per[v] ?? -1, s); }
   const r = Object.entries(per).sort((a, b) => b[1] - a[1]); if (!r.length) return null;
   return { v: +r[0][0], s: r[0][1], gap: r[0][1] - (r[1]?.[1] ?? 0) };
@@ -1408,7 +1416,7 @@ function showPerf() {
   const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs;
   const full = perf.looks - perf.skipped;
   el.textContent = `${SW()}×${SH()} · ${useProc ? `${fps.toFixed(1)} frames a second from the capture` : "read from the video (this browser cannot read the capture directly)"} · `
-    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches · ${perf.cycles || 0} buff cycles recorded from the game · digits known: ${(() => { const d = DIG["*@" + (slotW() || 0)] || {}; return `${Object.keys(d.min || {}).length} minute, ${Object.keys(d.sec || {}).length} second`; })()}${perf.dropped ? `, ${perf.dropped} dropped (screen change or wrong length)` : ""}`;
+    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches · ${perf.cycles || 0} buff cycles recorded from the game · digits known: ${(() => { const d = DIG["*@" + (slotW() || 0)] || {}; const all = {}; for (const L of Object.values(DIG)) { for (const v of Object.keys(L.min || {})) all["m" + v] = 1; for (const v of Object.keys(L.sec || {})) all["s" + v] = 1; } const miss = []; for (let v = 5; v <= 59; v++) if (!all["s" + v]) miss.push(v); return `${Object.keys(d.min || {}).length} minute, ${Object.keys(d.sec || {}).length} second (all sizes: minutes ${Object.keys(all).filter((k) => k[0] === "m").map((k) => k.slice(1)).sort().join(", ") || "none"}; seconds still to see: ${miss.length ? miss.join(", ") : "none, full set"})`; })()}${perf.dropped ? `, ${perf.dropped} dropped (screen change or wrong length)` : ""}`;
   Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 
