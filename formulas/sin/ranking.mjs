@@ -58,20 +58,26 @@ export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates 
       if (!(s.price > 0) || !(s.gain > 0)) continue;
       const lost = num(s.destroyOnFail) * (1 - s.success);
       const dmg = s.success * damageOf(model, totals, slot, { [stat]: s.gain }) - lost * damageOf(model, totals, slot, Object.fromEntries(Object.entries(worn.stats || {}).map(([k, v]) => [k, -v])));
-      out.push({ slot, kind: "scroll", what: `${s.label} on ${worn.name}`, stat, damage: dmg, cost: s.price, note: lost ? `${Math.round(lost * 100)}% chance the item is lost` : "" });
+      out.push({ slot, kind: "scroll", uses: 1, what: `${s.label} on ${worn.name}`, stat, damage: dmg, cost: s.price, note: lost ? `${Math.round(lost * 100)}% chance the item is lost` : `about ${Math.round(1 / s.success)} tries for one success` });
+      // every slot left with this scroll (no item loss): a cheap low-chance scroll is worth it over many tries, e.g. 7 slots of 10%
+      const n = worn.slotsLeft;
+      if (n > 1 && !lost) out.push({ slot, kind: "scroll all", uses: n, what: `${n}× ${s.label} on ${worn.name}`, stat, damage: damageOf(model, totals, slot, { [stat]: n * s.success * s.gain }), cost: n * s.price, note: `expected +${Math.round(n * s.success * s.gain * 100) / 100} ${stat} (${Math.round(n * s.success * 10) / 10} successes in ${n})` });
     }
   }
   for (const c of candidates) {
     for (const [stat, book] of Object.entries(c.books || {})) {
-      const sc = bestScroll(scrollsByStat[stat === "critDamage" ? "critDmg" : stat] || [], 0);
+      // filling its slots: the scroll with the most damage per meso, of any stat this slot takes (not only the stat it rolled)
+      let sc = null, scStat = null, scPer = 0;
+      for (const [st2, set2] of Object.entries(scrollsByStat)) { const b2 = bestScroll(set2, 0); if (!b2) continue; const per = (b2.success * damageOf(model, totals, slot, { [st2]: b2.gain })) / b2.cost; if (per > scPer) { sc = b2; scStat = st2; scPer = per; } }
       // every place to start: clean rolls (all slots left) and partly or fully scrolled items, each filled with the best scroll per meso
       const starts = [...book.variants.map((v) => ({ ...v, s: book.slots, kind: `${v.label}, clean` })), ...(book.scrolled || []).map((v) => ({ ...v, kind: `${v.label}, ${v.s} of ${book.slots} slots left` }))];
       for (const v of starts) {
         if (!(v.price > 0)) continue;
         const fill = sc ? v.s * sc.success * sc.gain : 0, fillCost = sc ? v.s * sc.cost : 0;
-        const delta = { ...Object.fromEntries(Object.entries(c.base || {}).filter(([k]) => k in KEY || k === "dex")), [stat === "critDamage" ? "critDmg" : stat]: v.g * hubUnit(stat) + fill };
+        const K = stat === "critDamage" ? "critDmg" : stat, delta = Object.fromEntries(Object.entries(c.base || {}).filter(([k]) => k in KEY || k === "dex"));
+        delta[K] = num(delta[K]) + v.g * hubUnit(stat); if (scStat) delta[scStat] = num(delta[scStat]) + fill;
         // the new piece's own stats (to check that everything worn can still be worn with it on)
-        const piece = { ...(c.base || {}) }; { const k = stat === "critDamage" ? "critDmg" : stat; piece[k] = num(piece[k]) + v.g * hubUnit(stat) + fill; }
+        const piece = { ...(c.base || {}) }; piece[K] = num(piece[K]) + v.g * hubUnit(stat); if (scStat) piece[scStat] = num(piece[scStat]) + fill;
         for (const [k, x] of Object.entries(worn?.stats || {})) delta[k] = num(delta[k]) - x;
         const dmg = damageOf(model, totals, slot, delta);
         const want = { stat, value: Math.round((num(c.base?.[stat === "critDamage" ? "critDmg" : stat]) / hubUnit(stat) + v.g) * 100) / 100, slots: v.s };   // to find the listings of exactly this state
@@ -82,21 +88,22 @@ export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates 
       }
     }
   }
-  return out.map((w) => ({ ...w, perM: w.cost > 0 ? (w.damage / w.cost) * 1e6 : w.damage > 0 ? Infinity : null }));
+  return out.map((w) => ({ ...w, slotsLeft: worn?.slotsLeft ?? null, perM: w.cost > 0 ? (w.damage / w.cost) * 1e6 : w.damage > 0 ? Infinity : null }));
 }
 
 /** Spend a budget on the ways with the most damage per meso: at most one replace/bargain per slot, scrolls only on a slot not replaced. */
 // fits(picks): optional check that the picks taken together still let every worn piece be worn (stat requirements).
 export function fillBudget(ways, budget, fits = null) {
-  const pick = [], taken = new Set(), scrolled = new Set();
+  const pick = [], taken = new Set(), scrolled = new Set(), used = {};
   let left = budget, damage = 0;
-  for (const w of [...ways].filter((x) => x.damage > 0 && x.perM != null).sort((a, b) => b.perM - a.perM)) {
+  for (const w of [...ways].filter((x) => x.damage > 0 && x.perM != null).sort((a, b) => b.perM - a.perM || b.damage - a.damage)) {   /* same value per meso: the bigger step (all slots) first */
     if (w.cost > left) continue;
-    if (w.kind !== "scroll" && (taken.has(w.slot) || scrolled.has(w.slot))) continue;
-    if (w.kind === "scroll" && taken.has(w.slot)) continue;
+    if (!w.kind.startsWith("scroll") && (taken.has(w.slot) || scrolled.has(w.slot))) continue;
+    if (w.kind.startsWith("scroll") && taken.has(w.slot)) continue;
+    if (w.kind.startsWith("scroll") && w.slotsLeft != null && (used[w.slot] || 0) + (w.uses || 1) > w.slotsLeft) continue;   /* no more scrolls than slots left */
     if (fits && w.piece && !fits([...pick, w])) continue;
     pick.push(w); left -= Math.max(0, w.cost); damage += w.damage;
-    if (w.kind === "scroll") scrolled.add(w.slot); else taken.add(w.slot);
+    if (w.kind.startsWith("scroll")) { scrolled.add(w.slot); used[w.slot] = (used[w.slot] || 0) + (w.uses || 1); } else taken.add(w.slot);
   }
   return { pick, spent: budget - left, left, damage };
 }
