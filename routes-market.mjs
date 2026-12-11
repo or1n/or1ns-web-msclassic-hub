@@ -12,6 +12,7 @@ import { saveMegaphone, megaphoneFor, megaphoneAll } from "./lib/megaphone.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
 import { variantData } from "./lib/variants-data.mjs";
+import { scrollPrices } from "./lib/scroll-prices.mjs";
 import { readFileSync } from "node:fs";
 import { suiteRoot } from "../../../shared/node/userdir.mjs";
 
@@ -60,6 +61,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "GET" && p === "/api/cash-insights") return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA) }));
   if (req.method === "GET" && p === "/api/market-by-type") return send(req, res, 200, { types: marketByType(db) });
+  if (req.method === "GET" && p === "/api/scroll-prices") return send(req, res, 200, scrollPrices(db));
   if (req.method === "GET" && p === "/api/variants") {
     const id = Number(url.searchParams.get("item_id")); if (!id) return send(req, res, 400, { error: "item_id required" });
     const d = variantData(db, id, { stat: url.searchParams.get("stat") || null, days: Number(url.searchParams.get("days")) || 30, withObs: url.searchParams.get("obs") === "1" });
