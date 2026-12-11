@@ -70,13 +70,15 @@ export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates 
         if (!(v.price > 0)) continue;
         const fill = sc ? v.s * sc.success * sc.gain : 0, fillCost = sc ? v.s * sc.cost : 0;
         const delta = { ...Object.fromEntries(Object.entries(c.base || {}).filter(([k]) => k in KEY || k === "dex")), [stat === "critDamage" ? "critDmg" : stat]: v.g * hubUnit(stat) + fill };
+        // the new piece's own stats (to check that everything worn can still be worn with it on)
+        const piece = { ...(c.base || {}) }; { const k = stat === "critDamage" ? "critDmg" : stat; piece[k] = num(piece[k]) + v.g * hubUnit(stat) + fill; }
         for (const [k, x] of Object.entries(worn?.stats || {})) delta[k] = num(delta[k]) - x;
         const dmg = damageOf(model, totals, slot, delta);
         const want = { stat, value: Math.round((num(c.base?.[stat === "critDamage" ? "critDmg" : stat]) / hubUnit(stat) + v.g) * 100) / 100, slots: v.s };   // to find the listings of exactly this state
         const name = `${c.name}, ${stat} ${v.g} (${v.kind})${sc && v.s ? ` + ${v.s}× ${sc.label}` : ""}`;
-        out.push({ slot, kind: v.s === book.slots ? "replace" : "pre-scrolled", what: name, stat, damage: dmg, cost: v.price + fillCost - num(worn?.resale), hubId: c.hubId, want, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
+        out.push({ slot, kind: v.s === book.slots ? "replace" : "pre-scrolled", what: name, stat, damage: dmg, cost: v.price + fillCost - num(worn?.resale), hubId: c.hubId, want, piece, req: c.req, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
         if (v.askMin != null && v.soldMedian != null && v.sold >= 3 && v.askMin < v.soldMedian * 0.85)
-          out.push({ slot, kind: "bargain", what: `${name}, listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, want, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
+          out.push({ slot, kind: "bargain", what: `${name}, listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, want, piece, req: c.req, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
       }
     }
   }
@@ -84,13 +86,15 @@ export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates 
 }
 
 /** Spend a budget on the ways with the most damage per meso: at most one replace/bargain per slot, scrolls only on a slot not replaced. */
-export function fillBudget(ways, budget) {
+// fits(picks): optional check that the picks taken together still let every worn piece be worn (stat requirements).
+export function fillBudget(ways, budget, fits = null) {
   const pick = [], taken = new Set(), scrolled = new Set();
   let left = budget, damage = 0;
   for (const w of [...ways].filter((x) => x.damage > 0 && x.perM != null).sort((a, b) => b.perM - a.perM)) {
     if (w.cost > left) continue;
     if (w.kind !== "scroll" && (taken.has(w.slot) || scrolled.has(w.slot))) continue;
     if (w.kind === "scroll" && taken.has(w.slot)) continue;
+    if (fits && w.piece && !fits([...pick, w])) continue;
     pick.push(w); left -= Math.max(0, w.cost); damage += w.damage;
     if (w.kind === "scroll") scrolled.add(w.slot); else taken.add(w.slot);
   }
