@@ -1,0 +1,97 @@
+// Every way to add damage, slot by slot, ranked by damage per meso. Pure: the app passes the build, the market data and the scroll prices.
+//
+//  scroll    one more scroll on what you wear: expected damage = success x the damage of its gain (a failed scroll adds nothing)
+//  replace   buy a clean variant (below / base / above average) of a piece for the slot, fill its slots with the scroll that gives the most
+//            expected stat per meso (chaos included when its real price makes it so, its destroy chance counted), sell what you wear
+//  bargain   a clean variant listed below what that exact state sold for (sales cross-referenced with asks)
+// Damage comes from the Sin Builder's own formula (optimize.mjs damageModel), so a point of crit is worth what it is worth in this build.
+import { damageModel } from "./optimize.mjs";
+import { resaleOf } from "./build.mjs";
+
+const num = (v) => (Number.isFinite(v) ? v : 0);
+const DEX_FREE = new Set(["earring", "cape", "overall", "shoes"]);
+// hub market data gives crit in percent points (1 = 1%); the Sin Builder works in fractions (0.01)
+export const hubUnit = (k) => (k === "critRate" || k === "critDmg" || k === "critDamage" ? 0.01 : 1);
+const KEY = { watk: "watk", luk: "luk", str: "str", critRate: "critRate", critDmg: "critDmg", critDamage: "critDmg" };
+
+/** The gear totals damageModel reads, from computeBuild parts (character base crit is added by damageModel itself). */
+export function gearTotals(build) {
+  const t = { watk: num(build.starWatk), luk: 0, str: 0, dexFree: 0, dexReq: 0, critRate: 0, critDmg: 0 };
+  for (const p of build.parts || []) {
+    t.watk += num(p.watk); t.luk += num(p.luk); t.str += num(p.str); t.critRate += num(p.critRate); t.critDmg += num(p.critDmg);
+    if (DEX_FREE.has(p.slot)) t.dexFree += num(p.dex); else t.dexReq += num(p.dex);
+  }
+  return t;
+}
+
+/** Damage change for a change of stats { watk: +2, critRate: +1, dex: ... } in a slot. */
+export function damageOf(model, totals, slot, delta) {
+  const t = { ...totals };
+  for (const [k, v] of Object.entries(delta)) {
+    if (k === "dex") t[DEX_FREE.has(slot) ? "dexFree" : "dexReq"] += v; else if (KEY[k]) t[KEY[k]] += v;
+  }
+  return model.avg(t) - model.avg(totals);
+}
+
+/** The scroll with the most expected stat per meso, counting an item lost to a chaos scroll as its buy price lost. */
+export function bestScroll(scrolls, itemPrice = 0) {
+  let best = null;
+  for (const s of scrolls) {
+    if (!(s.price > 0) || !(s.gain > 0)) continue;
+    const cost = s.price + (1 - s.success) * num(s.destroyOnFail) * itemPrice;
+    const per = (s.success * s.gain) / cost;
+    if (!best || per > best.per) best = { ...s, per, cost };
+  }
+  return best;
+}
+
+/**
+ * ways for one slot. opts: { model, totals, slot, worn: { name, stats, slotsLeft, resale }, scrollsByStat: { stat: [scroll] },
+ *   candidates: [{ name, hubId, base: { stat: v }, slots, books: { stat: variantBook } }] }
+ * Returns [{ slot, kind, what, stat, damage, cost, perM (damage per 1M mesos), note }].
+ */
+export function slotWays({ model, totals, slot, worn, scrollsByStat, candidates = [] }) {
+  const out = [];
+  for (const [stat, set] of Object.entries(scrollsByStat)) {
+    if (!(worn?.slotsLeft > 0)) break;
+    for (const s of set) {
+      if (!(s.price > 0) || !(s.gain > 0)) continue;
+      const lost = num(s.destroyOnFail) * (1 - s.success);
+      const dmg = s.success * damageOf(model, totals, slot, { [stat]: s.gain }) - lost * damageOf(model, totals, slot, Object.fromEntries(Object.entries(worn.stats || {}).map(([k, v]) => [k, -v])));
+      out.push({ slot, kind: "scroll", what: `${s.label} on ${worn.name}`, stat, damage: dmg, cost: s.price, note: lost ? `${Math.round(lost * 100)}% chance the item is lost` : "" });
+    }
+  }
+  for (const c of candidates) {
+    for (const [stat, book] of Object.entries(c.books || {})) {
+      const sc = bestScroll(scrollsByStat[stat === "critDamage" ? "critDmg" : stat] || [], 0);
+      for (const v of book.variants) {
+        if (!(v.price > 0)) continue;
+        const fill = sc ? book.slots * sc.success * sc.gain : 0, fillCost = sc ? book.slots * sc.cost : 0;
+        const delta = { ...Object.fromEntries(Object.entries(c.base || {}).filter(([k]) => k in KEY || k === "dex")), [stat === "critDamage" ? "critDmg" : stat]: v.g * hubUnit(stat) + fill };
+        for (const [k, x] of Object.entries(worn?.stats || {})) delta[k] = num(delta[k]) - x;
+        const dmg = damageOf(model, totals, slot, delta);
+        const cost = v.price + fillCost - num(worn?.resale);
+        out.push({ slot, kind: "replace", what: `${c.name} ${v.label} (${stat} ${v.g})${sc ? ` + ${book.slots}× ${sc.label}` : ""}`, stat, damage: dmg, cost, hubId: c.hubId, note: `buy ${Math.round(v.price).toLocaleString("en-US")}, ${v.asks} asks / ${v.sold} sold` });
+        if (v.askMin != null && v.soldMedian != null && v.sold >= 3 && v.askMin < v.soldMedian * 0.85)
+          out.push({ slot, kind: "bargain", what: `${c.name} ${v.label} (${stat} ${v.g}) listed at ${Math.round(v.askMin).toLocaleString("en-US")}`, stat, damage: dmg, cost: v.askMin + fillCost - num(worn?.resale), hubId: c.hubId, discount: 1 - v.askMin / v.soldMedian, note: `sold median ${Math.round(v.soldMedian).toLocaleString("en-US")} (${v.sold} sales)` });
+      }
+    }
+  }
+  return out.map((w) => ({ ...w, perM: w.cost > 0 ? (w.damage / w.cost) * 1e6 : w.damage > 0 ? Infinity : null }));
+}
+
+/** Spend a budget on the ways with the most damage per meso: at most one replace/bargain per slot, scrolls only on a slot not replaced. */
+export function fillBudget(ways, budget) {
+  const pick = [], taken = new Set(), scrolled = new Set();
+  let left = budget, damage = 0;
+  for (const w of [...ways].filter((x) => x.damage > 0 && x.perM != null).sort((a, b) => b.perM - a.perM)) {
+    if (w.cost > left) continue;
+    if (w.kind !== "scroll" && (taken.has(w.slot) || scrolled.has(w.slot))) continue;
+    if (w.kind === "scroll" && taken.has(w.slot)) continue;
+    pick.push(w); left -= Math.max(0, w.cost); damage += w.damage;
+    if (w.kind === "scroll") scrolled.add(w.slot); else taken.add(w.slot);
+  }
+  return { pick, spent: budget - left, left, damage };
+}
+
+export { damageModel, resaleOf };
