@@ -161,6 +161,28 @@ async function latestScans(req, res) {
 }
 
 
+// NX Portfolio keeps its own server (8766, its own profiles and data) but is opened here at /nx-portfolio/ with the other
+// MSClassic apps: the hub passes requests through, and starts that server once when it is not running.
+const CASH_PORT = 8766;
+let cashStarting = null;
+async function startCash() {
+  if (!cashStarting) cashStarting = (async () => {
+    const { spawn } = await import("node:child_process");
+    spawn(process.execPath, [join(APPS, "cash-portfolio", "server.mjs")], { cwd: join(APPS, "cash-portfolio"), detached: true, stdio: "ignore", windowsHide: true }).unref();
+    for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 300)); try { await fetch(`http://127.0.0.1:${CASH_PORT}/__pid`); return; } catch { /* not yet */ } }
+  })().finally(() => { cashStarting = null; });
+  return cashStarting;
+}
+async function proxyCash(req, res, path) {
+  const body = req.method === "GET" || req.method === "HEAD" ? undefined : await readBody(req);
+  const go = () => fetch(`http://127.0.0.1:${CASH_PORT}${path}`, { method: req.method, headers: { "content-type": req.headers["content-type"] || "application/json", "x-cash-app": req.headers["x-cash-app"] || "" }, body });
+  let r;
+  try { r = await go(); } catch { await startCash(); try { r = await go(); } catch (e) { return send(req, res, 502, { error: "NX Portfolio server did not start: " + e.message }); } }
+  const buf = Buffer.from(await r.arrayBuffer());
+  res.writeHead(r.status, { "Content-Type": r.headers.get("content-type") || "application/octet-stream", "Cache-Control": "no-store" });
+  res.end(buf);
+}
+
 const server = createServer(async (req, res) => {
   if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
   try {
@@ -169,6 +191,8 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${HOST}:${PORT}`);
     const p = decodeURIComponent(url.pathname);
 
+    if (p === "/nx-portfolio") { res.writeHead(302, { Location: "/nx-portfolio/" }); return res.end(); }
+    if (p.startsWith("/nx-portfolio/")) return await proxyCash(req, res, url.pathname.slice("/nx-portfolio".length) + url.search);
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true, port: PORT, data: DATA });
     if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
