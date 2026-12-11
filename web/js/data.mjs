@@ -5,6 +5,8 @@ import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub, hubPost, getNewData } from "/shared/js/hub.mjs";
 import { esc, fmt, tile, table, bindSort } from "/shared/js/bento.mjs";
 import { mountScanBuilder } from "/shared/js/scan-builder.mjs";
+import { mountDatasets } from "./datasets.mjs";
+import { enableCollapse } from "/shared/js/collapse.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const HOURS = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 3600e3 : null);
@@ -49,7 +51,8 @@ async function main() {
   // 1. what is missing (click a cell to get exactly that), 2. a custom scan, 3. where the data comes from
   $("#page").innerHTML = tile("1 · What is missing", '<div id="gap-msg" class="small muted" role="status"></div><div id="coverage"></div>', { sub: "Each cell is the share of that kind of item that has that data. <b>Click a cell that is not 100%</b> to get exactly what is missing there, from the right source: icons from maplestory.io, cards, class, level and type from meowdb cards, long history from meowdb, listings from cozy.markets, prices from meso.watch." }) +
     tile("2 · Scan a custom set", '<div id="scan"></div>', { sub: "Pick scrolls or equipment by slot, stat, class and level; the buttons show how much of it is already done." }) +
-    tile("3 · Sources", '<div id="sources"></div>', { sub: "Latest prices and listings come from cozy.markets and meso.watch; meowdb supplies the long history and fills gaps." });
+    tile("3 · Sources", '<div id="sources"></div>', { sub: "Latest prices and listings come from cozy.markets and meso.watch; meowdb supplies the long history and fills gaps." }) +
+    tile("4 · Every dataset", '<div id="datasets"></div>', { sub: "Everything the hub serves to the apps. Open one to see its rows (first 100); the ones for one item take its id." });
   try { DATA = await hub("/api/coverage", { ttl: 0 }); } catch (e) { $("#status").textContent = "The hub is off: " + e.message; loading.done(); return; }
   draw(); bindSort($("#coverage"), sort, draw);
   // one cell: the items of that kind missing that field, fetched from the source that has it
@@ -89,6 +92,7 @@ async function main() {
   fixBtn.addEventListener("click", async () => { const r = await hubPost("/api/fix-categories", {}); DATA = await hub("/api/coverage", { ttl: 0 }); draw(); $("#status").textContent = r.cards + " cards applied; " + r.uncategorised + " items still without a real type."; });
   $("#coverage").before(fixBtn);
   mountScanBuilder($("#scan"));
+  mountDatasets($("#datasets")); enableCollapse();
   $("#status").textContent = `${fmt(DATA.totals.items)} items`;
   setTimeout(() => loading.done(), 80);
 }
