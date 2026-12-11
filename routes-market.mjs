@@ -170,7 +170,22 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)
   if (req.method === "GET" && p === "/api/icons/meowdb-needed") {
     const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY game_id").all();
-    return send(req, res, 200, { ids: rows.map((r) => r.game_id) });
+    // skip ids already saved on disk and ids meowdb does not have (remembered in _missing.json), so each run moves on
+    const { readdir, readFile: rfI } = await import("node:fs/promises");
+    const dir = new URL("./data/icons/meowdb/", import.meta.url);
+    const have = new Set((await readdir(dir).catch(() => [])).map((f) => Number(f.replace(/\.png$/, ""))));
+    let miss = []; try { miss = JSON.parse(await rfI(new URL("_missing.json", dir), "utf8")); } catch { /* none yet */ }
+    const skip = new Set([...have, ...miss.map(Number)]);
+    const ids = rows.map((r) => r.game_id).filter((g) => !skip.has(Number(g)));
+    return send(req, res, 200, { ids, saved: have.size, missing: miss.length });
+  }
+  // ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json
+  if (req.method === "POST" && p === "/api/icons/meowdb-miss") {
+    const { readFile: rfI, writeFile: wfI, mkdir: mkI } = await import("node:fs/promises");
+    const dir = new URL("./data/icons/meowdb/", import.meta.url); await mkI(dir, { recursive: true });
+    const b = await json(); let miss = []; try { miss = JSON.parse(await rfI(new URL("_missing.json", dir), "utf8")); } catch { /* new */ }
+    const all = [...new Set([...miss, ...(Array.isArray(b?.ids) ? b.ids.map(Number).filter(Number.isFinite) : [])])];
+    await wfI(new URL("_missing.json", dir), JSON.stringify(all)); return send(req, res, 200, { ok: true, missing: all.length });
   }
   if (req.method === "GET" && p === "/api/icons/missing") {
     const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));
