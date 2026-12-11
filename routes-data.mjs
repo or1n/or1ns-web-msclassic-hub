@@ -195,7 +195,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     if (list !== lastSavedList) { lastSavedList = list; mkdir(join(DATA, "buffwatch"), { recursive: true }).then(() => writeFile(join(DATA, "buffwatch", "buffs.json"), list)).catch(() => {}); }
     return send(req, res, 200, { ok: true, seq: buffState.seq });
   }
-  if (req.method === "GET" && p === "/api/buffwatch/state") return send(req, res, 200, { ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
+  if (req.method === "GET" && p === "/api/buffwatch/state") return send(req, res, 200, { ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress, apps: [...buffClients].filter((c) => c.who === "app").length });
   if (req.method === "POST" && p === "/api/buffwatch/command") {
     const body = JSON.parse(await readBody(req));
     const cmd = String(body.cmd || "");

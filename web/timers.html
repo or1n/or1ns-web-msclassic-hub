@@ -24,14 +24,21 @@ input[type=range] { padding:0; accent-color:var(--accent); }
 input[type=number] { width:6rem; }
 .slot { display:grid; grid-template-columns: 1fr auto auto auto auto; gap:.5rem; align-items:center; }
 .slot .nm { display:flex; gap:.5rem; align-items:center; min-width:0; }
-.slot img, .cand img { width:24px; height:24px; image-rendering:pixelated; flex:none; }
+.slot img { width:24px; height:24px; image-rendering:pixelated; flex:none; }
 .look { height:20px; image-rendering:pixelated; border:1px solid var(--line); border-radius:4px; background:#0005; }
 .status { font-weight:700; font-variant-numeric:tabular-nums; min-width:7rem; text-align:right; }
 .on { color:var(--good); } .grey { color:var(--muted); } .gone { color:var(--warn); }
-.cands { display:grid; gap:.25rem; max-height:22rem; overflow:auto; }
-.cand { display:flex; gap:.5rem; align-items:center; padding:.2rem .3rem; border-radius:6px; }
-.cand:hover { background:#0002; }
-.cand small { color:var(--muted); margin-left:auto; }
+.cands { max-height:30rem; overflow:auto; display:grid; gap:1rem; }
+.cgroup h4 { margin:0 0 .4rem; font-size:.85rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.cgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(7.5rem, 1fr)); gap:.4rem; }
+.cand { position:relative; display:grid; justify-items:center; gap:.2rem; padding:.5rem .3rem; border:1px solid var(--line); border-radius:10px; cursor:pointer; text-align:center; transition:background .12s, border-color .12s, transform .12s; }
+.cand:hover { background:#0002; border-color:var(--accent); transform:translateY(-1px); }
+.cand:has(input:checked) { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 18%, transparent); }
+.cand input { position:absolute; top:.35rem; left:.35rem; margin:0; }
+.cand img { width:40px; height:40px; image-rendering:pixelated; }
+.cand span { font-weight:600; font-size:.85rem; line-height:1.2; }
+.cand small { color:var(--muted); font-size:.75rem; line-height:1.2; }
+.cand.is-in { opacity:.5; }
 #preview { width:100%; max-width:30rem; image-rendering:auto; border:1px solid var(--line); border-radius:6px; background:#0005; cursor:crosshair; }
 #banner { position:fixed; left:50%; top:1rem; transform:translateX(-50%); background:var(--warn); color:#fff; padding:.7rem 1.2rem; border-radius:10px; font-size:1.1rem; font-weight:700; display:none; box-shadow:0 8px 24px #0008; z-index:10; cursor:pointer; }
 #banner.on { display:block; }
@@ -131,7 +138,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
   <section class="card" id="cScreen" aria-label="Screen">
     <div class="row">
       <button id="share" class="primary" type="button">Share the MapleStory window</button>
-      <a class="btn" href="bwatcher://open" title="Opens the BWatcher Windows app (start it once after installing so the link works)">Open BWatcher</a>
+      <span id="bwStat" class="note" role="status">BWatcher: checking…</span><a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the BWatcher Windows app (start it once after installing so the link works)">Open BWatcher</a>
       <button id="stop" type="button" disabled>Stop</button>
       <label>Sound <select id="sound"></select></label>
       <button id="test" type="button">Test sound</button>
@@ -1423,6 +1430,18 @@ const bgTimer = (() => {
 })();
 bgTimer.every(pushState, 1000);
 bgTimer.every(showPerf, 1000);   // heartbeat, so BWatcher knows the page is open
+// Is BWatcher connected to the hub? Then hide "Open BWatcher" and say so; the check and its last answer go to the console for troubleshooting.
+const bwSeen = { ok: null, at: 0, err: "" };
+async function checkBWatcher() {
+  try { const j = await (await fetch("/api/buffwatch/state", { cache: "no-store" })).json(); bwSeen.ok = (j.apps || 0) > 0; bwSeen.err = ""; }
+  catch (e) { bwSeen.ok = null; bwSeen.err = String(e?.message || e); }
+  bwSeen.at = Date.now(); window.__bwatcher = bwSeen;
+  const el = $("bwStat"), btn = $("bwOpen"); if (!el) return;
+  el.textContent = bwSeen.ok ? "BWatcher: connected" : bwSeen.ok === false ? "BWatcher: not running" : "BWatcher: hub not reachable (" + bwSeen.err + ")";
+  el.className = "note " + (bwSeen.ok ? "on" : "gone");
+  if (btn) btn.hidden = !!bwSeen.ok;
+}
+bgTimer.every(checkBWatcher, 5000); checkBWatcher();
 // commands and start-key presses arrive at once over Server-Sent Events (the browser reconnects by itself)
 const events = new EventSource("/api/buffwatch/events?for=page");
 events.addEventListener("command", (e) => runCommand(JSON.parse(e.data)));
@@ -1508,7 +1527,7 @@ function drawBuffs() {
       <div class="bhead">
         <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label>
         ${pic ? `<img src="${esc(pic)}" alt="">` : "<span></span>"}
-        <div><b title="${esc(b.name)}">${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : "no hotkey · "}${b.duration ? `${b.duration} s` : "not recorded"}</small></div>
+        <div><b title="${esc(b.name)}">${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${durTable(b) ? `<label class="lvl" title="Your skill level sets how long it lasts">Lv <select data-lvl="${i}">${durTable(b).map((d, k) => `<option value="${k + 1}" ${Number(b.lvl) === k + 1 ? "selected" : ""}>${k + 1} · ${fmtDur(d)}</option>`).join("")}</select></label>` : ""}</div>
         <span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span>
       </div>
       <div class="bmid">
@@ -1560,6 +1579,8 @@ $("slots").addEventListener("change", (e) => {
   if (on != null) { const b = preset().buffs[on]; b.off = !e.target.checked; save(); endAlert(on); was[on] = false; pos[on] = null; drawBuffs(); return; }
   const f = e.target.dataset.f;
   if (f) { const b = preset().buffs[e.target.dataset.i]; b[f] = e.target.type === "range" || f === "alertStop" ? Number(e.target.value) : e.target.value; save(); drawBuffs(); return; }
+  const lv = e.target.dataset.lvl;
+  if (lv != null) { const b = preset().buffs[lv], t = durTable(b); b.lvl = Number(e.target.value); if (t) { b.duration = t[b.lvl - 1]; b.liveDur = b.duration; } save(); resetWatch(); drawBuffs(); return; }
   const i = e.target.dataset.count; if (i == null) return;
   preset().buffs[i].countAt = Number(e.target.value); save();
 });
@@ -1679,14 +1700,27 @@ prev.addEventListener("click", (e) => {
 });
 
 // ---- picker: active buff skills and potions/food from the hub's catalogs ----
-let SKILLS = [], ITEMS = [];
+let SKILLS = [], ITEMS = [], SKILLDUR = {};
+// seconds per skill level, keyed by the meowdb page path "job/skill" (data/knowledge/skill-durations.json)
+const durKeyOf = (s) => String(s?.source_url || "").split("/skills/")[1] || "";
+const durTable = (b) => (b?.durKey && SKILLDUR[b.durKey]) || null;
+const fmtDur = (sec) => (sec >= 60 ? Math.floor(sec / 60) + " min" + (sec % 60 ? " " + (sec % 60) + " s" : "") : sec + " s");
 async function loadLists() {
+  try { SKILLDUR = (await (await fetch("/data/knowledge/skill-durations.json")).json()).skills || {}; } catch {}
   try { const j = await (await fetch("/api/skills")).json(); SKILLS = Array.isArray(j.skills) ? j.skills : []; } catch {}
   try { const j = await (await fetch("/api/buffs")).json(); ITEMS = (j.buffs || []).filter((x) => x.duration_min > 0); } catch {}
   // every buff gets its clean icon from the files (by name), not the recorded one
   let fixed = 0;
   for (const p of state.presets) for (const b of p.buffs) if (!b.icon) { const hit = SKILLS.find((s) => s.name === b.name) || ITEMS.find((s) => s.name === b.name); const u = hit?.icon_url; if (u) { b.icon = u; b.iconId = hit.id ?? hit.skill_id ?? null; fixed++; } }
-  if (fixed) { save(); drawBuffs(); }
+  // known lengths: a skill from its level, a potion from its fixed duration
+  for (const p of state.presets) for (const b of p.buffs) {
+    if (!b.durKey && b.src !== "item") { const s = SKILLS.find((x) => x.name === b.name && SKILLDUR[durKeyOf(x)]); if (s) { b.durKey = durKeyOf(s); fixed++; } }
+    if (b.src === "item" && !b.known) { const it = ITEMS.find((x) => unent(x.name) === b.name); if (it) { b.known = it.duration_min * 60; if (!b.duration) b.duration = b.known; fixed++; } }
+    // no level yet: the level whose length is nearest the recorded one, else the max level
+    const t = durTable(b); if (t && (!b.lvl || b.lvlGuess)) { const near = b.duration ? t.reduce((k, d, j) => (d && Math.abs(d - b.duration) < Math.abs((t[k] || 0) - b.duration) ? j : k), 0) : t.length - 1; if (b.lvl !== near + 1) { b.lvl = near + 1; fixed++; } if (!b.duration) b.duration = t[near]; delete b.lvlGuess; }
+  }
+  if (fixed) save();
+  drawBuffs();
 }
 // Attack skills hit monsters or enemies: never listed.
 const ATTACK_RE = /\b(hurls?|fires?|strikes?|summons?|steal|monsters?|enemy|enemies)\b/i;
@@ -1719,6 +1753,8 @@ function jobLine(job) {
 const NOT_SELF = /EXP Coupon|^Cider$|Inkwell's Blessing|GM's Blessing/i;
 const unent = (s) => String(s ?? "").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"');
 const itemGroup = (i) => NOT_SELF.test(unent(i.name)) ? "Given by events or GMs (cannot be used yourself)" : (i.subtype || i.category || "Other");
+const CLASS_OF = (job) => { let j = job; while (j && JOB_PARENT[j] && JOB_PARENT[j] !== "Beginner") j = JOB_PARENT[j]; return j || ""; };
+const RANK_ORDER = ["Beginner", "1st Job", "2nd Job", "3rd Job", "4th Job"];
 function drawCands() {
   const kind = $("pkind").value, q = $("pq").value.trim().toLowerCase();
   const prev = $("pjobf").value, wasKind = $("pjobf").dataset.kind;
@@ -1731,22 +1767,26 @@ function drawCands() {
     const g = $("pjobf").value;
     list = ITEMS.filter((i) => (!g || itemGroup(i) === g) && (!q || unent(i.name).toLowerCase().includes(q)))
       .sort((a, b) => itemGroup(a).localeCompare(itemGroup(b)) || unent(a.name).localeCompare(unent(b.name)))
-      .map((i) => ({ name: unent(i.name), icon: fixIcon(unent(i.name), i.icon_url), note: itemGroup(i) + " · " + i.duration_min + " min" }));
+      .map((i) => ({ name: unent(i.name), icon: fixIcon(unent(i.name), i.icon_url), group: itemGroup(i), note: fmtDur(i.duration_min * 60), known: i.duration_min * 60 }));
   } else {
-    const jobs = [...new Set(SKILLS.filter(isBuffSkill).map((s) => s.job).filter(Boolean))].sort();
     const presetJob = jobLine(preset().job) ? preset().job : "";
     const cur = wasKind === "skill" ? prev : (presetJob ? "@preset" : "");
     $("pjobf").innerHTML = (presetJob ? `<option value="@preset" ${cur === "@preset" ? "selected" : ""}>${esc(presetJob)} and earlier jobs</option>` : "")
-      + `<option value="" ${cur === "" ? "selected" : ""}>All jobs</option>` + jobs.map((j) => `<option value="${esc(j)}" ${j === cur ? "selected" : ""}>${esc(j)} only</option>`).join("");
-    $("pjobf").setAttribute("aria-label", "Job"); $("pjobf").dataset.kind = "skill";
+      + `<option value="" ${cur === "" ? "selected" : ""}>All job types</option>` + ["Warrior", "Magician", "Bowman", "Thief"].map((j) => `<option value="${j}" ${j === cur ? "selected" : ""}>${j}</option>`).join("");
+    $("pjobf").setAttribute("aria-label", "Job type"); $("pjobf").dataset.kind = "skill";
     const sel = $("pjobf").value, line = sel === "@preset" ? jobLine(presetJob) : null;
     const seen = new Set();
-    list = SKILLS.filter(isBuffSkill).filter((s) => (line ? line.has(s.job) : !sel || s.job === sel) && (!q || s.name.toLowerCase().includes(q)))
+    // a skill counts as a buff when its level table gives a length, or its text says it is timed
+    const isBuff = (s) => !!SKILLDUR[durKeyOf(s)] || isBuffSkill(s);
+    list = SKILLS.filter(isBuff).filter((s) => (line ? line.has(s.job) : !sel || s.job === "Beginner" || CLASS_OF(s.job) === sel) && (!q || s.name.toLowerCase().includes(q)))
       .filter((s) => { const k = s.name + "|" + s.job; if (seen.has(k)) return false; seen.add(k); return true; })
-      .map((s) => ({ name: s.name, icon: s.icon_url, note: (s.job || "") + (s.duration ? " · " + s.duration : "") }));
+      .sort((a, b) => RANK_ORDER.indexOf(a.job === "Beginner" ? "Beginner" : a.rank) - RANK_ORDER.indexOf(b.job === "Beginner" ? "Beginner" : b.rank) || (a.job || "").localeCompare(b.job || "") || a.name.localeCompare(b.name))
+      .map((s) => { const t = SKILLDUR[durKeyOf(s)]; return { name: s.name, icon: s.icon_url, durKey: t ? durKeyOf(s) : null, group: s.job === "Beginner" ? "Beginner" : (s.rank || "Other") + (sel && sel !== "@preset" ? "" : " · " + CLASS_OF(s.job)), note: (s.job || "") + (t ? " · up to " + fmtDur(Math.max(...t.filter(Boolean))) : "") }; });
   }
   CANDS = list.slice(0, 300);
-  $("cands").innerHTML = CANDS.length ? CANDS.map((c, i) => `<label class="cand"><input type="checkbox" data-cand="${i}"><img src="${esc(c.icon)}" alt=""><span>${esc(c.name)}</span><small>${esc(c.note)}</small></label>`).join("") : `<p class="note">${SKILLS.length || ITEMS.length ? "Nothing matches." : "The skill and item lists did not load from the hub."}</p>`;
+  const have = new Set(preset().buffs.map((b) => b.name)), groups = [];
+  CANDS.forEach((c, i) => { let g = groups.find((x) => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push([c, i]); });
+  $("cands").innerHTML = CANDS.length ? groups.map((g) => `<div class="cgroup"><h4>${esc(g.name)}</h4><div class="cgrid">${g.items.map(([c, i]) => `<label class="cand${have.has(c.name) ? " is-in" : ""}" title="${have.has(c.name) ? "Already added" : "Click to pick"}"><input type="checkbox" data-cand="${i}" ${have.has(c.name) ? "disabled" : ""}><img src="${esc(c.icon)}" alt=""><span>${esc(c.name)}</span><small>${esc(c.note)}</small></label>`).join("")}</div></div>`).join("") : `<p class="note">${SKILLS.length || ITEMS.length ? "Nothing matches." : "The skill and item lists did not load from the hub."}</p>`;
   $("candNote").textContent = CANDS.length + " shown";
 }
 ["pkind", "pjobf"].forEach((id) => $(id).addEventListener("change", drawCands));
@@ -1755,7 +1795,8 @@ $("addSel").addEventListener("click", () => {
   const p = preset(); let added = 0;
   document.querySelectorAll("[data-cand]:checked").forEach((el) => {
     const c = CANDS[Number(el.dataset.cand)]; if (!c || p.buffs.some((b) => b.name === c.name)) return;
-    p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT }); added++; refFromIcon(p.buffs[p.buffs.length - 1]);
+    const t = c.durKey ? SKILLDUR[c.durKey] : null;
+    p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT, durKey: c.durKey || null, lvl: t ? t.length : null, known: c.known || null, duration: c.known || (t ? t[t.length - 1] : 0) }); added++; refFromIcon(p.buffs[p.buffs.length - 1]);
   });
   if (added) { save(); resetWatch(); drawBuffs(); drawCands(); }
   banner(added ? `Added ${added}. Now press Learn picture on each.` : "Tick the buffs to add first");
