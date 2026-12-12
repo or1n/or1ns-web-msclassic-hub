@@ -19,6 +19,8 @@ import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
 import { variantData } from "./lib/variants-data.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
+import { readVersioned, writeVersioned } from "../../../shared/node/versioned-json.mjs";
+const STATE_LOCKS = new Map();
 import { scrollPrices } from "./lib/scroll-prices.mjs";
 import { readFileSync } from "node:fs";
 import { suiteRoot } from "../../../shared/node/userdir.mjs";
@@ -245,12 +247,14 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (p === "/api/appstate") {
     const dir = join(suiteRoot("MSClassicSuite"), "hub-user", "appstate");
     const file = (app) => join(dir, String(app || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40) + ".json");
-    const readState = (app) => { try { return JSON.parse(readFileSync(file(app), "utf8")); } catch { return {}; } };
+    const readState = (app) => readVersioned(file(app), { schema: 1, fallback: {} });   // version 0 (a flat object) reads as version 1 unchanged
     if (req.method === "GET") { const app = url.searchParams.get("app"); if (!app) return send(req, res, 400, { error: "app required" }); return send(req, res, 200, { app, state: readState(app) }); }
     if (req.method === "POST") {
       const b = await json(); if (!b?.app || typeof b.key !== "string") return send(req, res, 400, { error: "expected { app, key, value }" });
-      const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value).slice(0, 5e6);
-      await mkdir(dir, { recursive: true }); const f = file(b.app); await writeFile(f + ".tmp", JSON.stringify(st)); const { rename } = await import("node:fs/promises"); await rename(f + ".tmp", f);
+      // one write at a time per app, so two keys saved at once cannot overwrite each other
+      const f = file(b.app), prev = STATE_LOCKS.get(f) || Promise.resolve();
+      const next = prev.then(async () => { const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value).slice(0, 5e6); await writeVersioned(f, st, 1); });
+      STATE_LOCKS.set(f, next.catch(() => {})); await next;
       return send(req, res, 200, { ok: true });
     }
   }

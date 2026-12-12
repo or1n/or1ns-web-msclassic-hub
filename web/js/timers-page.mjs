@@ -1,4 +1,3 @@
-import "/shared/js/central-store.mjs?app=buff-watch&prefix=msc.buffWatch.";
 import { initShell } from "/shared/js/shell.mjs";
 import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
