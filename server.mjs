@@ -30,6 +30,7 @@ import { routeMarket } from "./routes-market.mjs";
 import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
+import { makeSend, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 
@@ -68,24 +69,7 @@ function allowedOrigin(origin) {
   return null;
 }
 
-function send(req, res, status, body, type = "application/json; charset=utf-8") {
-  const origin = allowedOrigin(req.headers.origin);
-  const headers = {
-    "Content-Type": type,
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-  };
-  if (origin) {
-    headers["Access-Control-Allow-Origin"] = origin;
-    headers["Vary"] = "Origin";
-    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type";
-    headers["Access-Control-Allow-Private-Network"] = "true";
-  }
-  res.writeHead(status, headers);
-  res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
-}
+const send = makeSend({ allowOrigin: allowedOrigin });
 
 // Files under a root only; `..` and absolute paths are refused.
 function safePath(root, rel) {
@@ -105,19 +89,7 @@ async function serveFile(req, res, root, rel) {
   }
 }
 
-function readBody(req) {
-  return new Promise((ok, fail) => {
-    let size = 0;
-    const chunks = [];
-    req.on("data", (c) => {
-      size += c.length;
-      if (size > MAX_BODY) { fail(new Error("body too large")); req.destroy(); return; }
-      chunks.push(c);
-    });
-    req.on("end", () => ok(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", fail);
-  });
-}
+const readBody = (req) => readBodyShared(req, MAX_BODY);
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "scan";
 
@@ -191,6 +163,8 @@ const server = createServer(async (req, res) => {
   try {
     const host = (req.headers.host || "").replace(/:\d+$/, "");
     if (host !== HOST && host !== "localhost") return send(req, res, 403, { error: "use 127.0.0.1" });
+    const refused = writeRefusal(req, allowedOrigin);
+    if (refused) return send(req, res, 403, { error: refused });
     const url = new URL(req.url, `http://${HOST}:${PORT}`);
     const p = decodeURIComponent(url.pathname);
 
