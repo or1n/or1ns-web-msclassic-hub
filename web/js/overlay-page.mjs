@@ -1,4 +1,5 @@
 import { initShell } from "/shared/js/shell.mjs";
+import { html, draw as litRender } from "/shared/js/view.mjs";
 import { DEFAULT, EFFECTS, ANIMS, upgrade, render } from "/hub/overlay-render.mjs";
 const EMBED = new URLSearchParams(location.search).has("embed");
 if (EMBED) { document.documentElement.classList.add("embed"); try { const t = parent.document.documentElement; for (const a of ["data-theme", "data-shape"]) if (t.getAttribute(a)) document.documentElement.setAttribute(a, t.getAttribute(a)); } catch {} }
@@ -14,7 +15,7 @@ let PRESET_BUFFS = [];
 function loadBuffs() {
   try { const st = JSON.parse(localStorage.getItem("msc.buffWatch.v5") || "{}"); const p = (st.presets || []).find((x) => x.id === st.active) || (st.presets || [])[0]; PRESET_BUFFS = (p?.buffs || []).filter((b) => b.name); } catch { PRESET_BUFFS = []; }
   const sel = $("pvBuff"), cur = sel.value;
-  sel.innerHTML = PRESET_BUFFS.length ? PRESET_BUFFS.map((b, i) => `<option value="${i}">${b.name.replace(/[<>&"]/g, "")}</option>`).join("") : `<option value="">(no buffs in the preset)</option>`;
+  litRender(PRESET_BUFFS.length ? PRESET_BUFFS.map((b, i) => html`<option value=${i}>${b.name}</option>`) : html`<option value="">(no buffs in the preset)</option>`, sel);
   if (cur && sel.querySelector(`option[value="${cur}"]`)) sel.value = cur;
   pickBuff();
 }

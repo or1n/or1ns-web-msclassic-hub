@@ -1,6 +1,7 @@
 // Wiki data: every dataset the hub serves, each with what it is and a viewer (first rows as a table, opened on demand).
 // Endpoints that need an item take an id. Kept next to the routes list: add a line here when a route is added.
-import { esc, fmt } from "/shared/js/bento.mjs";
+import { fmt } from "/shared/js/bento.mjs";
+import { html, nothing, draw as render } from "/shared/js/view.mjs";
 
 export const DATASETS = [
   ["Items and catalog", [
@@ -82,23 +83,23 @@ function rowsOf(j) {
   for (const v of Object.values(j || {})) if (v && typeof v === "object" && !Array.isArray(v)) { const e = Object.entries(v); if (e.length && e.every(([, x]) => x && typeof x === "object")) return e.map(([k, x]) => ({ key: k, ...x })); }
   return j && typeof j === "object" ? Object.entries(j).map(([key, value]) => ({ key, value })) : [];
 }
-const cell = (v) => v == null ? "" : typeof v === "object" ? esc(JSON.stringify(v).slice(0, 120)) : /^(\/|https?:).*\.(png|gif|webp)(\?|$)/.test(String(v)) ? `<img src="${esc(v)}" alt="" width="24" height="24">` : esc(String(v).slice(0, 120));
+const cell = (v) => v == null ? "" : typeof v === "object" ? JSON.stringify(v).slice(0, 120) : /^(\/|https?:).*\.(png|gif|webp)(\?|$)/.test(String(v)) ? html`<img src=${v} alt="" width="24" height="24">` : String(v).slice(0, 120);
 
 function view(rows, total) {
   const cols = [...new Set(rows.slice(0, 50).flatMap((r) => (r && typeof r === "object" ? Object.keys(r) : ["value"])))].slice(0, 12);
-  const body = rows.slice(0, 100).map((r) => `<tr>${cols.map((c) => `<td>${cell(r && typeof r === "object" ? r[c] : r)}</td>`).join("")}</tr>`).join("");
-  return `<p class="small muted">${fmt(total)} rows${total > 100 ? ", first 100 shown" : ""}</p><div class="table-wrap"><table class="table table--compact"><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const body = rows.slice(0, 100).map((r) => html`<tr>${cols.map((c) => html`<td>${cell(r && typeof r === "object" ? r[c] : r)}</td>`)}</tr>`);
+  return html`<p class="small muted">${fmt(total)} rows${total > 100 ? ", first 100 shown" : ""}</p><div class="table-wrap"><table class="table table--compact"><thead><tr>${cols.map((c) => html`<th>${c}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 export function mountDatasets(host) {
-  host.innerHTML = DATASETS.map(([grp, list]) => `<div data-collapse="ds-${esc(grp)}"><h3>${esc(grp)}</h3>${list.map(([url, what, param]) => `<details class="ds"><summary><code>${esc(url.split("?")[0])}</code> ${esc(what)}</summary>${param ? `<label class="small">${esc(param)} <input data-ds-param size="18"></label> ` : ""}<button type="button" class="btn btn--sm" data-ds="${esc(url)}">Show</button><div data-ds-out></div></details>`).join("")}</div>`).join("");
+  render(DATASETS.map(([grp, list]) => html`<div data-collapse=${"ds-" + grp}><h3>${grp}</h3>${list.map(([url, what, param]) => html`<details class="ds"><summary><code>${url.split("?")[0]}</code> ${what}</summary>${param ? html`<label class="small">${param} <input data-ds-param size="18"></label> ` : nothing}<button type="button" class="btn btn--sm" data-ds=${url}>Show</button><div data-ds-out></div></details>`)}</div>`), host);
   host.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-ds]"); if (!b) return;
     const box = b.closest("details"), out = box.querySelector("[data-ds-out]"), p = box.querySelector("[data-ds-param]");
     const url = b.dataset.ds + (p ? encodeURIComponent(p.value.trim()) : "");
-    out.innerHTML = `<p class="small muted">Loading ${esc(url)}…</p>`;
-    try { const r = await fetch(url); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); const rows = rowsOf(j); out.innerHTML = view(rows, rows.length); }
-    catch (err) { out.innerHTML = `<p class="small neg">${esc(err.message)}</p>`; }
+    render(html`<p class="small muted">Loading ${url}…</p>`, out);
+    try { const r = await fetch(url); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); const rows = rowsOf(j); render(view(rows, rows.length), out); }
+    catch (err) { render(html`<p class="small neg">${err.message}</p>`, out); }
   });
   host.addEventListener("toggle", (e) => { const d = e.target; if (d.open && !d.querySelector("[data-ds-param]") && !d.querySelector("table")) d.querySelector("[data-ds]")?.click(); }, true);
 }

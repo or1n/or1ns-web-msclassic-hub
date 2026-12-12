@@ -1,5 +1,6 @@
 import { initShell } from "/shared/js/shell.mjs";
-import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
+import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
+import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
@@ -42,7 +43,6 @@ const COUNT_CHOICES = [0, 10, 5, 4, 3, 2, 1];   // 0 = no countdown
 const COUNT_DEFAULT = 5;
 
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // ---- saved presets (per browser) ----
 function load() {
@@ -59,7 +59,7 @@ state.active = preset().id;
 
 // ---- sounds and speech ----
 const soundSel = $("sound");
-soundSel.innerHTML = Object.keys(SOUNDS).map((k) => `<option value="${k}">${LABEL[k]}</option>`).join("");
+fresh(Object.keys(SOUNDS).map((k) => html`<option value=${k}>${LABEL[k]}</option>`), soundSel);
 try { soundSel.value = localStorage.getItem(SOUND_KEY) || "chime"; } catch {}
 soundSel.addEventListener("change", () => { try { localStorage.setItem(SOUND_KEY, soundSel.value); } catch {} });
 let ctx = null;
@@ -456,15 +456,14 @@ function drawReview() {
   // under each picture: its time in the recording and the time left it will be learned as (check it against the digits on the icon)
   const left = (f) => { if (!f.keep || !end) return ""; const s = (end - f.t) / 1000; return s > 60 ? `${Math.ceil(s / 60)} min` : `${Math.max(1, Math.ceil(s))} s left`; };
   let prevT = null;
-  $("reviewGrid").innerHTML = fr.map((f, k) => {
-    if (f.deleted) return "";
+  fresh(fr.map((f, k) => {
+    if (f.deleted) return nothing;
     const gap = prevT != null ? Math.round((f.t - prevT) / step) - 1 : 0; prevT = f.t; if (gap > 0) gaps += gap;
     const at = ((f.t - t0) / 1000).toFixed(step < 1000 ? 1 : 0);
-    return (gap > 0 ? `<div class="rv-gap" title="${gap} pictures not captured">${gap} missed</div>` : "")
-      + `<label class="rv${f.keep ? "" : " off"}${f.match ? "" : " nomatch"}" title="${esc(f.file || "")}${f.match ? "" : " · did not match the buff"}">
-        <img src="${f.img}" alt="Frame at ${at} s"><span>${at} s</span><b>${left(f)}</b>
-        <input type="checkbox" data-rv="${k}" ${f.keep ? "checked" : ""} aria-label="Keep frame ${k + 1}"></label>`;
-  }).join("");
+    return html`${gap > 0 ? html`<div class="rv-gap" title=${gap + " pictures not captured"}>${gap} missed</div>` : nothing}<label class=${"rv" + (f.keep ? "" : " off") + (f.match ? "" : " nomatch")} title=${(f.file || "") + (f.match ? "" : " · did not match the buff")}>
+        <img src=${f.img} alt=${"Frame at " + at + " s"}><span>${at} s</span><b>${left(f)}</b>
+        <input type="checkbox" data-rv=${k} ?checked=${!!f.keep} aria-label=${"Keep frame " + (k + 1)}></label>`;
+  }), $("reviewGrid"));
   $("reviewGaps").textContent = (gaps ? `${gaps} pictures missed (shown as gaps)` : "No missed pictures") + (review.session ? ` · folder ${review.session}` : "");
 }
 function saveReview() {
@@ -1129,8 +1128,8 @@ async function testIcon(i) {
   const h = searchTpl(tpls); best[i] = h.s; pos[i] = h.s >= MATCH ? { x: h.x, y: h.y } : null;
   const k = prev.width / NW; pctx.strokeStyle = h.s >= MATCH ? "#3fb97a" : "#e5484d"; pctx.lineWidth = 2; pctx.strokeRect(h.x * k, h.y * k, tpls[0].w * k, tpls[0].w * k);
   $("tplHead").textContent = `${b.name}: best match ${Math.round(h.s * 100)}% ${h.s >= MATCH ? "(found, box on the preview)" : "(not found: is it on screen?)"} · icon ${tpls[0].w / HALF} px now (recorded ${b.px} px) · folder ${b.session}`;
-  $("tplGrid").innerHTML = tpls.map((tp, n) => `<label class="rv${n === h.k && h.s >= MATCH ? "" : " off"}"><img src="${tp.src}" alt=""><span>${tp.f.replace(/^f\d+_/, "")}</span>
-    <input type="number" min="0" step="1" value="${Math.round(tp.left)}" data-tpl="${n}" style="width:4.5rem" aria-label="Seconds left on this frame"> s left</label>`).join("");
+  fresh(tpls.map((tp, n) => html`<label class=${"rv" + (n === h.k && h.s >= MATCH ? "" : " off")}><img src=${tp.src} alt=""><span>${tp.f.replace(/^f\d+_/, "")}</span>
+    <input type="number" min="0" step="1" value=${Math.round(tp.left)} data-tpl=${n} style="width:4.5rem" aria-label="Seconds left on this frame"> s left</label>`), $("tplGrid"));
   $("tplDlg").dataset.i = i; $("tplDlg").showModal();
 }
 const statusOf = {};
@@ -1161,7 +1160,7 @@ async function popOut() {
 function renderPip() {
   if (!pip) return;
   const p = preset();
-  pip.document.body.innerHTML = `<ul>${p.buffs.map((b, i) => b.off ? "" : `<li class="${statusOf[i]?.cls || "grey"}">${b.icon ? `<img src="${esc(b.icon)}" alt="">` : "<span></span>"}<span>${esc(b.name)}</span><b>${esc(statusOf[i]?.text || "")}</b></li>`).join("")}</ul>${stream ? "" : "<p>Not watching: share the window in Buff Watch.</p>"}`;
+  draw(html`<ul>${p.buffs.map((b, i) => b.off ? nothing : html`<li class=${statusOf[i]?.cls || "grey"}>${b.icon ? html`<img src=${b.icon} alt="">` : html`<span></span>`}<span>${b.name}</span><b>${statusOf[i]?.text || ""}</b></li>`)}</ul>${stream ? nothing : html`<p>Not watching: share the window in Buff Watch.</p>`}`, pip.document.body);
 }
 $("popout").addEventListener("click", popOut);
 
@@ -1287,7 +1286,7 @@ const openSet = new Set();   // buffs whose settings row is open
 const TONES = () => [["none", "No sound"], ...Object.keys(SOUNDS).map((k) => [k, LABEL[k]])];
 function voiceOptions(sel) {
   const vs = "speechSynthesis" in window ? speechSynthesis.getVoices() : [];
-  return `<option value="">System voice</option>` + vs.map((v) => `<option value="${esc(v.name)}" ${v.name === sel ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+  return html`<option value="">System voice</option>${vs.map((v) => html`<option value=${v.name} ?selected=${v.name === sel}>${v.name}</option>`)}`;
 }
 // The build's skill for a buff, and whether the job line has it and the level reaches its job (SP > 0).
 const skbSkill = (b) => SKB?.jobs.flatMap((j) => j.skills).find((x) => x.name === b.name) || null;
@@ -1298,11 +1297,11 @@ function unusable(b) {
 }
 // The level: from the skill build when it sets it; a button to set it there when it does not; otherwise the old choice.
 function lvlPart(b, i) {
-  const t = durTable(b); if (!t) return "";
-  const why = unusable(b); if (why) return `<small class="muted">${esc(why)}</small>`;
+  const t = durTable(b); if (!t) return nothing;
+  const why = unusable(b); if (why) return html`<small class="muted">${why}</small>`;
   const s = SKB && skbSkill(b);
-  if (s) { const lv = Number(preset().skills?.[s.name]) || 0; return lv ? `<small class="muted" title="Set in the skill build above">Lv ${lv} (skill build)</small>` : `<button type="button" class="btn btn--sm" data-setsk="${esc(s.name)}" title="This character has no level in ${esc(s.name)} yet">Set it for the character</button>`; }
-  return `<label class="lvl" title="Your skill level sets how long it lasts">Lv <select data-lvl="${i}">${t.map((d, k) => `<option value="${k + 1}" ${Number(b.lvl) === k + 1 ? "selected" : ""}>${k + 1} · ${fmtDur(d)}</option>`).join("")}</select></label>`;
+  if (s) { const lv = Number(preset().skills?.[s.name]) || 0; return lv ? html`<small class="muted" title="Set in the skill build above">Lv ${lv} (skill build)</small>` : html`<button type="button" class="btn btn--sm" data-setsk=${s.name} title=${"This character has no level in " + s.name + " yet"}>Set it for the character</button>`; }
+  return html`<label class="lvl" title="Your skill level sets how long it lasts">Lv <select data-lvl=${i}>${t.map((d, k) => html`<option value=${k + 1} ?selected=${Number(b.lvl) === k + 1}>${k + 1} · ${fmtDur(d)}</option>`)}</select></label>`;
 }
 $("slots").addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-setsk]"); if (!b) return;
@@ -1315,38 +1314,39 @@ function drawBuffs() {
   const buffs = preset().buffs;
   const recLabel = (b, i) => rec?.i === i ? (rec.armed ? "Cancel" : "Stop") : b.duration ? "Record again" : "Record";
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
-  const tg = (i, k, on, label, tip) => `<button type="button" class="tg" data-tg="${k}" data-i="${i}" aria-pressed="${on}" title="${tip}">${label}</button>`;
-  const ico = { target: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
-  $("slots").innerHTML = buffs.length ? `<div class="bgrid">${buffs.map((b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon; return `<div class="bcard${b.off ? " is-off" : ""}">
-      <div class="bhead${unusable(b) ? " is-unusable" : ""}" title="${unusable(b) ? esc(unusable(b)) : ""}">
-        <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on="${i}" ${b.off ? "" : "checked"} aria-label="Watch ${esc(b.name)}"><span></span></label>
-        ${pic ? `<img src="${esc(pic)}" alt="">` : "<span></span>"}
-        <div><b title="${esc(b.name)}">${esc(b.name)}</b><small>${c.key ? `<kbd>${esc(c.key === " " ? "Space" : c.key)}</kbd> · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
-        <span class="status ${s1.cls}" data-status="${i}" title="${esc(s1.text)}">${esc(s1.text)}</span>
+  const tg = (i, k, on, label, tip) => html`<button type="button" class="tg" data-tg=${k} data-i=${i} aria-pressed=${String(on)} title=${tip}>${label}</button>`;
+  const ico = { target: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: html`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
+  const card = (b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon, why = unusable(b); return html`<div class=${"bcard" + (b.off ? " is-off" : "")}>
+      <div class=${"bhead" + (why ? " is-unusable" : "")} title=${why || ""}>
+        <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on=${i} ?checked=${!b.off} aria-label=${"Watch " + b.name}><span></span></label>
+        ${pic ? html`<img src=${pic} alt="">` : html`<span></span>`}
+        <div><b title=${b.name}>${b.name}</b><small>${c.key ? html`<kbd>${c.key === " " ? "Space" : c.key}</kbd> · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
+        <span class=${"status " + s1.cls} data-status=${i} title=${s1.text}>${s1.text}</span>
       </div>
       <div class="bmid">
         <div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (BWatcher)")}</div>
-        <div class="al2"><label title="Countdown before it runs out">Count <select data-count="${i}">${COUNT_CHOICES.map((v) => `<option value="${v}" ${Number(b.countAt ?? COUNT_DEFAULT) === v ? "selected" : ""}>${v ? v + " s" : "off"}</option>`).join("")}</select></label>
-        <label title="The alert stops after this long (off: until the buff is back)">Stop <select data-f="alertStop" data-i="${i}">${[0, 10, 20, 30, 60, 120, 300].map((v) => `<option value="${v}" ${c.stop === v ? "selected" : ""}>${v ? v + " s" : "never"}</option>`).join("")}</select></label></div>
+        <div class="al2"><label title="Countdown before it runs out">Count <select data-count=${i}>${COUNT_CHOICES.map((v) => html`<option value=${v} ?selected=${Number(b.countAt ?? COUNT_DEFAULT) === v}>${v ? v + " s" : "off"}</option>`)}</select></label>
+        <label title="The alert stops after this long (off: until the buff is back)">Stop <select data-f="alertStop" data-i=${i}>${[0, 10, 20, 30, 60, 120, 300].map((v) => html`<option value=${v} ?selected=${c.stop === v}>${v ? v + " s" : "never"}</option>`)}</select></label></div>
       </div>
       <div class="acts">
-        <button type="button" class="iconbtn${rec?.i === i ? " primary" : ""}" data-rec="${i}" title="${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"}" aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
-        <button type="button" data-cast="${i}" title="Cast this buff in the game, press this, then click its icon in the watched area">Casted</button>
-        <button type="button" class="iconbtn" data-test="${i}" title="Test icon: find it now, check its frames and what time each one means" aria-label="Test icon">${ico.target}</button>
-        <button type="button" class="iconbtn" data-set="${i}" aria-expanded="${openSet.has(i)}" title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
-        <button type="button" class="iconbtn" data-folder="${i}" title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
-        <button type="button" class="iconbtn danger" data-del="${i}" title="Remove ${esc(b.name)}" aria-label="Remove ${esc(b.name)}">${ico.trash}</button>
-      </div>${openSet.has(i) ? `<div class="bset">
-        <label>Hotkey <input data-hk="${i}" readonly value="${esc(c.key === " " ? "Space" : c.key)}" placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it."></label>
-        <label>Sound <select data-f="sound" data-i="${i}">${TONES().map(([k, l]) => `<option value="${k}" ${c.tone === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label>Voice <select data-f="voiceName" data-i="${i}">${voiceOptions(c.voiceName)}</select></label>
-        <label>Pitch <input type="range" data-f="pitch" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.pitch}"></label>
-        <label>Speed <input type="range" data-f="rate" data-i="${i}" min="0.5" max="2" step="0.1" value="${c.rate}"></label>
-        <button type="button" data-try="${i}">Test alert</button>
-      </div>` : ""}</div>`; }).join("")}</div>` : `<p class="note">No buffs yet. Open "Add buffs" below.</p>`;
+        <button type="button" class=${"iconbtn" + (rec?.i === i ? " primary" : "")} data-rec=${i} title=${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"} aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
+        <button type="button" data-cast=${i} title="Cast this buff in the game, press this, then click its icon in the watched area">Casted</button>
+        <button type="button" class="iconbtn" data-test=${i} title="Test icon: find it now, check its frames and what time each one means" aria-label="Test icon">${ico.target}</button>
+        <button type="button" class="iconbtn" data-set=${i} aria-expanded=${String(openSet.has(i))} title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
+        <button type="button" class="iconbtn" data-folder=${i} title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
+        <button type="button" class="iconbtn danger" data-del=${i} title=${"Remove " + b.name} aria-label=${"Remove " + b.name}>${ico.trash}</button>
+      </div>${openSet.has(i) ? html`<div class="bset">
+        <label>Hotkey <input data-hk=${i} readonly value=${c.key === " " ? "Space" : c.key || ""} placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it."></label>
+        <label>Sound <select data-f="sound" data-i=${i}>${TONES().map(([k, l]) => html`<option value=${k} ?selected=${c.tone === k}>${l}</option>`)}</select></label>
+        <label>Voice <select data-f="voiceName" data-i=${i}>${voiceOptions(c.voiceName)}</select></label>
+        <label>Pitch <input type="range" data-f="pitch" data-i=${i} min="0.5" max="2" step="0.1" value=${c.pitch}></label>
+        <label>Speed <input type="range" data-f="rate" data-i=${i} min="0.5" max="2" step="0.1" value=${c.rate}></label>
+        <button type="button" data-try=${i}>Test alert</button>
+      </div>` : nothing}</div>`; };
+  fresh(buffs.length ? html`<div class="bgrid">${buffs.map(card)}</div>` : html`<p class="note">No buffs yet. Open "Add buffs" below.</p>`, $("slots"));
 }
 function drawPresets() {
-  $("preset").innerHTML = state.presets.map((p) => `<option value="${esc(p.id)}" ${p.id === state.active ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  fresh(state.presets.map((p) => html`<option value=${p.id} ?selected=${p.id === state.active}>${p.name}</option>`), $("preset"));
   const p = preset();
   $("pname").value = p.name; $("plevel").value = p.level ?? ""; $("pjob").value = p.job ?? ""; queueMicrotask(drawSkills);
   $("pdel").disabled = state.presets.length < 2;
@@ -1366,15 +1366,15 @@ $("pdel").addEventListener("click", () => {
 $("pname").addEventListener("change", (e) => { preset().name = e.target.value.trim() || preset().name; save(); drawPresets(); });
 $("plevel").addEventListener("change", (e) => { preset().level = e.target.value; save(); drawSkills(); });
 $("pjob").addEventListener("change", (e) => { preset().job = e.target.value; save(); $("pjobf").dataset.kind = ""; drawSkills(); });
-$("pjob").innerHTML = `<option value="">Pick the job…</option>` + ALL_JOBS.map((j) => `<option>${j}</option>`).join("");
+fresh(html`<option value="">Pick the job…</option>${ALL_JOBS.map((j) => html`<option>${j}</option>`)}`, $("pjob"));
 // The character's skills: the same table as the Sin Builder (shared/js/skill-build.mjs, hub /api/skill-build).
 let SKB = null, skbBound = null;
 async function drawSkills() {
   const p = preset(), host = $("pskills");
-  if (!p.job) { SKB = null; host.innerHTML = `<p class="note">Pick the job and level to set the skills; then only its buffs are offered, with their length at your level.</p>`; $("pskNote").textContent = ""; drawCands(); return; }
-  try { SKB = await loadSkillBuild(p.job, p.level || 1); } catch (e) { host.innerHTML = `<p class="note">The skills did not load from the hub (${esc(e.message)}).</p>`; return; }
+  if (!p.job) { SKB = null; fresh(html`<p class="note">Pick the job and level to set the skills; then only its buffs are offered, with their length at your level.</p>`, host); $("pskNote").textContent = ""; drawCands(); return; }
+  try { SKB = await loadSkillBuild(p.job, p.level || 1); } catch (e) { fresh(html`<p class="note">The skills did not load from the hub (${e.message}).</p>`, host); return; }
   p.skills = fitLevels(SKB, p.skills || {});
-  host.innerHTML = skillBuildHtml(SKB, p.skills, { only: (s) => true });
+  fresh(skillBuildView(SKB, p.skills, { only: (s) => true }), host);
   $("pskNote").textContent = SKB.line.join(" → ") + (p.level ? ` · level ${p.level}` : "");
   if (skbBound !== host) { skbBound = host; bindSkillBuild(host, { get jobs() { return SKB.jobs; } }, () => preset().skills, (lv) => { preset().skills = lv; syncBuffLevels(); save(); drawSkills(); }); }
   syncBuffLevels(); drawCands();
@@ -1578,7 +1578,7 @@ function drawCands() {
   if (kind === "item") {
     const groups = [...new Set(ITEMS.map(itemGroup))].sort((a, b) => (a.startsWith("Given") ? 1 : 0) - (b.startsWith("Given") ? 1 : 0) || a.localeCompare(b));
     const cur = wasKind === "item" ? prev : "";
-    $("pjobf").innerHTML = `<option value="">All groups</option>` + groups.map((g) => `<option value="${esc(g)}" ${g === cur ? "selected" : ""}>${esc(g)}</option>`).join("");
+    fresh(html`<option value="">All groups</option>${groups.map((g) => html`<option value=${g} ?selected=${g === cur}>${g}</option>`)}`, $("pjobf"));
     $("pjobf").setAttribute("aria-label", "Group"); $("pjobf").dataset.kind = "item";
     const g = $("pjobf").value;
     list = ITEMS.filter((i) => (!g || itemGroup(i) === g) && (!q || unent(i.name).toLowerCase().includes(q)))
@@ -1586,7 +1586,7 @@ function drawCands() {
       .map((i) => ({ name: unent(i.name), icon: fixIcon(unent(i.name), i.icon_url), group: itemGroup(i), note: fmtDur(i.duration_min * 60), known: i.duration_min * 60 }));
   } else if (SKB) {
     const cur = wasKind === "skill-line" ? prev : "";
-    $("pjobf").innerHTML = `<option value="">${esc(SKB.line.join(", "))}</option>` + SKB.line.map((j) => `<option value="${esc(j)}" ${j === cur ? "selected" : ""}>${esc(j)} only</option>`).join("");
+    fresh(html`<option value="">${SKB.line.join(", ")}</option>${SKB.line.map((j) => html`<option value=${j} ?selected=${j === cur}>${j} only</option>`)}`, $("pjobf"));
     $("pjobf").setAttribute("aria-label", "Job"); $("pjobf").dataset.kind = "skill-line";
     const sel = $("pjobf").value, lv = preset().skills || {};
     list = SKB.jobs.filter((j) => !sel || j.job === sel).flatMap((j) => j.skills.filter((s) => s.buff && (!q || s.name.toLowerCase().includes(q))).map((s) => {
@@ -1596,8 +1596,7 @@ function drawCands() {
   } else {
     const presetJob = jobLine(preset().job) ? preset().job : "";
     const cur = wasKind === "skill" ? prev : (presetJob ? "@preset" : "");
-    $("pjobf").innerHTML = (presetJob ? `<option value="@preset" ${cur === "@preset" ? "selected" : ""}>${esc(presetJob)} and earlier jobs</option>` : "")
-      + `<option value="" ${cur === "" ? "selected" : ""}>All job types</option>` + ["Warrior", "Magician", "Bowman", "Thief"].map((j) => `<option value="${j}" ${j === cur ? "selected" : ""}>${j}</option>`).join("");
+    fresh(html`${presetJob ? html`<option value="@preset" ?selected=${cur === "@preset"}>${presetJob} and earlier jobs</option>` : nothing}<option value="" ?selected=${cur === ""}>All job types</option>${["Warrior", "Magician", "Bowman", "Thief"].map((j) => html`<option value=${j} ?selected=${j === cur}>${j}</option>`)}`, $("pjobf"));
     $("pjobf").setAttribute("aria-label", "Job type"); $("pjobf").dataset.kind = "skill";
     const sel = $("pjobf").value, line = sel === "@preset" ? jobLine(presetJob) : null;
     const seen = new Set();
@@ -1611,7 +1610,7 @@ function drawCands() {
   CANDS = list.slice(0, 300);
   const have = new Set(preset().buffs.map((b) => b.name)), groups = [];
   CANDS.forEach((c, i) => { let g = groups.find((x) => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push([c, i]); });
-  $("cands").innerHTML = CANDS.length ? groups.map((g) => `<div class="cgroup"><h4>${esc(g.name)}</h4><div class="cgrid">${g.items.map(([c, i]) => `<label class="cand${have.has(c.name) ? " is-in" : ""}" title="${have.has(c.name) ? "Already added" : "Click to pick"}"><input type="checkbox" data-cand="${i}" ${have.has(c.name) ? "disabled" : ""}><img src="${esc(c.icon)}" alt=""><span>${esc(c.name)}</span><small>${esc(c.note)}</small></label>`).join("")}</div></div>`).join("") : `<p class="note">${SKILLS.length || ITEMS.length ? "Nothing matches." : "The skill and item lists did not load from the hub."}</p>`;
+  fresh(CANDS.length ? groups.map((g) => html`<div class="cgroup"><h4>${g.name}</h4><div class="cgrid">${g.items.map(([c, i]) => html`<label class=${"cand" + (have.has(c.name) ? " is-in" : "")} title=${have.has(c.name) ? "Already added" : "Click to pick"}><input type="checkbox" data-cand=${i} ?disabled=${have.has(c.name)}><img src=${c.icon || ""} alt=""><span>${c.name}</span><small>${c.note}</small></label>`)}</div></div>`) : html`<p class="note">${SKILLS.length || ITEMS.length ? "Nothing matches." : "The skill and item lists did not load from the hub."}</p>`, $("cands"));
   $("candNote").textContent = CANDS.length + " shown";
 }
 ["pkind", "pjobf"].forEach((id) => $(id).addEventListener("change", drawCands));

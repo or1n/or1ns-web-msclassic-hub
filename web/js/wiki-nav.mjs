@@ -1,6 +1,7 @@
 // The Wiki's two tabs, the same on every Wiki page: Items (which table: items, buffs, cash shop, crafting, NPC shops, skills)
 // and Data (reference, data health, scanning, algorithms). The second row picks the table or page inside the tab.
 //   import { drawWikiNav } from "./wiki-nav.mjs";  drawWikiNav(document.querySelector(".hub-tabs"), "items", onPick);
+import { html, draw as render } from "/shared/js/view.mjs";
 const GROUPS = [
   { id: "items", label: "Items", icon: "▤", parts: [
     { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
@@ -18,18 +19,18 @@ export function drawWikiNav(nav, current, onPick) {
   if (!nav) return;
   const g = GROUPS.find((x) => x.id === groupOf(current));
   const here = (p) => (p.href ? location.pathname === p.href : onIndex());
-  nav.innerHTML = GROUPS.map((x) => {
+  render(GROUPS.map((x) => {
     const first = x.parts[0], on = x.id === g.id;
     return here(first) && !first.href
-      ? `<button class="tab${on ? " is-active" : ""}" data-group="${x.id}" data-icon="${x.icon}" role="tab" aria-selected="${on}">${x.label}</button>`
-      : `<a class="tab${on ? " is-active" : ""}" href="${hrefOf(first)}" data-icon="${x.icon}" role="tab" aria-selected="${on}">${x.label}</a>`;
-  }).join("");
+      ? html`<button class=${"tab" + (on ? " is-active" : "")} data-group=${x.id} data-icon=${x.icon} role="tab" aria-selected=${String(on)}>${x.label}</button>`
+      : html`<a class=${"tab" + (on ? " is-active" : "")} href=${hrefOf(first)} data-icon=${x.icon} role="tab" aria-selected=${String(on)}>${x.label}</a>`;
+  }), nav);
   let sub = nav.nextElementSibling?.classList.contains("wiki-sub") ? nav.nextElementSibling : null;
   if (!sub) { sub = document.createElement("div"); sub.className = "seg wiki-sub"; sub.setAttribute("role", "group"); nav.after(sub); }
   sub.setAttribute("aria-label", g.label === "Items" ? "Which table" : "Which data page");
-  sub.innerHTML = g.parts.map((p) => here(p)
-    ? `<button type="button" class="seg__btn" data-part="${p.id}" aria-pressed="${p.id === current}">${p.label}</button>`
-    : `<a class="seg__btn" href="${hrefOf(p)}" aria-pressed="${p.id === current}">${p.label}</a>`).join("");
+  render(g.parts.map((p) => here(p)
+    ? html`<button type="button" class="seg__btn" data-part=${p.id} aria-pressed=${String(p.id === current)}>${p.label}</button>`
+    : html`<a class="seg__btn" href=${hrefOf(p)} aria-pressed=${String(p.id === current)}>${p.label}</a>`), sub);
   nav.onclick = (e) => { const b = e.target.closest("[data-group]"); if (b) onPick?.(GROUPS.find((x) => x.id === b.dataset.group).parts[0].id); };
   sub.onclick = (e) => { const b = e.target.closest("[data-part]"); if (b) onPick?.(b.dataset.part); };
 }
