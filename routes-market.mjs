@@ -105,7 +105,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       return send(req, res, 200, { ok: true, saved: n, unmatched });
     }
     upsertItems(db, body.points.filter((x) => Number.isInteger(Number(x.id))).map((x) => ({
-      id: Number(x.id), name: x.name, site_category: ctx.category ?? null, site_sub: ctx.sub ?? null, crate: ctx.crate ?? null,
+      id: Number(x.id), name: x.name, site_category: ctx.category ?? null, site_sub: ctx.sub ?? null,
       category: categoryFor({ siteCategory: ctx.category, siteSub: ctx.sub, name: x.name }),
       usual: x.usual ?? null, icon_source: x.icon ?? null, source: body.source, crate: x.crate ?? ctx.crate ?? null,
     })));

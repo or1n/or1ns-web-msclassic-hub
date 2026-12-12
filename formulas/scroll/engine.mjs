@@ -230,7 +230,7 @@ export function merchRank({ listings, scrolls, market, stat = "watk", unit = 1, 
     const flipValue = market.price(s, g).value;
     const profit = r.value - l.price;
     if (profit < minProfit) continue;
-    out.push({ price: l.price, s, g, value: r.value, profit, spend: r.spend ?? 0, invested: l.price + (r.spend ?? 0), roi: profit / (l.price + (r.spend ?? 0)), action: r.action, firstScroll: r.scroll?.label || null, firstTier: r.scroll?.tier || null, plan: r.plan, flipProfit: flipValue == null ? null : flipValue - l.price, gross: r.gross, spend: r.spend, listed_at: l.listed_at ?? null, conf: market.price(s, g).conf });
+    out.push({ price: l.price, s, g, value: r.value, profit, spend: r.spend ?? 0, invested: l.price + (r.spend ?? 0), roi: profit / (l.price + (r.spend ?? 0)), action: r.action, firstScroll: r.scroll?.label || null, firstTier: r.scroll?.tier || null, plan: r.plan, flipProfit: flipValue == null ? null : flipValue - l.price, gross: r.gross, listed_at: l.listed_at ?? null, conf: market.price(s, g).conf });
   }
   return out.sort((a, b) => b.profit - a.profit);
 }
