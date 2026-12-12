@@ -31,6 +31,7 @@ import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest 
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
+import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 
@@ -135,30 +136,8 @@ async function latestScans(req, res) {
   return send(req, res, 200, { items });
 }
 
-
-// NX Portfolio keeps its own server (8766, its own profiles and data) but is opened here at /nx-portfolio/ with the other
-// MSClassic apps: the hub passes requests through, and starts that server once when it is not running.
-const CASH_PORT = 8766;
-let cashStarting = null;
-async function startCash() {
-  if (!cashStarting) cashStarting = (async () => {
-    const { spawn } = await import("node:child_process");
-    spawn(process.execPath, [join(APPS, "cash-portfolio", "server.mjs")], { cwd: join(APPS, "cash-portfolio"), detached: true, stdio: "ignore", windowsHide: true }).unref();
-    for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 300)); try { await fetch(`http://127.0.0.1:${CASH_PORT}/__pid`); return; } catch { /* not yet */ } }
-  })().finally(() => { cashStarting = null; });
-  return cashStarting;
-}
-async function proxyCash(req, res, path) {
-  const body = req.method === "GET" || req.method === "HEAD" ? undefined : await readBody(req);
-  const go = () => fetch(`http://127.0.0.1:${CASH_PORT}${path}`, { method: req.method, headers: { "content-type": req.headers["content-type"] || "application/json", "x-cash-app": req.headers["x-cash-app"] || "" }, body });
-  let r;
-  try { r = await go(); } catch { await startCash(); try { r = await go(); } catch (e) { return send(req, res, 502, { error: "NX Portfolio server did not start: " + e.message }); } }
-  const buf = Buffer.from(await r.arrayBuffer());
-  res.writeHead(r.status, { "Content-Type": r.headers.get("content-type") || "application/octet-stream", "Cache-Control": "no-store" });
-  res.end(buf);
-}
-
-const server = createServer(async (req, res) => {
+// the hub's own routes; the shared suite server (shared/node/suite-server.mjs) runs the guard, shared files, logs and mounted apps first
+const hubHandler = async (req, res) => {
   if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
   try {
     const host = (req.headers.host || "").replace(/:\d+$/, "");
@@ -168,8 +147,6 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${HOST}:${PORT}`);
     const p = decodeURIComponent(url.pathname);
 
-    if (p === "/nx-portfolio") { res.writeHead(302, { Location: "/nx-portfolio/" }); return res.end(); }
-    if (p.startsWith("/nx-portfolio/")) return await proxyCash(req, res, url.pathname.slice("/nx-portfolio".length) + url.search);
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true, port: PORT, data: DATA });
     if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
@@ -264,13 +241,20 @@ const server = createServer(async (req, res) => {
     if (p.startsWith("/data/")) return await serveFile(req, res, DATA, p.slice("/data/".length));
     return send(req, res, 404, { error: "not found" });
   } catch (err) {
-    console.error(err);
+    req.suite?.log.error(`${req.method} ${req.url} failed`, { err });
     send(req, res, 500, { error: err.message });
   }
-});
+};
 
 startMirror(USERSTORE);
-server.listen(PORT, HOST, () => {
-  console.log(`MSClassic hub: http://${HOST}:${PORT}`);
-  console.log(`Data folder: ${DATA}`);
+// One server for every MSClassic app: the hub's pages and API, the Potion Market under /potions/ and NX Portfolio under /nx-portfolio/ (no ports of their own).
+process.env.SUITE_PORT = String(PORT);   // the mounted apps check the Host against this port
+const { handler: potionsHandler } = await import("../potions/server.mjs");
+const { handler: cashHandler } = await import("../cash-portfolio/server.mjs");
+const suite = createSuite({
+  name: "msclassic", port: PORT, host: HOST, logDir: join(DATA, "logs"), allowOrigin: allowedOrigin,
+  apps: [{ prefix: "potions", handler: potionsHandler }, { prefix: "nx-portfolio", handler: cashHandler }],
+  fallback: hubHandler,
 });
+await suite.listen();
+console.log(`Data folder: ${DATA}`);
