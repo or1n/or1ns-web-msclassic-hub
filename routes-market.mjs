@@ -448,7 +448,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (req.method === "POST") {
       const b = await json(); if (!b || typeof b.host !== "string" || !["ok", "limit", "error"].includes(b.kind)) return send(req, res, 400, { error: "host and kind (ok, limit, error) required" });
       const all = await paces(), h = b.host.slice(0, 80);
-      all[h] = nextPace(freshPace(all[h], Date.now(), 3, h), b.kind, b.status ?? null); savePaces();
+      all[h] = nextPace(freshPace(all[h], Date.now(), 3, h), b.kind, b.status ?? null, Date.now(), Number(b.wait_ms) || 0); savePaces();
       return send(req, res, 200, { host: h, pace: all[h] });
     }
   }
