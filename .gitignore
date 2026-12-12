@@ -31,3 +31,8 @@
 /data/buffwatch/
 data/pace.json
 data/feedback-queue/
+
+# Rebuilt by the hub from captures and scans (every scan rewrote them, which made noisy commits). They stay on this PC; the hub rebuilds them.
+/data/reference/*.json
+/data/reference/www.g2g.com/
+/data/cash-portfolio-market/history.json
