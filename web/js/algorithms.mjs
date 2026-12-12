@@ -4,7 +4,8 @@ drawWikiNav(document.querySelector(".hub-tabs"), "algorithms");
 // at its bottom; live values come from the hub, so the Wiki always shows what the apps really use.
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
-import { tile } from "/shared/js/bento.mjs";
+import { tileView } from "/shared/js/parts.mjs";
+import { html, render, fresh } from "/shared/js/view.mjs";
 import { compassMath } from "/formulas/math/compass.mjs";
 import { sinMath } from "/formulas/math/sin.mjs";
 import { labMath } from "/formulas/math/lab.mjs";
@@ -23,11 +24,11 @@ const APPS = [
 async function main() {
   window.__appLoading = true;
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "The equations and rules every MSClassic app uses, written once in the hub." } });
-  const seg = `<div class="seg" role="tablist" aria-label="App">${APPS.map(([k, n], i) => `<button type="button" role="tab" class="seg__btn${i === 0 ? " is-active" : ""}" data-app="${k}">${n}</button>`).join("")}</div>`;
-  $("#page").innerHTML = tile("Algorithms by app", seg + '<p id="app-sub" class="small muted"></p><div id="app-math"></div>', { sub: "Written in hub/formulas (maths with tests) and hub/formulas/math (the text shown here and at the bottom of each app)." });
+  const seg = html`<div class="seg" role="tablist" aria-label="App">${APPS.map(([k, n], i) => html`<button type="button" role="tab" class=${"seg__btn" + (i === 0 ? " is-active" : "")} data-app=${k}>${n}</button>`)}</div>`;
+  fresh(tileView("Algorithms by app", html`${seg}<p id="app-sub" class="small muted"></p><div id="app-math"></div>`, { sub: "Written in hub/formulas (maths with tests) and hub/formulas/math (the text shown here and at the bottom of each app)." }), $("#page"));
   const show = async (k) => {
-    const a = APPS.find((x) => x[0] === k); $("#app-sub").textContent = a[2]; $("#app-math").innerHTML = '<p class="muted small">Loading…</p>';
-    try { $("#app-math").innerHTML = await a[3](); } catch (e) { $("#app-math").innerHTML = `<p class="empty">Could not load: ${e.message}</p>`; }
+    const a = APPS.find((x) => x[0] === k), box = $("#app-math"); $("#app-sub").textContent = a[2]; render(html`<p class="muted small">Loading…</p>`, box);
+    try { render(await a[3](), box); } catch (e) { render(html`<p class="empty">Could not load: ${e.message}</p>`, box); }
     document.querySelectorAll("[data-app]").forEach((b) => { const on = b.dataset.app === k; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
     try { history.replaceState(null, "", "#" + k); } catch { /* ignore */ }
   };
