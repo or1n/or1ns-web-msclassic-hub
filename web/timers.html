@@ -284,7 +284,7 @@ import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels, buffSeconds,
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
-initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
+initShell({ appId: "buffs", arrange: [{ at: "main", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
 const KEY = "msc.buffWatch.v5", OLD = "msc.buffWatch.v4", REPEAT_KEY = "msc.buffWatch.repeatMs", SOUND_KEY = "msc.buffWatch.sound";
 const SOUNDS = {

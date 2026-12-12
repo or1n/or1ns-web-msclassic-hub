@@ -47,7 +47,7 @@ function draw() {
 
 async function main() {
   window.__appLoading = true;
-  await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "What the hub holds for every item, from where, and how fresh it is." } });
+  await initShell({ appId: "wiki", arrange: ["#page"], defaultNav: "left", defaultShape: "soft", footer: { about: "What the hub holds for every item, from where, and how fresh it is." } });
   // 1. what is missing (click a cell to get exactly that), 2. a custom scan, 3. where the data comes from
   $("#page").innerHTML = tile("1 · What is missing", '<div id="gap-msg" class="small muted" role="status"></div><div id="coverage"></div>', { sub: "Each cell is the share of that kind of item that has that data. <b>Click a cell that is not 100%</b> to get exactly what is missing there, from the right source: icons from maplestory.io, cards, class, level and type from meowdb cards, long history from meowdb, listings from cozy.markets, prices from meso.watch." }) +
     tile("2 · Scan a custom set", '<div id="scan"></div>', { sub: "Pick scrolls or equipment by slot, stat, class and level; the buttons show how much of it is already done." }) +
