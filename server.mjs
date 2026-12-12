@@ -5,6 +5,7 @@
 //   /api/...          database API: items, prices, price lists, jobs, icons, scans, rules, cards
 //   /__build          build token (pages refresh themselves when code changes)
 // Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
+import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { createServer } from "node:http";
 import { shield } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
@@ -97,7 +98,7 @@ const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 // Saves one extension scan. Each item goes under data/cozy-markets/items/<id>/ so every item has its own history.
 async function ingest(req, res) {
   let body;
-  try { body = JSON.parse(await readBody(req)); } catch (err) { return send(req, res, 400, { error: "bad JSON: " + err.message }); }
+  try { body = parseJsonSafe(await readBody(req)); } catch (err) { return send(req, res, 400, { error: "bad JSON: " + err.message }); }
   if (!body || body.format !== "msclassic-market-v3" || !Array.isArray(body.items)) {
     return send(req, res, 400, { error: "expected format msclassic-market-v3 with an items array" });
   }
@@ -153,7 +154,7 @@ const hubHandler = async (req, res) => {
     if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
     if (req.method === "POST" && p === "/api/research/capture") {
       let body;
-      try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
+      try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       const dir = await saveCapture(body, DATA);
       const report = [`Saved ${Math.round((String(body.html || "").length) / 1024)} KB of HTML, ${Array.isArray(body.sources) ? body.sources.length : 0} script/style files and ${Math.round(String(body.text || "").length / 1024)} KB of text`];
       try { if (db) { const r = ingestMesoWatch(db, DATA); if (r.added) report.push(`meso.watch sold lists: ${r.added} new sales filed`); } } catch { /* sales are re-read from the captures next time */ }
@@ -215,7 +216,7 @@ const hubHandler = async (req, res) => {
     if (req.method === "GET" && p === "/api/catalog") return send(req, res, 200, await readCatalog(DATA));
     if (req.method === "POST" && p === "/api/catalog") {
       let body;
-      try { body = JSON.parse(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
+      try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [...] }" });
       const cat = await mergeCatalog(DATA, body.items);
       try { upsertItems(db, body.items); } catch (e) { console.error("db catalog", e.message); }

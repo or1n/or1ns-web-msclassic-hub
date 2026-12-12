@@ -1,4 +1,5 @@
 // Hub routes for rules, alerts, data gaps and meowdb item cards.
+import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { readFile, writeFile, mkdir, readdir, rename } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
@@ -71,7 +72,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   const rulesFile = join(DATA, "rules", "rules.json");
   if (req.method === "GET" && p === "/api/rules") return send(req, res, 200, await json(rulesFile, { rules: [] }));
   if (req.method === "POST" && p === "/api/rules") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     if (!Array.isArray(body.rules)) return send(req, res, 400, { error: "expected { rules: [...] }" });
     await writeJson(rulesFile, { rules: body.rules });
     return send(req, res, 200, { ok: true, count: body.rules.length });
@@ -87,7 +88,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return send(req, res, 200, await skillBuild(DATA, { job: q.get("job"), level: q.get("level") }));
   }
   if (req.method === "POST" && p === "/api/skills") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     if (!Array.isArray(body.skills) || !body.skills.length) return send(req, res, 400, { error: "skills (a list) required" });
     const skills = body.skills.slice(0, 2000).map((x) => ({ name: String(x.name || "").slice(0, 80), job: String(x.job || "").slice(0, 40), rank: String(x.rank || "").slice(0, 20), max_level: Number(x.max_level) || null, cooldown: x.cooldown ? String(x.cooldown).slice(0, 40) : null, duration: x.duration ? String(x.duration).slice(0, 60) : null, description: String(x.description || "").slice(0, 600), prerequisite: x.prerequisite ? String(x.prerequisite).slice(0, 200) : null, icon_url: x.icon_url ? String(x.icon_url).slice(0, 300) : null, source_url: x.source_url ? String(x.source_url).slice(0, 200) : null, source: "meowdb.com" }));
     const out = { updated_at: new Date().toISOString(), source: "https://meowdb.com/msclassic/skills", count: skills.length, skills };
@@ -100,7 +101,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return send(req, res, 200, await json(join(DATA, "overlay.json"), { design: null }));
   }
   if (req.method === "POST" && p === "/api/overlay") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     if (!body || typeof body.design !== "object" || Array.isArray(body.design)) return send(req, res, 400, { error: "design (an object) required" });
     await writeFile(join(DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: body.design }, null, 1));
     broadcast("app", "design", body.design);   // BWatcher uses the new design at once
@@ -108,14 +109,14 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   // live preview while designing: BWatcher draws the design over the game until "on" is false
   if (req.method === "POST" && p === "/api/overlay/live") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const icon = String(body?.icon ?? "");
     broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "" });
     return send(req, res, 200, { ok: true });
   }
   // Buff alerts: the Buff Watch page posts one when a buff is gone; the overlay window polls the latest one.
   if (req.method === "POST" && p === "/api/overlay/alert") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const text = String(body?.text ?? "").slice(0, 120), clear = !!body?.clear;
     if (!text && !clear) return send(req, res, 400, { error: "text required" });
     const icon = String(body?.icon ?? "");
@@ -134,20 +135,20 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   // a recording's own notes (the map-change recorder: brightness and match scores per look) next to its pictures
   // NX reader: an icon you named after it was not recognised (its picture and how the matching ranked it), for improving the reader
   if (req.method === "POST" && p === "/api/nx-teach") {
-    const body = JSON.parse(await readBody(req)); if (!body?.name) return send(req, res, 400, { error: "name required" });
+    const body = parseJsonSafe(await readBody(req)); if (!body?.name) return send(req, res, 400, { error: "name required" });
     const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
     return send(req, res, 200, { ok: true });
   }
   if (req.method === "POST" && p === "/api/buffwatch/note") {
-    const body = JSON.parse(await readBody(req)); const session = safeSession(body.session);
+    const body = parseJsonSafe(await readBody(req)); const session = safeSession(body.session);
     if (!session || !body.data) return send(req, res, 400, { error: "session and data required" });
     await mkdir(join(recRoot, session), { recursive: true });
     await writeFile(join(recRoot, session, "log.json"), JSON.stringify(body.data, null, 1));
     return send(req, res, 200, { ok: true });
   }
   if (req.method === "POST" && p === "/api/buffwatch/frame") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const session = safeSession(body.session), file = safeFile(body.file);
     const png = String(body.png || "").replace(/^data:image\/png;base64,/, "");
     if (!session || !file.endsWith(".png") || !png) return send(req, res, 400, { error: "session, file (.png) and png required" });
@@ -171,7 +172,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return send(req, res, 200, { session, files });
   }
   if (req.method === "POST" && p === "/api/buffwatch/open") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const session = safeSession(body.session), dir = session ? join(recRoot, session) : recRoot;
     await mkdir(dir, { recursive: true });
     const { spawn } = await import("node:child_process");
@@ -180,7 +181,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   // Start key: the page arms a key; BWatcher (which only reads whether that key is down) reports a press; the page picks it up.
   if (req.method === "POST" && p === "/api/buffwatch/arm") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     buffArm = { key: String(body.key || "").slice(0, 20), armed: !!body.armed };
     broadcast("app", "arm", buffArm);
     return send(req, res, 200, { ok: true, ...buffArm });
@@ -205,7 +206,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return;
   }
   if (req.method === "POST" && p === "/api/buffwatch/state") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     // two Buff Watch tabs open: the one sharing the game wins; a second tab that is not sharing must not make BWatcher flip
     // between "Watching" and "Get started" every second
     if (!body.sharing && buffState.sharing && body.tab && buffState.tab && body.tab !== buffState.tab && Date.now() - buffState.at < 5000) return send(req, res, 200, { ok: true, ignored: true });
@@ -218,7 +219,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   if (req.method === "GET" && p === "/api/buffwatch/state") return send(req, res, 200, { ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress, apps: [...buffClients].filter((c) => c.who === "app").length });
   if (req.method === "POST" && p === "/api/buffwatch/command") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const cmd = String(body.cmd || "");
     if (!["record", "stop", "cancel", "test"].includes(cmd)) return send(req, res, 400, { error: "unknown cmd" });
     buffCmd = { id: buffCmd.id + 1, cmd, i: Number.isInteger(body.i) ? body.i : null, at: Date.now() };
@@ -457,7 +458,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   // The JSON behind meowdb's price charts, saved as it came (url, page, body) so the format can be read and filed; one file per call.
   if (req.method === "POST" && p === "/api/meowdb/api-capture") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const dir = join(DATA, "research", "meowdb-api"); await mkdir(dir, { recursive: true });
     const name = new Date().toISOString().replace(/[:.]/g, "-") + "-" + String(body.url || "").split("?")[0].split("/").pop() + ".json";
     await writeFile(join(dir, name), JSON.stringify(body));
@@ -481,7 +482,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   // One item from meso.watch, read by the extension from the same data files the item page itself loads (live listings and the daily history).
   // The meso.watch id ends in the game's item id ("basil:02044701" = item 2044701), which is how it is matched to the hub's item.
   if (req.method === "POST" && p === "/api/mesowatch/item") {
-    const b = JSON.parse(await readBody(req));
+    const b = parseJsonSafe(await readBody(req));
     const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;
     if (!item) return send(req, res, 200, { ok: true, matched: false });
     const at = new Date().toISOString(); let days = 0, listings = 0;
@@ -501,7 +502,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return send(req, res, 200, { ok: true, cards: n, sorted, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
   }
   if (req.method === "POST" && p === "/api/meowdb/card") {
-    const body = JSON.parse(await readBody(req));
+    const body = parseJsonSafe(await readBody(req));
     const card = parseItemCard(body.html, { url: body.url || null, capturedAt: new Date().toISOString() });
     if (!card.item_id) return send(req, res, 400, { error: "could not find the item number on the card" });
     // meowdb asks for permission and credit before its data is used. Stored with that status until you confirm.

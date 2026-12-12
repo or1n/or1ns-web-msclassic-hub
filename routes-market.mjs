@@ -1,4 +1,5 @@
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
+import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { freshPace, nextPace } from "./lib/pace.mjs";
 import { readFile as rfPace, writeFile as wfPace } from "node:fs/promises";
 let PACES = null, paceT = null;
@@ -65,7 +66,7 @@ function imageExt(buf) {
 }
 
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
-  const json = async () => { try { return JSON.parse(await readBody(req)); } catch { return null; } };
+  const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "GET" && p === "/api/cash-insights") {
