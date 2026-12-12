@@ -99,14 +99,12 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
 .rv-gap { align-self:center; font-size:.72rem; color:var(--warn); padding:0 .3rem; }
 /* wide screens: the share controls and the preset on the left, the buffs beside them, so the page fits without scrolling */
-@media (min-width: 72rem) {
-  main { max-width: 132rem; grid-template-columns: minmax(26rem, 34rem) minmax(0, 1fr); align-items: start; }
-  main > * { grid-column: 1 / -1; }
-  #cScreen { grid-column: 1; grid-row: 4 / span 3; }
-  #cPreset { grid-column: 2; grid-row: 4; } #cAdd { grid-column: 2; grid-row: 5; } #cBuffs { grid-column: 2; grid-row: 6; }
-}
+/* the four cards are blocks of the shared grid (half width each by default, movable): wide, the screen sits left and Preset, Add buffs and
+   the buffs stack on the right; narrower than 72rem every card takes the full width, one under the other */
+@media (min-width: 72rem) { main { max-width: 132rem; } }
+@media (max-width: 72rem) { #watch-grid.bento-grid > * { grid-column: 1 / -1 !important; } }
 /* the buffs as cards, as many side by side as fit (two on a normal wide window) */
-.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: .6rem; }
+.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; }
 .bcard { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; display: grid; gap: .45rem; align-content: start; }
 .bcard.is-off > :not(.bhead) { opacity: .45; }
 .bhead { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: .55rem; align-items: center; }
@@ -128,15 +126,14 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <div><h1>Buff Watch</h1><p class="brand__sub">Buff icons from your screen, recast alerts</p></div></div>
     <div class="topbar__actions"></div>
   </header>
-<main>
+<main id="watch-grid">
   <nav class="tabs" role="tablist" aria-label="Buff Watch">
-    <a href="#watch" role="tab" id="tabWatch" aria-current="page" aria-selected="true">Watch</a>
+    <a href="#watch" role="tab" id="tabWatch" aria-current="page" aria-selected="true" title="Reads only the picture you share of the game's top-right corner: no game files, nothing sent to the game. The sound repeats while a buff icon is gone.">Watch</a>
     <a href="#design" role="tab" id="tabDesign" aria-selected="false">Visual alert design</a>
   </nav>
   <iframe id="designFrame" title="Alert design" hidden style="width:100%;border:0;min-height:80vh;background:transparent"></iframe>
-  <p class="note">This page looks at the top-right area of your MapleStory window through screen sharing. It only reads the picture you share: it does not read the game's files or memory, sends nothing to the game, and you press the keys yourself. A buff is "up" while its icon is on screen. When the icon goes, the sound repeats until it is back or you tap the banner.</p>
 
-  <section class="card" id="cScreen" aria-label="Screen" data-collapse="screen">
+  <section class="card" id="cScreen" data-bento-def="1" aria-label="Screen" data-collapse="screen">
     <div class="row">
       <button id="share" class="primary" type="button">Share the MapleStory window</button>
       <span id="bwStat" class="note" role="status">BWatcher: checking…</span><a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the BWatcher Windows app (start it once after installing so the link works)">Open BWatcher</a>
@@ -195,7 +192,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     </details>
   </section>
 
-  <section class="card" id="cPreset" aria-label="Preset" data-collapse="preset">
+  <section class="card" id="cPreset" data-bento-def="1" aria-label="Preset" data-collapse="preset">
     <h2>Preset</h2>
     <div class="row">
       <select id="preset" aria-label="Preset"></select>
@@ -211,7 +208,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     <div id="pskills"></div></div>
   </section>
 
-  <section class="card" id="cAdd" aria-label="Add buffs" data-collapse="add">
+  <section class="card" id="cAdd" data-bento-def="1" aria-label="Add buffs" data-collapse="add">
     <h2>Add buffs</h2>
     <p class="note" id="addNote">Only the buffs this character can use. A skill's length comes from its level in the skill build above.</p>
       <div class="row">
@@ -227,7 +224,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
       <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
   </section>
 
-  <section class="card" id="cBuffs" aria-label="Buffs" data-collapse="buffs">
+  <section class="card" id="cBuffs" data-bento-def="1" aria-label="Buffs" data-collapse="buffs">
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>
@@ -284,7 +281,7 @@ import { loadSkillBuild, skillBuildHtml, bindSkillBuild, fitLevels, buffSeconds,
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
-initShell({ appId: "buffs", arrange: [{ at: "main", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
+initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
 const KEY = "msc.buffWatch.v5", OLD = "msc.buffWatch.v4", REPEAT_KEY = "msc.buffWatch.repeatMs", SOUND_KEY = "msc.buffWatch.sound";
 const SOUNDS = {
