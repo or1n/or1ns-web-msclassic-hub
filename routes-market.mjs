@@ -18,6 +18,7 @@ import { saveMegaphone, megaphoneFor, megaphoneAll } from "./lib/megaphone.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
 import { variantData } from "./lib/variants-data.mjs";
+import { relinkItem } from "./lib/item-index.mjs";
 import { scrollPrices } from "./lib/scroll-prices.mjs";
 import { readFileSync } from "node:fs";
 import { suiteRoot } from "../../../shared/node/userdir.mjs";
@@ -413,6 +414,12 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       return true;
     }
     return send(req, res, 200, await resolveIcons(db, DATA, opts));
+  }
+  // The extension found an item's real cozy.markets id with the site's search: the hub's item moves to it (merged if it is there already).
+  if (req.method === "POST" && p === "/api/items/relink") {
+    const b = await json(), from = Number(b?.from), to = Number(b?.to);
+    if (!(from > 0 && to > 0)) return send(req, res, 400, { error: "from and to required" });
+    return send(req, res, 200, { ok: true, result: relinkItem(db, from, to) });
   }
   // Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.
   if (req.method === "POST" && p === "/api/item-places") {
