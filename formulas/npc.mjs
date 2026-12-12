@@ -29,16 +29,7 @@ export const CRAFTS = [["smithing", "Smithing"], ["weaponcrafting", "Weaponcraft
 export const DEFAULT_CITIZEN = { town: "Kerning City", grade: 4, discountPct: null, craft: {} };   // Recognized Guest in Kerning City
 export function getCitizen() { try { return { ...DEFAULT_CITIZEN, ...(JSON.parse(localStorage.getItem(KEY)) || {}) }; } catch { return { ...DEFAULT_CITIZEN }; } }
 export function setCitizen(c) { try { localStorage.setItem(KEY, JSON.stringify(c)); } catch { /* storage blocked */ } }
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
-/** Markup for the citizenship and crafting box. Bind it with bindCitizenBox(host, onChange). */
-export function citizenBoxHtml(c = getCitizen()) {
-  return `<div class="citizen-box"><div class="citizen-grid" data-stepper="fill sm">
-    <label class="field"><span class="field__label">Citizenship town</span><select data-cz="town">${[["", "None"], ...TOWNS.map((t) => [t, t.replace(/ City$/, "")])].map(([v, l]) => `<option value="${esc(v)}"${(c.town || "") === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-    <label class="field"><span class="field__label" title="${GRADE_NAMES.map((n, i) => `${i + 1} ${n}`).join(", ")}">Grade (1-10)</span><input type="number" min="0" max="10" data-cz="grade" value="${esc(c.grade)}"></label>
-    <label class="field"><span class="field__label" title="Left empty: the grade's own discount of ${shopDiscountPct(c.grade)}%">Discount %</span><input type="number" min="0" max="50" data-cz="discountPct" placeholder="${shopDiscountPct(c.grade)}" value="${esc(c.discountPct ?? "")}"></label>
-    ${CRAFTS.map(([k, l]) => `<label class="field"><span class="field__label">${l}</span><input type="number" min="0" max="9" data-craft="${k}" value="${esc(c.craft?.[k] ?? 0)}"></label>`).join("")}
-  </div></div>`;
-}
+// The box itself is drawn by shared/js/citizen-box.mjs (citizenBoxView); bindCitizenBox(host, onChange) wires it.
 export function bindCitizenBox(host, onChange) {
   host.addEventListener("change", (e) => {
     const t = e.target, c = getCitizen();
