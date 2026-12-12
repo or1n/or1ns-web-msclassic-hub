@@ -30,6 +30,8 @@ import { routeMarket } from "./routes-market.mjs";
 import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
+import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
+import { REPOS } from "../../../shared/js/report-bug.mjs";
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const APPS = resolve(HERE, "..");                  // msclassic/apps
@@ -247,6 +249,7 @@ const server = createServer(async (req, res) => {
       report.push("Recorded in the hub database");
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1), report });
     }
+    if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
     const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
