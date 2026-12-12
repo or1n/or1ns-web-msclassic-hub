@@ -24,7 +24,7 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
   if (req.method === "GET" && p === "/api/items") {
     const q = (url.searchParams.get("q") || "").trim();
     const category = url.searchParams.get("category");
-    const limit = Math.min(Number(url.searchParams.get("limit")) || 200, 20000), siteCat = url.searchParams.get("site_category");   // the NX reader needs every Cash item (2700+)
+    const limit = Math.max(1, Math.min(Math.trunc(Number(url.searchParams.get("limit"))) || 200, 20000)), siteCat = url.searchParams.get("site_category");   // the NX reader needs every Cash item (2700+)
     const where = [], args = [];
     if (category) { where.push("category = ?"); args.push(category); }
     if (siteCat) { where.push("site_category = ?"); args.push(siteCat); }
