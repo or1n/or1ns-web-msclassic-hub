@@ -39,3 +39,7 @@ data/feedback-queue/
 
 # Item icons are downloaded and cached by the hub; thousands of images do not belong in git.
 /data/icons/
+/data/reference/
+/data/tmp/
+*.bak-*
+/data/overlay.json
