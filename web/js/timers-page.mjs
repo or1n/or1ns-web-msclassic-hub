@@ -24,7 +24,7 @@ function setArea(a) {
   AREA = { x: c(a.x), y: c(a.y), w: Math.max(.02, Math.min(1 - c(a.x), a.w)), h: Math.max(.02, Math.min(1 - c(a.y), a.h)) };
   try { localStorage.setItem(AREA_KEY, JSON.stringify(AREA)); } catch {}
   for (const k of ["areaX", "areaY", "areaW", "areaH"]) { const el = document.getElementById(k); if (el) el.value = Math.round(AREA[{ areaX: "x", areaY: "y", areaW: "w", areaH: "h" }[k]] * 1000) / 10; }
-  if (typeof pos !== "undefined") { pos = {}; lastLook = {}; }   // icons are searched again inside the new area
+  if (typeof pos !== "undefined") { pos = {}; }   // icons are searched again inside the new area
   drawFull();
 }
 // the whole shared window, small, with the watched area drawn on it; drag on it to choose a new area
@@ -38,7 +38,6 @@ function drawFull() {
   cx.strokeRect(a.x * c.width, a.y * c.height, a.w * c.width, a.h * c.height);
 }
 const ICON = 24;          // a buff icon is matched as a 24x24 picture
-const THRESHOLD = .6;     // how alike a picture must be (1 = identical)
 const COUNT_CHOICES = [0, 10, 5, 4, 3, 2, 1];   // 0 = no countdown
 const COUNT_DEFAULT = 5;
 
@@ -77,14 +76,6 @@ function play(notes) {
 }
 if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (openSet.size) drawBuffs(); });
 const playChosen = () => play(SOUNDS[soundSel.value] || SOUNDS.chime);
-function say(text, c = null) {
-  if (!("speechSynthesis" in window)) return;
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    if (c) { u.pitch = c.pitch; u.rate = c.rate; const v = speechSynthesis.getVoices().find((x) => x.name === c.voiceName); if (v) u.voice = v; }
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  } catch {}
-}
 const playTone = (tone) => { if (tone !== "none") play(SOUNDS[tone] || SOUNDS.chime); };
 function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove("on"), 8000); }
 const nags = {};
@@ -119,24 +110,11 @@ let ICON_PX = Number(localStorage.getItem(ICONPX_KEY)) || ICON;
 function setIconPx(px) {
   ICON_PX = Math.max(12, Math.min(96, Math.round(px))); try { localStorage.setItem(ICONPX_KEY, String(ICON_PX)); } catch {}
   const el = document.getElementById("iconPx"); if (el) el.value = ICON_PX;
-  if (typeof pos !== "undefined") { pos = {}; lastLook = {}; }
+  if (typeof pos !== "undefined") { pos = {}; }
 }
 // The game can run at any resolution (800x600 up to 3840x2160, windowed or full screen), so icon size is never assumed:
 // when the learned icons are not found, every size from 16 to 72 px is tried and the best match wins (normalised
 // cross-correlation compares the pattern of light and dark, so the exact pixels and brightness do not matter).
-let lastScaleSweep = 0;
-function sweepScale(refs) {
-  if (!refs.length || Date.now() - lastScaleSweep < 10000) return false;
-  lastScaleSweep = Date.now();
-  const keep = ICON_PX; let best = { score: -1, px: keep };
-  for (let px = 16; px <= 72; px += 1) {
-    ICON_PX = px; if (!takeArea(true)) break;
-    for (const r of refs) { const h = find(r); if (h.score > best.score) best = { score: h.score, px }; }
-  }
-  ICON_PX = keep;
-  if (best.score >= THRESHOLD && best.px !== keep) { setIconPx(best.px); takeArea(); banner(`Icon size found: ${best.px} px (game resolution changed)`); return true; }
-  takeArea(); return false;
-}
 function takeArea(quiet = false) {
   const vw = SW(), vh = SH(); if (!vw || !vh) return false;
   const x0 = Math.round(AREA.x * vw), y0 = Math.round(AREA.y * vh), sw = Math.round(AREA.w * vw), sh = Math.round(AREA.h * vh);
@@ -166,50 +144,10 @@ function ncc(a, b) {
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 // coarse-to-fine: every 3rd pixel first, then the best spot pixel by pixel (about 9x less work than a full scan)
-function find(ref, m = null) {
-  let best = { score: -1, x: 0, y: 0 };
-  for (let y = 0; y + ICON <= frameH; y += 3) for (let x = 0; x + ICON <= frameW; x += 3) {
-    const s = sim(patchAt(x, y), ref, m); if (s > best.score) best = { score: s, x, y };
-  }
-  const cx = best.x, cy = best.y;
-  for (let y = Math.max(0, cy - 2); y <= Math.min(frameH - ICON, cy + 2); y++) for (let x = Math.max(0, cx - 2); x <= Math.min(frameW - ICON, cx + 2); x++) {
-    const s = sim(patchAt(x, y), ref, m); if (s > best.score) best = { score: s, x, y };
-  }
-  return best;
-}
 // an icon that is not up is searched for at most every 3 s, not every second
 const lastSearch = {};
-function findThrottled(i, ref, m = null) {
-  if (Date.now() - (lastSearch[i] || 0) < 1500) return { score: -1, x: 0, y: 0 };
-  lastSearch[i] = Date.now(); const hit = find(ref, m); if (hit.score >= THRESHOLD) lastSearch[i] = 0; return hit;
-}
 
 // The seconds shown under a buff icon: the strip just below it, read by the browser's text recogniser (digits only).
-const SECS_BOX = { dx: -4, dy: ICON - 2, w: ICON + 8, h: 16 };
-let ocr = null, ocrLoading = null;
-async function ocrWorker() {
-  if (ocr) return ocr;
-  if (!ocrLoading) ocrLoading = import("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js").then(async ({ createWorker }) => {
-    const w = await createWorker("eng", 1, { logger: () => {} });
-    await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" });
-    ocr = w; return w;
-  });
-  return ocrLoading;
-}
-function secsCanvas(x, y) {
-  const c = document.createElement("canvas"); c.width = (SECS_BOX.w) * 6; c.height = SECS_BOX.h * 6;
-  const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false;
-  const sx = Math.max(0, x + SECS_BOX.dx), sy = Math.min(frameH - 1, Math.max(0, y + SECS_BOX.dy));
-  cx.drawImage(grab, sx, sy, Math.min(SECS_BOX.w, grab.width - sx), Math.min(SECS_BOX.h, grab.height - sy), 0, 0, c.width, c.height);
-  return c;
-}
-async function readSeconds(x, y) {
-  try {
-    const { data } = await (await ocrWorker()).recognize(secsCanvas(x, y));
-    const n = parseInt((data.text || "").replace(/\D/g, ""), 10);
-    return Number.isFinite(n) && n > 0 && n <= 600 ? n : null;
-  } catch { return null; }
-}
 
 // ---- what a buff icon looks like over its whole life ----
 // A buff icon changes while it runs: the minutes left are drawn small in its bottom-right corner, in the last minute the seconds are drawn
@@ -225,13 +163,6 @@ const pack = (f) => b64(Uint8Array.from(f, (v) => Math.max(0, Math.min(255, Math
 const unpack = (s) => Float32Array.from(atob(s), (c) => c.charCodeAt(0));
 const packRes = (f) => pack(Float32Array.from(f, (v) => v / 2 + 128));          // differences run -255..255
 const unpackRes = (s) => Float32Array.from(unpack(s), (v) => (v - 128) * 2);
-const CORNER = Float32Array.from({ length: ICON * ICON }, (_, k) => (Math.floor(k / ICON) >= ICON * .5 ? 1 : 0));   // where the minutes are: the bottom half (left or right corner)
-const TOPLEFT = Float32Array.from({ length: ICON * ICON }, (_, k) => ((k % ICON) < ICON * .45 && Math.floor(k / ICON) < ICON * .45 ? 1 : 0)); // stays clear of the digits
-function nccMask(a, b, m) {
-  let n = 0, ma = 0, mb = 0; for (let i = 0; i < a.length; i++) if (m[i]) { ma += a[i]; mb += b[i]; n++; } if (!n) return 0; ma /= n; mb /= n;
-  let num = 0, da = 0, db = 0; for (let i = 0; i < a.length; i++) if (m[i]) { const x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y; }
-  return da && db ? num / Math.sqrt(da * db) : 0;
-}
 let LIB = (() => { try { return JSON.parse(localStorage.getItem(LIB_KEY)) || { min: {}, sec: {} }; } catch { return { min: {}, sec: {} }; } })();
 const saveLib = () => { try { localStorage.setItem(LIB_KEY, JSON.stringify(LIB)); } catch {} };
 // add one example to a running average: { r: packed average difference, n: how many examples }
@@ -241,36 +172,13 @@ function learnGlyph(kind, value, res) {
   LIB[kind][value] = { r: packRes(avg), n: n + 1 };
 }
 // the time an icon shows: its difference from the fresh icon, against the learned digits (big seconds first, then the minutes corner)
-function readTime(b, p) {
-  if (!b.base) return null;
-  const base = unpack(b.base), m = maskOf(b), res = Float32Array.from(p, (v, i) => (v - base[i]) * (m ? m[i] : 1));
-  let best = null;
-  for (const [v, g] of Object.entries(LIB.sec)) { const s = ncc(res, unpackRes(g.r)); if (!best || s > best.s) best = { kind: "sec", v: Number(v), s }; }
-  if (best && best.s >= .7) return { secs: best.v, score: best.s };
-  best = null;
-  for (const [v, g] of Object.entries(LIB.min)) { const s = nccMask(res, unpackRes(g.r), CORNER); if (!best || s > best.s) best = { v: Number(v), s }; }
-  return best && best.s >= .6 ? { mins: best.v, score: best.s } : null;
-}
 // is this patch still the buff? any recorded look, the last look seen here, or the clean top-left part of the icon
-function stillThere(b, p, last) {
-  const looks = [b.ref, ...(b.looks || [])].filter(Boolean), m = maskOf(b);
-  if (last && sim(p, last, m) >= .8) return true;   // the cheap check first: about the same as a moment ago
-  for (const L of looks) if (sim(p, Array.isArray(L) ? Float32Array.from(L) : unpack(L), m) >= THRESHOLD) return true;
-  if (last && sim(p, last, m) >= .55) return true;
-  const base = b.base ? unpack(b.base) : b.ref ? Float32Array.from(b.ref) : null;
-  return !!base && nccMask(p, base, TOPLEFT) >= .6;
-}
 
 // ---- recording one buff: press Record, then cast it ----
 // Every second the spot is captured, also when it no longer looks like the buff (digits and greying change it), so nothing is cut short.
 // It stops when you press Stop, after the set length, or (if set) a number of seconds after the icon is gone. Then every frame is shown
 // for review: untick false ones, see gaps, and only the kept frames are learned.
-const REC_GONE = 20, REC_MAX = 30 * 60;
 let rec = null, review = null;
-function thumb(x, y) {
-  const c = document.createElement("canvas"); c.width = ICON; c.height = ICON;
-  c.getContext("2d").drawImage(grab, x, y, ICON, ICON, 0, 0, ICON, ICON); return c.toDataURL("image/png");
-}
 // recording settings, kept in this browser: start key (empty = start at once), length in seconds, one picture every N ms, stop when gone
 const REC_CFG_KEY = "msc.buffWatch.recCfg.v1";
 // gone: stop that many seconds after the icon is gone (0 = record the full length)
@@ -286,7 +194,6 @@ const cfgOf = (b) => ({
 const saveRecCfg = () => { try { localStorage.setItem(REC_CFG_KEY, JSON.stringify(recCfg)); } catch {} };
 let recTimer = null, armPoll = null, armBase = 0;
 const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
-const big = (x, y) => { const c = document.createElement("canvas"); c.width = c.height = ICON * 4; const cx = c.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(grab, x, y, ICON, ICON, 0, 0, ICON * 4, ICON * 4); return c.toDataURL("image/png"); };
 // ---- map-change recorder: 30 s of the watched area, 10 looks a second (brightness, dark or not, each buff's match and
 // status), a picture 4 times a second; saved as data/buffwatch/recordings/<time>_mapchange ----
 async function recordMapChanges() {
@@ -392,7 +299,6 @@ function clearEdges(c) {
 // the same at matching size: 1 = part of the icon
 const iconMask = (p) => Uint8Array.from(edgeMask(p, ICON, ICON), (v) => 1 - v);
 const maskOf = (b) => b?.mask ? Uint8Array.from(atob(b.mask), (c) => c.charCodeAt(0)) : null;
-const sim = (a, b, m) => m ? nccMask(a, b, m) : ncc(a, b);
 // no Learn step: a buff that has its skill or item icon from the files is matched by that picture until it is recorded
 function refFromIcon(b) {
   const im = new Image(); im.crossOrigin = "anonymous";
@@ -512,7 +418,7 @@ function finishRecording(b, fr, start, posAt, step = 1000) {
 // gone: not seen for GONE_MS (long enough to ride out the blinking of the last seconds, short enough to alert at once)
 const GONE_MS = 0, TICK_MS = 50;   // 20 looks a second, matching the capture; unchanged frames are skipped (see tick)
 let seenAt = {}, best = {};
-let was = {}, lastSec = {}, samples = {}, miss = {}, lastLook = {}, upSince = {}, pos = {};
+let was = {}, lastSec = {}, upSince = {}, pos = {};
 let busy = false; const known = {}, lastK = {};   // last spot each buff was seen, kept after it is gone: a recast shows up there
 // ---- full-resolution matching from the recordings ----
 // Each buff is recognised by its own recorded frames (data/buffwatch/recordings/<session>), at the size they really are on
@@ -777,7 +683,6 @@ function findSize(b, tpls, all = false) {
   if (res.s >= MATCH) { b.tplW = res.w; b.tplVW = SW(); save(); } else sweepDone[b.name] = Date.now();
   return res;
 }
-let busy_ = false;
 // The buff icons change once a second, so most looks see the same picture: a sample of the area (every 7th value) is compared
 // with the last look's, and when nothing moved the look is skipped (the statuses stay as they are). It still runs in full while
 // recording, while a buff's icon size is being found, and at least once a second.
@@ -1312,7 +1217,6 @@ $("slots").addEventListener("click", (e) => {
 function drawBuffs() {
   pushState();
   const buffs = preset().buffs;
-  const recLabel = (b, i) => rec?.i === i ? (rec.armed ? "Cancel" : "Stop") : b.duration ? "Record again" : "Record";
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
   const tg = (i, k, on, label, tip) => html`<button type="button" class="tg" data-tg=${k} data-i=${i} aria-pressed=${String(on)} title=${tip}>${label}</button>`;
   const ico = { target: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: html`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
@@ -1352,7 +1256,7 @@ function drawPresets() {
   $("pdel").disabled = state.presets.length < 2;
 }
 function drawAll() { drawPresets(); drawBuffs(); drawCands(); }
-function resetWatch() { was = {}; lastSec = {}; samples = {}; miss = {}; lastLook = {}; upSince = {}; pos = {}; clearInterval(recTimer); if (armPoll) disarm(); rec = null; stopNags(); $("count").textContent = ""; }
+function resetWatch() { was = {}; lastSec = {}; upSince = {}; pos = {}; clearInterval(recTimer); if (armPoll) disarm(); rec = null; stopNags(); $("count").textContent = ""; }
 
 $("preset").addEventListener("change", (e) => { state.active = e.target.value; resetWatch(); save(); drawAll(); });
 $("pnew").addEventListener("click", () => {

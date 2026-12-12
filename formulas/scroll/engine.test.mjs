@@ -115,7 +115,7 @@ console.log("policy table tests passed");
 
 // every option side by side: the winner is the solver's own choice, and no tier is left out
 {
-  const { optionTable, makeSolver, buildMarket } = await import("./engine.mjs");
+  const { optionTable, makeSolver } = await import("./engine.mjs");
   const mk = { price: (s, g) => ({ value: 100000 + g * 40000 - (7 - s) * 1000 }) };
   const sc = [{ label: "L", tier: "lesser", price: 20000, success: 1, gain: 1, destroyOnFail: 0 }, { label: "I", tier: "intermediate", price: 30000, success: 0.6, gain: 2, destroyOnFail: 0 }, { label: "G", tier: "greater", price: 15000, success: 0.1, gain: 4, destroyOnFail: 0 }, { label: "C", tier: "chaos", price: 40000, success: 0.1, gain: 5, destroyOnFail: 0.5 }];
   const rows = optionTable({ s: 3, g: 0, scrolls: sc, market: mk });

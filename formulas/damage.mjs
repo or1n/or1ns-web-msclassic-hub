@@ -96,6 +96,7 @@ export const expectedCrit = (rate, dmg) => 1 + rate * dmg;
  * mob { level, def, element } (def = W.DEF for weapons, M.DEF for spells); crit { rate, damage } as fractions (adds to the base 5% / 20%
  * only if you pass it so); extra = any further multiplier (Shadow Partner, Element Amplification ...).
  */
+/** @param {{ min: number, max: number, avg: number, hits?: number }} raw @param {{ level?: number, mob?: { def?: number, element?: string, level?: number }, crit?: { rate?: number, damage: number }, extra?: number }} [o] */
 export function againstMob(raw, { level = 1, mob = {}, crit = BASE_CRIT, extra = 1 } = {}) {
   const k = (mob.def ? 100 / (mob.def + 100) : 1) * (ELEMENT[mob.element] ?? 1) * levelScale(mob.level ?? 0, level) * extra;
   const hit = { min: fin(raw.min * k), max: fin(raw.max * k), avg: raw.avg * k };

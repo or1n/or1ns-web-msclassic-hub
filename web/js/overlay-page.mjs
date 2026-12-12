@@ -50,7 +50,6 @@ $("redo").onclick = () => { if (future.length) { past.push(lastSnap); restore(fu
 
 // ---- canvas: the stage is the game window at 1920x1080, drawn by the same code BWatcher uses ----
 const cv = $("cv"), ctx = cv.getContext("2d"), stage = $("stage");
-const GW = 1920, GH = 1080;
 let boxes = [], t0 = performance.now(), guides = { x: false, y: false };
 function size() { const r = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
 new ResizeObserver(size).observe(stage); size();

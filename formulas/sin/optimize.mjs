@@ -34,7 +34,6 @@ export function damageModel(kb, state) {
 
 const ZERO = () => ({ watk: 0, luk: 0, str: 0, dexFree: 0, dexReq: 0, critRate: 0, critDmg: 0 });
 const add = (a, b) => ({ watk: a.watk + b.watk, luk: a.luk + b.luk, str: a.str + b.str, dexFree: a.dexFree + b.dexFree, dexReq: a.dexReq + b.dexReq, critRate: a.critRate + b.critRate, critDmg: a.critDmg + b.critDmg });
-const sub = (a, b) => ({ watk: a.watk - b.watk, luk: a.luk - b.luk, str: a.str - b.str, dexFree: a.dexFree - b.dexFree, dexReq: a.dexReq - b.dexReq, critRate: a.critRate - b.critRate, critDmg: a.critDmg - b.critDmg });
 const DEX_FREE = new Set(["earring", "cape", "overall", "shoes"]);
 
 /** The stat vector of a piece (its base stats) plus the expected gain of its scrolls. stat: "watk" | "luk" | "dex" | "critRate" | "critDmg" | "str". */

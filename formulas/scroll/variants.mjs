@@ -98,6 +98,7 @@ export function variantRoutes({ book, scrolls, market, destroy = 0, rows = book.
  * a resale pays; elsewhere the ask-based price stands. One item-wide sold/ask ratio would be skewed by whichever states are listed most.
  * sold: [{ price, slots, stats }].
  */
+/** @param {any} market @param {any} sold @param {{ stat?: string, minSold?: number }} [o] */
 export function soldAwareMarket(market, sold, { stat, minSold = 3 } = {}) {
   const by = new Map();
   for (const o of sold) { const st = normStats(o.stats), g = st[stat], s = o.slots ?? st.slots; if (!Number.isFinite(g) || !Number.isFinite(s) || !(o.price > 0)) continue; const k = `${s}|${g}`; (by.get(k) || by.set(k, []).get(k)).push(o.price); }

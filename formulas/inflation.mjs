@@ -281,7 +281,7 @@ export function playsNow(rows, { liquid = 2, matureDays = 45, matureUp = 3 } = {
 /** How strongly one item follows the crate curve so far: log of its own move since the run opened over the curve's move (clamped 0.5..1.5),
  * pulled toward 1 when it has few prices (weight n / (n + 3)). pts: [{ day, price }]. */
 export function itemAmp(pts, run, curve, today) {
-  const len = Math.max(1, run.end - run.start), pNow = progress(today, run.start, run.end);
+  const pNow = progress(today, run.start, run.end);
   const inRun = pts.filter((x) => x.day >= run.start && x.day <= today && x.price > 0);
   if (inRun.length < 2) return 1;
   const c0 = curveAt(curve, 0), cN = curveAt(curve, Math.max(0, pNow)); if (!c0 || !cN) return 1;
