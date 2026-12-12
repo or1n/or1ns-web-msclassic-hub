@@ -36,3 +36,6 @@ data/feedback-queue/
 /data/reference/*.json
 /data/reference/www.g2g.com/
 /data/cash-portfolio-market/history.json
+
+# Item icons are downloaded and cached by the hub; thousands of images do not belong in git.
+/data/icons/
