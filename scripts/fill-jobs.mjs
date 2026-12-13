@@ -1,6 +1,7 @@
 // Fills items.job where it is empty, from the saved meowdb item cards (requirements.job), matched by name.
 //   node scripts/fill-jobs.mjs
 import { Database } from "node:sqlite";
+import { applyPragmas } from "../lib/db.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +13,7 @@ const jobOf = new Map();
 for (const f of readdirSync(DIR).filter((x) => /^item-\d+\.json$/.test(x))) {
   try { const c = JSON.parse(readFileSync(join(DIR, f), "utf8")); const j = c.requirements?.job; if (c.name && j) jobOf.set(key(c.name), /common|all|any|beginner/i.test(j) ? "Any" : j.split(/[\s,/]+/)[0]); } catch { /* skip */ }
 }
-const db = new Database(join(ROOT, "data", "msclassic.db"));
+const db = applyPragmas(new Database(join(ROOT, "data", "msclassic.db")));
 const rows = db.prepare("SELECT id, name FROM items WHERE job IS NULL").all();
 const up = db.prepare("UPDATE items SET job = ? WHERE id = ?");
 let n = 0;

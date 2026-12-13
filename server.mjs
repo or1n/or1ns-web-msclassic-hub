@@ -98,7 +98,7 @@ const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 // Saves one extension scan. Each item goes under data/cozy-markets/items/<id>/ so every item has its own history.
 async function ingest(req, res) {
   let body;
-  try { body = parseJsonSafe(await readBody(req)); } catch (err) { return send(req, res, 400, { error: "bad JSON: " + err.message }); }
+  try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
   if (!body || body.format !== "msclassic-market-v3" || !Array.isArray(body.items)) {
     return send(req, res, 400, { error: "expected format msclassic-market-v3 with an items array" });
   }
@@ -243,7 +243,7 @@ const hubHandler = async (req, res) => {
     return send(req, res, 404, { error: "not found" });
   } catch (err) {
     req.suite?.log.error(`${req.method} ${req.url} failed`, { err });
-    send(req, res, 500, { error: err.message });
+    send(req, res, 500, { error: "Something went wrong on the server; it is in the log." });
   }
 };
 
