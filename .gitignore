@@ -43,3 +43,7 @@ data/feedback-queue/
 /data/tmp/
 *.bak-*
 /data/overlay.json
+
+# Database snapshots and restore-check logs stay on this PC (B5)
+/data/backups/
+/data/logs/

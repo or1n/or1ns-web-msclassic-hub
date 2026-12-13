@@ -346,7 +346,7 @@ async function renderShops() {
   const host = $("#view-shops");
   let d; try { d = await get("/api/npc-shops"); } catch { fresh(tile("NPC shops", empty("No shop data yet: open meowdb.com/msclassic/npc-shops with the extension.")), host); return; }
   // the icon of each item: from the hub's item list by name (shop lines carry only the name)
-  const iconByName = {}; try { for (const it of (await get("/api/items?limit=20000")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
+  const iconByName = {}; try { for (const it of (await get("/api/items?limit=20000&fields=name,icon_url")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
   const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, icon_url: iconByName[String(it.name).toLowerCase()] || null, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
   const st = { key: "item", dir: 1 };
   const cols = [{ key: "item", label: "Item", cell: (r) => named(r, r.item) }, { key: "price", label: "Price", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];

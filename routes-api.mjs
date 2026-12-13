@@ -1,4 +1,4 @@
-import { cols } from "./lib/fields.mjs";
+import { cols, pickCols } from "./lib/fields.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
 const STARTED = new Date().toISOString();
@@ -30,7 +30,8 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
     if (category) { where.push("category = ?"); args.push(category); }
     if (siteCat) { where.push("site_category = ?"); args.push(siteCat); }
     if (q) { where.push("(name LIKE ? OR CAST(id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
-    const rows = db.prepare(`SELECT ${cols("items")} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY name LIMIT ${limit}`).all(...args);
+    const order = url.searchParams.get("sort") === "id" ? "id" : "name";
+    const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`).all(...args);
     return send(req, res, 200, { items: rows });
   }
   let m = /^\/api\/items\/(\d+)$/.exec(p);

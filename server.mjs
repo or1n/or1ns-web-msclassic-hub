@@ -36,6 +36,7 @@ import { makeSend, servable, readBody as readBodyShared, writeRefusal } from "..
 import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
+import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const APPS = resolve(HERE, "..");                  // msclassic/apps
@@ -62,8 +63,12 @@ try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`ite
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
 const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
-const PORT = Number(process.env.PORT) || 8770;
-const HOST = "127.0.0.1";
+const PORT = Number(process.env.PORT) || suitePort("msclassic");
+const HOST = suiteHost();
+// Browser pages that may call the hub from this PC: the three suites only (from shared/apps.json), not any local port.
+const SUITE_ORIGINS = new Set(["msclassic", "personal", "monoframe"].flatMap(suiteOrigins));
+// MSC_EXTENSION_IDS (comma list) pins the extension; unset, any extension is allowed (an unpacked extension's id depends on its folder).
+const EXTENSION_IDS = new Set((process.env.MSC_EXTENSION_IDS || "").split(",").map((s) => s.trim()).filter(Boolean));
 const MAX_BODY = 16 * 1024 * 1024;
 
 const TYPES = {
@@ -77,9 +82,8 @@ const TYPES = {
 function allowedOrigin(origin) {
   if (!origin) return null;
   if (["https://cozy.markets", "https://meso.watch", "https://meowdb.com", "https://cdn.meowdb.com", "https://kerning.gg", "https://msclassicfashion.com", "https://henesys.gg", "https://www.g2g.com"].includes(origin)) return origin;
-  if (origin.startsWith("chrome-extension://")) return origin;
-  if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return origin;
-  return null;
+  if (origin.startsWith("chrome-extension://")) return !EXTENSION_IDS.size || EXTENSION_IDS.has(origin.slice(19)) ? origin : null;
+  return SUITE_ORIGINS.has(origin) ? origin : null;
 }
 
 const send = makeSend({ allowOrigin: allowedOrigin });
@@ -164,7 +168,12 @@ const hubHandler = async (req, res) => {
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     // A7: build, coverage and scan-plan tools are for development: only this PC (or MSC_DEV=1) gets them
     if (DEV_ONLY.has(p) && !(isHost(clientAddress(req)) || process.env.MSC_DEV === "1")) return send(req, res, 404, { error: "not found" });
-    if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });
+    if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });   // alive
+    if (req.method === "GET" && p === "/ready") {   // B4: ready = the database answers and its migrations ran; details only for this PC
+      let ready = false, schema = null;
+      try { schema = db.prepare("PRAGMA user_version").get().user_version; ready = schema > 0 && db.prepare("SELECT 1 AS ok").get().ok === 1; } catch { /* db not usable */ }
+      return send(req, res, ready ? 200 : 503, isHost(clientAddress(req)) ? { ready, schema, uptime_s: Math.round(process.uptime()) } : { ready });
+    }
     if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
     if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
     if (req.method === "POST" && p === "/api/research/capture") {
