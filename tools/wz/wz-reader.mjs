@@ -140,6 +140,18 @@ export class WzFile {
   }
 }
 
+// Parse an .img held in its own buffer (for example a decrypted .ms entry).
+export function parseImgBuffer(buf, offset = 0) {
+  return new ImgParser(buf, offset).readExtended(offset);
+}
+
+// Follow a "/"-separated path inside a parsed tree.
+export function getPath(node, path) {
+  let n = node;
+  for (const part of path.split('/')) { if (n == null) return undefined; n = n[part]; }
+  return n;
+}
+
 class ImgParser {
   constructor(buf, base) { this.buf = buf; this.base = base; }
 
@@ -175,7 +187,18 @@ class ImgParser {
       }
       obj[nm.value] = v;
     }
+    this.end = pos;
     return obj;
+  }
+
+  // Canvas pixel header: width, height, format (cint), scale byte, 4 reserved, int32 length, 1 pad byte, data (length - 1).
+  canvasHeader(pos) {
+    const buf = this.buf;
+    const w = readCompressedInt(buf, pos); const h = readCompressedInt(buf, w.next);
+    const f = readCompressedInt(buf, h.next); pos = f.next;
+    const scale = buf[pos]; pos += 5;
+    const len = buf.readInt32LE(pos); pos += 4;
+    return { width: w.value, height: h.value, format: f.value, scale, offset: pos + 1, length: len - 1 };
   }
 
   readExtended(pos) {
@@ -184,8 +207,9 @@ class ImgParser {
       case 'Property': return this.props(pos + 2);
       case 'Canvas': {
         pos += 1;
-        const sub = this.buf[pos++] === 1 ? this.props(pos + 2) : {};
-        return { _type: 'Canvas', ...sub };
+        let sub = {};
+        if (this.buf[pos++] === 1) { sub = this.props(pos + 2); pos = this.end; }
+        return { _type: 'Canvas', ...sub, _px: this.canvasHeader(pos) };
       }
       case 'Shape2D#Vector2D': {
         const x = readCompressedInt(this.buf, pos); const y = readCompressedInt(this.buf, x.next);
