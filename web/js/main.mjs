@@ -13,7 +13,7 @@ import { getNewData } from "/shared/js/hub.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
-const HUB = "http://127.0.0.1:8770";
+const HUB = "";   // the Wiki is served by the hub itself
 const get = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); };
 const status = (t) => { $("#status").textContent = t; };
 const iconSrc = (u) => (/^https?:/.test(u) ? u : HUB + u);   // icons from meowdb or cozy are full links; ours are relative

@@ -3,7 +3,7 @@ import { mathLogicHtml } from "/shared/js/math-logic.mjs";
 
 export async function nxMath() {
   let inf = null;
-  try { const r = await fetch("http://127.0.0.1:8770/api/inflation", { cache: "no-store" }); if (r.ok) inf = await r.json(); } catch { /* hub off */ }
+  try { const r = await fetch("/api/inflation"); if (r.ok) inf = await r.json(); } catch { /* hub off */ }
   const b = inf?.best, t = inf?.forecast?.timing?.all;
   const pc = (v, d = 1) => (v == null ? "n/a" : (v * 100).toFixed(d) + "%");
   return mathLogicHtml({
