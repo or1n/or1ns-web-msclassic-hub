@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import { Database } from "node:sqlite";
 import { quantile, askBook, walkBook, calibrate, categoryPriors, daysToSell, priceForDays, availability, fitSurvival, DEFAULT_SURVIVAL } from "./market-model.mjs";
 import { fitCalibration } from "../lib/market-calibration.mjs";
 const close = (a, b, m, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${m}: ${a} != ${b}`);
@@ -47,7 +47,7 @@ const fit = fitSurvival(rows, { min: 200 });
 close(fit.goneByAge["0-1h"], 0.5, "refitted"); assert.equal(fit.goneByAge["12h+"], DEFAULT_SURVIVAL.goneByAge["12h+"]);
 
 // the hub's fit, on a tiny database
-const db = new DatabaseSync(":memory:");
+const db = new Database(":memory:");
 db.exec(`CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, category TEXT);
   CREATE TABLE sales (id INTEGER PRIMARY KEY, item_id INTEGER, sold_at TEXT, price INTEGER, qty INTEGER);
   CREATE TABLE scans (id INTEGER PRIMARY KEY, item_id INTEGER, window_label TEXT, window_seconds INTEGER, captured_at TEXT, source TEXT, listing_count INTEGER);
