@@ -7,7 +7,7 @@
 // Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { createServer } from "node:http";
-import { shield } from "../../../shared/node/guard.mjs";
+import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
 import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
@@ -28,10 +28,10 @@ import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
 import { routeMarket } from "./routes-market.mjs";
-import { openDb, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
+import { openDb, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
-import { makeSend, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
+import { makeSend, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
@@ -45,6 +45,10 @@ const SIN = join(APPS, "sin-funding");
 const LAB = join(APPS, "scroll-lab");
 const COMPASS = join(APPS, "market-compass");
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
+{ // A3: one database only. A second msclassic.db inside web-apps means a script or app wrote to the wrong one.
+  const stray = strayDatabases(resolve(MSCLASSIC, ".."), join(DATA, "msclassic.db"));
+  if (stray.length) { console.error(`[db] refusing to start: another msclassic.db exists (${stray.join(", ")}). Move it out of web-apps.`); process.exit(1); }
+}
 const db = openDb(join(DATA, "msclassic.db"));
 try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`items moved to their cozy.markets id: ${rl.moved}, merged: ${rl.merged}`); } catch (e) { console.error("relink to cozy ids failed:", e.message); }
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
@@ -82,6 +86,7 @@ function safePath(root, rel) {
 async function serveFile(req, res, root, rel) {
   const file = safePath(root, rel);
   if (!file) return send(req, res, 403, { error: "forbidden" });
+  if (!servable(file.slice(root.length))) return send(req, res, 404, { error: "not found" });
   try {
     const s = await stat(file);
     if (!s.isFile()) return send(req, res, 404, { error: "not found" });
@@ -92,6 +97,7 @@ async function serveFile(req, res, root, rel) {
 }
 
 const readBody = (req) => readBodyShared(req, MAX_BODY);
+const DEV_ONLY = new Set(["/__build", "/api/coverage", "/api/coverage-of", "/api/scan-plan"]);
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "scan";
 
@@ -149,7 +155,9 @@ const hubHandler = async (req, res) => {
     const p = decodeURIComponent(url.pathname);
 
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
-    if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true, port: PORT, data: DATA });
+    // A7: build, coverage and scan-plan tools are for development: only this PC (or MSC_DEV=1) gets them
+    if (DEV_ONLY.has(p) && !(isHost(clientAddress(req)) || process.env.MSC_DEV === "1")) return send(req, res, 404, { error: "not found" });
+    if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });
     if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
     if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
     if (req.method === "POST" && p === "/api/research/capture") {
