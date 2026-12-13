@@ -28,6 +28,7 @@ import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
 import { routeMarket } from "./routes-market.mjs";
+import { snapshot, snapshotDue } from "./lib/backup.mjs";
 import { openDb, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
@@ -50,6 +51,12 @@ const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
   if (stray.length) { console.error(`[db] refusing to start: another msclassic.db exists (${stray.join(", ")}). Move it out of web-apps.`); process.exit(1); }
 }
 const db = openDb(join(DATA, "msclassic.db"));
+{ // B5: a full snapshot once a day (2 minutes after start, then daily); the newest 7 are kept in data/backups
+  const BACKUPS = join(DATA, "backups");
+  const take = () => { try { if (snapshotDue(BACKUPS)) console.log(`[db] snapshot ${snapshot(db, BACKUPS)}`); } catch (e) { console.error("[db] snapshot failed:", e.message); } };
+  setTimeout(take, 120e3).unref();
+  setInterval(take, 3600e3).unref();   // checks hourly, snapshots when the newest is a day old
+}
 try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`items moved to their cozy.markets id: ${rl.moved}, merged: ${rl.merged}`); } catch (e) { console.error("relink to cozy ids failed:", e.message); }
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });

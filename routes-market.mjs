@@ -1,3 +1,5 @@
+import { cols } from "./lib/fields.mjs";
+import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { freshPace, nextPace } from "./lib/pace.mjs";
@@ -349,8 +351,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (!Number.isInteger(id) || !Array.isArray(b.rows)) return send(req, res, 400, { error: "item_id and rows required" });
     const ins = db.prepare("INSERT OR IGNORE INTO sales (item_id, sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json, captured_at, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     let n = 0; const now = new Date().toISOString();
-    db.exec("BEGIN");
-    try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+    txBegin(db);
+    try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } txCommit(db); } catch (e) { txRollback(db); throw e; }
     return send(req, res, 200, { ok: true, added: n });
   }
   if (req.method === "POST" && p === "/api/market-snapshot") {
@@ -366,7 +368,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const id = Number(url.searchParams.get("item_id"));
     if (!Number.isInteger(id)) return send(req, res, 400, { error: "item_id required" });
     const limit = Math.min(Number(url.searchParams.get("limit")) || 500, 5000);
-    const snaps = db.prepare("SELECT * FROM market_snapshots WHERE item_id = ? ORDER BY captured_at DESC LIMIT ?").all(id, limit).reverse();
+    const snaps = db.prepare(`SELECT ${cols("market_snapshots")} FROM market_snapshots WHERE item_id = ? ORDER BY captured_at DESC LIMIT ?`).all(id, limit).reverse();
     const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
     return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
   }
@@ -431,8 +433,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const b = await json();
     if (!Array.isArray(b?.rows)) return send(req, res, 400, { error: "rows required" });
     const up = db.prepare("UPDATE items SET site_category = COALESCE(?, site_category), site_sub = COALESCE(?, site_sub), job = COALESCE(?, job), level = COALESCE(?, level) WHERE id = ?");
-    let n = 0; db.exec("BEGIN");
-    try { for (const r of b.rows) if (Number.isInteger(Number(r.id))) n += Number(up.run(r.cat ?? null, r.sub ?? null, r.job ?? null, Number.isFinite(r.lvl) ? r.lvl : null, Number(r.id)).changes); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+    let n = 0; txBegin(db);
+    try { for (const r of b.rows) if (Number.isInteger(Number(r.id))) n += Number(up.run(r.cat ?? null, r.sub ?? null, r.job ?? null, Number.isFinite(r.lvl) ? r.lvl : null, Number(r.id)).changes); txCommit(db); } catch (e) { txRollback(db); throw e; }
     return send(req, res, 200, { ok: true, updated: n });
   }
   // Equips that have a saved scan (so Scroll Lab can offer them).
@@ -450,7 +452,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { ok: true });
   }
   if (req.method === "GET" && p === "/api/meso-prices") {
-    return send(req, res, 200, { latest: db.prepare("SELECT m.* FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency").all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
+    return send(req, res, 200, { latest: db.prepare(`SELECT ${cols("meso_prices", "m")} FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency`).all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
   }
   // The extension's learned pace per site (lib/pace.mjs). GET gives it; POST { host, kind, status } reports one answer and gives
   // the new pace back. Kept in memory and saved to data/pace.json, so what it learned stays.

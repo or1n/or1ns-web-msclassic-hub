@@ -1,3 +1,4 @@
+import { cols } from "./lib/fields.mjs";
 // The central item database: one place that joins everything the hub knows about an item (the market item, its stats from every source,
 // its meowdb card, its listings, sales and history) and groups items the way the game does:
 //   Equip (clothing, weapons) · Use (potion, buff, scroll, throwing star ...) · Set-up · Etc · Cash (coupon, pet equip, store permit ...)
@@ -53,7 +54,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const key = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    let rows = db.prepare("SELECT * FROM items").all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => r.sub === sub);
     if (text) rows = rows.filter((r) => r.name.toLowerCase().includes(text));
@@ -80,7 +81,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    let rows = db.prepare("SELECT * FROM items").all().map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => r.sub === sub);
     if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));
@@ -105,7 +106,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
   const m = p.match(/^[/]api[/]hub[/]item[/](\d+)$/);
   if (m) {
     const id = Number(m[1]);
-    const r = db.prepare("SELECT * FROM items WHERE id = ?").get(id);
+    const r = db.prepare(`SELECT ${cols("items")} FROM items WHERE id = ?`).get(id);
     if (!r) return send(req, res, 404, { error: "no such item" });
     const key = String(r.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const stats = {};
@@ -115,7 +116,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     if (c) card = JSON.parse(c.json);
     const scan = db.prepare("SELECT id, captured_at, window_label, listing_count FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id) || null;
     const lst = scan ? db.prepare("SELECT price, slots, listed_at, channel, room, shop, shop_title, map_name, stats_json FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price LIMIT 25").all(scan.id).map((l) => ({ ...l, stats: l.stats_json ? JSON.parse(l.stats_json) : {}, stats_json: undefined })) : [];
-    const snaps = db.prepare("SELECT * FROM market_snapshots WHERE item_id = ? ORDER BY captured_at").all(id);
+    const snaps = db.prepare(`SELECT ${cols("market_snapshots")} FROM market_snapshots WHERE item_id = ? ORDER BY captured_at`).all(id);
     const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT 100").all(id);
     const daily = db.prepare("SELECT day, source, median, low, high, n FROM daily_prices WHERE item_id = ? ORDER BY day").all(id);
     const prices = db.prepare("SELECT source, captured_at, usual, listed, sold, trend_pct AS trend FROM price_points WHERE item_id = ? ORDER BY captured_at DESC LIMIT 60").all(id);
