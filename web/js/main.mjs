@@ -185,6 +185,20 @@ const WHERE_COLS = [{ key: "npc", label: "NPC" }, { key: "map", label: "Map" }, 
 const DROP_COLS = [{ key: "monster", label: "Monster" }, { key: "lv", label: "Lv", num: true }, { key: "map", label: "Best map" }, { key: "share", label: "Seen" }, { key: "state", label: "Source", cell: (r) => (r.state === "seen in Classic" ? pill("Classic", true) : pill(r.state, false)) }];
 const LIST_COLS = [{ key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "slots", label: "Slots", num: true, cell: (r) => r.slots ?? "—" }, { key: "stats", label: "Stats", cell: (r) => Object.entries(r.stats).filter(([k]) => k !== "slots").map(([k, v]) => `${k} ${v}`).join(", ") || "—" }, { key: "where", label: "Where", cell: (r) => listingInfoView({ ...r, price: null }, { price: false }), value: (r) => r.channel ?? 0 }];
 const SALE_COLS = [{ key: "sold_at", label: "Sold", cell: (r) => ago(r.sold_at), value: (r) => Date.parse(r.sold_at) }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "shop", label: "Seller", cell: (r) => r.shop || "—" }, { key: "shop_title", label: "Shop", cell: (r) => r.shop_title || "—" }, { key: "channel", label: "Where", cell: (r) => (r.channel != null ? "Ch " + r.channel : "—") + (r.room != null ? " · Room " + r.room : "") }];
+/** What the game client says about the item (d.record from the hub): icon, requirements, stats with their range, slots, gender. */
+function gameView(r) {
+  const g = r?.game; if (!g) return nothing;
+  const req = g.req || {}, reqText = [req.level ? "level " + req.level : "", ...["str", "dex", "int", "luk", "fame"].filter((k) => req[k]).map((k) => k.toUpperCase() + " " + req[k]), (req.jobs || []).join(" / ")].filter(Boolean).join(" · ");
+  const ranges = Object.entries(g.stat_range || {}).map(([stat, x]) => ({ stat, base: x.base, min: x.min, avg: x.avg, max: x.max }));
+  const RANGE_COLS = [{ key: "stat", label: "Stat" }, { key: "base", label: "Base", num: true }, { key: "min", label: "Min", num: true }, { key: "avg", label: "Avg", num: true }, { key: "max", label: "Max", num: true }];
+  return html`<h3 class="small">From the game client</h3><div class="detail-head">${g.icon ? html`<img src=${g.icon} alt="" width="32" height="32">` : nothing}<dl class="kv">
+      <dt>Game id</dt><dd>${g.game_id}${g.kind ? " · " + g.kind : ""}${g.slot ? " · " + g.slot : ""}${g.cash ? " · cash" : ""}</dd>
+      <dt>Requires</dt><dd>${reqText || "—"}</dd>
+      <dt>Upgrade slots</dt><dd>${g.slots ?? "—"}</dd><dt>Gender</dt><dd>${g.gender ?? "any"}</dd>
+      ${g.price != null ? html`<dt>NPC sells for</dt><dd>${meso(g.price)}</dd>` : nothing}
+    </dl></div>${g.description ? html`<p class="small">${g.description}</p>` : nothing}
+    ${ranges.length ? html`<p class="small muted">Stat range of a clean copy: base ± (floor(base / 10) + 1), never below 0.</p>${tableView({ columns: RANGE_COLS, rows: ranges, filters: false })}` : nothing}`;
+}
 async function openItem(id) {
   const box = $("#item-detail"); fresh(tile("Loading…", empty("Reading the item…")), box);
   box.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -202,11 +216,12 @@ async function openItem(id) {
         <dt>Links</dt><dd><a href=${d.links.cozy} target="_blank" rel="noopener">cozy.markets</a>${d.links.meowdb ? html` · <a href=${d.links.meowdb} target="_blank" rel="noopener">meowdb</a>` : nothing}</dd>
       </dl></div>
       <div class="cluster"><button class="btn btn--sm" id="d-icon" type="button" title="Find the game id and the picture on maplestory.io">Find icon</button><button class="btn btn--sm" id="d-data" type="button" title="Open this item on cozy.markets with the Chrome extension and read its prices, listings and history">Get data with the extension</button><span class="small muted" id="d-msg" role="status"></span></div>
+      ${gameView(d.record)}
       ${card?.description ? html`<p>${card.description}</p>` : nothing}
       ${card?.stacking ? html`<p class="small muted">Buff slot: ${card.stacking.slot || "—"} · cannot be used together with: ${(card.stacking.same_slot || []).join(", ") || "—"}</p>` : nothing}
       <h3 class="small">Parameters from every source</h3>${statRows.length ? tableView({ columns: STAT_COLS, rows: statRows }) : empty("No parameters read yet for this item.")}
       ${where.length ? html`<h3 class="small">Where to buy</h3>${tableView({ columns: WHERE_COLS, rows: where })}` : nothing}
-      ${drops.length ? html`<h3 class="small">Dropped by</h3>${tableView({ columns: DROP_COLS, rows: drops })}` : nothing}
+      ${drops.length ? html`<h3 class="small">Dropped by (player-gathered)</h3><p class="small muted">Drops are not in the game client: these were gathered by players on meowdb.</p>${tableView({ columns: DROP_COLS, rows: drops })}` : nothing}
       <h3 class="small">Market now</h3>${d.listings.length ? html`<p class="small muted">${d.scan ? `${d.scan.listing_count} listings read ${ago(d.scan.captured_at)} (${d.scan.window_label}); the cheapest 25:` : ""}</p>${tableView({ columns: LIST_COLS, rows: d.listings })}` : empty("No listing scan yet for this item.")}
       <h3 class="small">Sales and history</h3>${last ? html`<p class="small">${d.snapshots.length} market snapshots; latest median ${meso(last.median)}, ${fmt(last.day_sold)} sold today, volume ${meso(last.day_volume)}.</p>` : html`<p class="small muted">No history yet: every scan with the extension adds one snapshot.</p>`}
       ${d.sales.length ? tableView({ columns: SALE_COLS, rows: d.sales.slice(0, 40) }) : nothing}
@@ -426,7 +441,7 @@ document.addEventListener("click", async (e) => {
 });
 
 async function main() {
-  await initShell({ appId: "wiki", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Everything the MSClassic hub holds, read-only. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Items, prices, listings, sales" }, { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item cards, formulas, guides" }] } });
+  await initShell({ appId: "wiki", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Everything the MSClassic hub holds, read-only. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Items, prices, listings, sales" }, { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item cards, formulas, guides, player-gathered drops" }, { name: "MapleStory Classic game client (Nexon / Wizet)", url: "/hub/game.html#credit", used: "Data and images © Nexon / Wizet, MapleStory Classic; extracted by the user directly from their own game client" }] } });
   drawWikiNav(document.querySelector(".hub-tabs"), "items", switchView);
   status("Loading…");
   try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }

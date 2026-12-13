@@ -1,4 +1,6 @@
 import { cols, pickCols } from "./lib/fields.mjs";
+import { itemRecord } from "./lib/item-record.mjs";
+import { resolveItem } from "./lib/game-link.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
 const STARTED = new Date().toISOString();
@@ -34,9 +36,16 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
     const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`).all(...args);
     return send(req, res, 200, { items: rows });
   }
-  let m = /^\/api\/items\/(\d+)$/.exec(p);
+  // one item, the whole record: /api/items/<hub id>, or /api/items/by?game=<game id>, or /api/items/by?site=meso.watch&site_id=...
+  // (?game= and ?site= also work on /api/items/<any number>: the query wins)
+  let m = /^\/api\/items\/(\d+|by)$/.exec(p);
   if (req.method === "GET" && m) {
-    const id = Number(m[1]);
+    const game = url.searchParams.get("game"), site = url.searchParams.get("site"), siteId = url.searchParams.get("site_id");
+    const id = game != null || site ? resolveItem(db, game != null ? { game } : { site, id: siteId }) : Number(m[1]);
+    if (id == null || !Number.isFinite(id)) {
+      const rec = game != null ? itemRecord(db, { game }) : null;
+      return rec ? send(req, res, 200, { item: null, record: rec }) : send(req, res, 404, { error: "unknown item" });
+    }
     const item = db.prepare(`SELECT ${cols("items")} FROM items WHERE id = ?`).get(id);
     if (!item) return send(req, res, 404, { error: "unknown item" });
     const facts = db.prepare("SELECT key, value, note, source, captured_at FROM item_facts WHERE item_id = ?").all(id);
@@ -47,7 +56,7 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
       const ls = db.prepare("SELECT price, slots, max_slots, stats_json FROM listings WHERE scan_id = ? ORDER BY price").all(scan.id);
       summary = { scan_id: scan.id, captured_at: scan.captured_at, window: scan.window_label, listings: ls.length, lowest: ls[0]?.price ?? null, median: median(ls.map((l) => l.price)), clean: ls.filter((l) => l.max_slots && l.slots === l.max_slots).length };
     }
-    return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary });
+    return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
   }
   if (req.method === "GET" && p === "/api/prices") {
     const ids = (url.searchParams.get("ids") || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);

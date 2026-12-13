@@ -1,0 +1,137 @@
+// Game data API: what the MapleStory Classic client itself holds (data imported by lib/game-import.mjs). Read-only; every answer goes
+// through a DTO in lib/game-dto.mjs, never a raw row.
+//   /api/game/meta                      client version, extraction time, method, counts (the Wiki's credit block)
+//   /api/game/items[?q&kind&cash&prefix&nameless]   /api/game/items/<game id>
+//   /api/game/{mobs,npcs,quests,skills,maps,scrolls}[?q&limit&offset]   /api/game/<kind>/<id>
+//   /api/game/showcase                  the nameless items and, when data/game/sprites.json exists, the sprites
+//   /api/game/range-check               the stat-range rule against the ranges other sites recorded
+//   /api/game/health                    rows pointing at missing items, items without a game id
+// Icons: /data/icons/game/<game id>.png (served by the hub's /data/ route).
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import * as D from "./lib/game-dto.mjs";
+import { gameMeta, gameCols } from "./lib/game-import.mjs";
+import { orphanCheck } from "./lib/game-link.mjs";
+import { rangeCheck } from "./lib/range-check.mjs";
+import { ingestSkips } from "./lib/db.mjs";
+
+const KINDS = {
+  mobs: { table: "game_mobs", key: "id", order: "level, name", list: D.mobDto, detail: D.mobDetailDto },
+  npcs: { table: "game_npcs", key: "id", order: "name", list: D.npcDto, detail: D.npcDetailDto },
+  quests: { table: "game_quests", key: "id", order: "COALESCE(min_level, 0), name", list: D.questDto, detail: D.questDetailDto },
+  skills: { table: "game_skills", key: "id", order: "job, id", list: D.skillDto, detail: D.skillDetailDto },
+  maps: { table: "game_maps", key: "id", order: "region, street, name", list: D.mapDto, detail: D.mapDetailDto },
+  scrolls: { table: "game_scrolls", key: "game_id", order: "target_category, success DESC, name", list: D.scrollDto, detail: D.scrollDetailDto },
+};
+const page = (url) => ({ limit: Math.max(1, Math.min(Math.trunc(Number(url.searchParams.get("limit"))) || 200, 5000)), offset: Math.max(0, Math.trunc(Number(url.searchParams.get("offset"))) || 0) });
+
+// names for ids, so a detail page can link without a second call
+const namesOf = (db, table, key, ids) => {
+  const list = [...new Set(ids.filter((x) => Number.isFinite(Number(x))).map(Number))];
+  if (!list.length) return [];
+  const rows = db.prepare(`SELECT ${key} AS id, name FROM ${table} WHERE ${key} IN (${list.map(() => "?").join(",")})`).all(...list);
+  const m = new Map(rows.map((r) => [r.id, r.name]));
+  return list.map((id) => ({ id, name: m.get(id) ?? null }));
+};
+const hubIdOf = (db, gid) => db.prepare("SELECT id FROM items WHERE game_id = ? ORDER BY id LIMIT 1").get(gid)?.id ?? null;
+
+// drops gathered by players on websites (meowdb cards, osmlib/msea): the client has no drop tables. Monster name -> items.
+let dropCache = { at: 0, map: new Map() };
+function playerDrops(db) {
+  if (Date.now() - dropCache.at < 300e3) return dropCache.map;
+  const map = new Map();
+  for (const c of db.prepare("SELECT c.item_id AS meowdb_id, c.name, json_extract(c.json, '$.drops') AS d, i.id AS hub_id, i.game_id FROM cards c LEFT JOIN items i ON i.meowdb_id = c.item_id WHERE json_extract(c.json, '$.drops') IS NOT NULL").all()) {
+    let drops; try { drops = JSON.parse(c.d); } catch { continue; }
+    if (!Array.isArray(drops)) continue;
+    for (const x of drops) {
+      const k = String(x.monster || "").toLowerCase().trim(); if (!k) continue;
+      (map.get(k) || map.set(k, []).get(k)).push({ item: c.name, hub_id: c.hub_id ?? null, game_id: c.game_id ?? null, share: x.share ?? null, seen_in_classic: !!x.active, note: x.active ? null : x.inactive_reason ?? null });
+    }
+  }
+  dropCache = { at: Date.now(), map };
+  return map;
+}
+
+function detailExtras(db, kind, dto) {
+  if (kind === "mobs") {
+    dto.maps = namesOf(db, "game_maps", "id", dto.maps);
+    dto.drops_player_gathered = { note: "Gathered by players on websites (meowdb cards); the game client holds no drop tables.", items: playerDrops(db).get(dto.name.toLowerCase()) || [] };
+  } else if (kind === "npcs") {
+    dto.maps = namesOf(db, "game_maps", "id", dto.maps);
+    dto.quests = db.prepare("SELECT id, name, start_npc FROM game_quests WHERE start_npc = ? OR end_npc = ? ORDER BY id").all(dto.id, dto.id).map((q) => ({ id: q.id, name: q.name, role: q.start_npc === dto.id ? "starts" : "ends" }));
+  } else if (kind === "quests") {
+    dto.npcs = namesOf(db, "game_npcs", "id", [dto.start_npc, dto.end_npc]);
+    dto.rewards.items = dto.rewards.items.map((x) => ({ game_id: x.id, count: x.count ?? null, name: namesOf(db, "game_items", "game_id", [x.id])[0]?.name ?? null, hub_id: hubIdOf(db, x.id) }));
+    const need = dto.requirements?.end?.item ? Object.values(dto.requirements.end.item) : [];
+    dto.needs_items = need.map((x) => ({ game_id: x.id, count: x.count ?? null, name: namesOf(db, "game_items", "game_id", [x.id])[0]?.name ?? null }));
+    const mobs = dto.requirements?.end?.mob ? Object.values(dto.requirements.end.mob) : [];
+    dto.needs_mobs = mobs.map((x) => ({ id: x.id, count: x.count ?? null, name: namesOf(db, "game_mobs", "id", [x.id])[0]?.name ?? null }));
+  } else if (kind === "maps") {
+    const counts = new Map(dto.mobs.map((x) => [x.id, x.count]));
+    dto.mobs = namesOf(db, "game_mobs", "id", dto.mobs.map((x) => x.id)).map((x) => ({ ...x, count: counts.get(x.id) ?? null }));
+    dto.npcs = namesOf(db, "game_npcs", "id", dto.npcs);
+    const to = new Map(namesOf(db, "game_maps", "id", dto.portals.map((x) => x.to_map)).map((x) => [x.id, x.name]));
+    dto.portals = dto.portals.map((x) => ({ ...x, to_name: to.get(Number(x.to_map)) ?? null }));
+  } else if (kind === "scrolls") {
+    dto.hub_id = hubIdOf(db, dto.game_id);
+  }
+  return dto;
+}
+
+export function routeGame(req, res, p, url, { db, DATA, send }) {
+  if (req.method !== "GET" || !p.startsWith("/api/game/")) return null;
+  try { db.prepare("SELECT 1 FROM game_meta LIMIT 1").get(); } catch { return send(req, res, 503, { error: "game data not imported yet (node scripts/import-game.mjs)" }); }
+  const rest = p.slice("/api/game/".length);
+  if (rest === "meta") return send(req, res, 200, D.metaDto(gameMeta(db)));
+  if (rest === "health") {
+    const unlinked = db.prepare("SELECT id, name FROM items WHERE game_id IS NULL ORDER BY id").all().map((r) => ({ id: r.id, name: r.name }));
+    return send(req, res, 200, { orphans: orphanCheck(db), items_without_game_id: unlinked, ingest_skipped_unknown_item: ingestSkips });
+  }
+  if (rest === "range-check") return send(req, res, 200, rangeCheck(db));
+  if (rest === "items") {
+    const q = (url.searchParams.get("q") || "").trim(), kind = url.searchParams.get("kind"), cash = url.searchParams.get("cash"), prefix = url.searchParams.get("prefix"), { limit, offset } = page(url);
+    const where = [], args = [];
+    if (q) { where.push("(name LIKE ? OR CAST(game_id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
+    if (kind) { where.push("kind = ?"); args.push(kind); }
+    if (cash === "1" || cash === "0") { where.push("cash = ?"); args.push(Number(cash)); }
+    if (prefix && /^\d{1,7}$/.test(prefix)) { where.push("CAST(game_id AS TEXT) LIKE ?"); args.push(prefix + "%"); }
+    if (url.searchParams.get("nameless") === "1") where.push("name = ''");
+    const w = where.length ? "WHERE " + where.join(" AND ") : "";
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM game_items ${w}`).get(...args).n;
+    const full = url.searchParams.get("full") === "1";
+    const rows = db.prepare(`SELECT ${gameCols(db, "game_items", "g")}, (SELECT id FROM items i WHERE i.game_id = g.game_id ORDER BY id LIMIT 1) AS hub_id FROM game_items g ${w} ORDER BY game_id LIMIT ? OFFSET ?`).all(...args, limit, offset);
+    return send(req, res, 200, { total, items: rows.map((r) => ({ ...(full ? D.gameItemDetailDto(r) : D.gameItemDto(r)), hub_id: r.hub_id ?? null })) });
+  }
+  let m = /^items\/(\d+)$/.exec(rest);
+  if (m) {
+    const r = db.prepare(`SELECT ${gameCols(db, "game_items")} FROM game_items WHERE game_id = ?`).get(Number(m[1]));
+    return r ? send(req, res, 200, { ...D.gameItemDetailDto(r), hub_id: hubIdOf(db, r.game_id) }) : send(req, res, 404, { error: "no such game item" });
+  }
+  if (rest === "showcase") {
+    const nameless = db.prepare(`SELECT ${gameCols(db, "game_items")} FROM game_items WHERE name = '' ORDER BY kind, game_id`).all().map((r) => ({ ...D.gameItemDto(r), hub_id: hubIdOf(db, r.game_id) }));
+    const file = join(DATA, "game", "sprites.json");
+    let sprites = { available: false, items: [] };
+    if (existsSync(file)) {
+      try {
+        const j = JSON.parse(readFileSync(file, "utf8"));
+        const list = Array.isArray(j) ? j : Array.isArray(j?.sprites) ? j.sprites : Array.isArray(j?.items) ? j.items : Object.entries(j || {}).map(([k, v]) => (v && typeof v === "object" ? { id: k, ...v } : { id: k, value: v }));
+        sprites = { available: true, total: list.length, updated: statSync(file).mtime.toISOString(), items: list.slice(0, 2000).map(D.spriteDto) };
+      } catch (e) { sprites = { available: false, error: "sprites.json could not be read: " + e.message, items: [] }; }
+    }
+    return send(req, res, 200, { nameless, sprites });
+  }
+  m = /^(mobs|npcs|quests|skills|maps|scrolls)(?:\/(\d+))?$/.exec(rest);
+  if (m) {
+    const k = KINDS[m[1]];
+    if (m[2]) {
+      const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${k.table} WHERE ${k.key} = ?`).get(Number(m[2]));
+      return r ? send(req, res, 200, detailExtras(db, m[1], k.detail(r))) : send(req, res, 404, { error: "not found" });
+    }
+    const q = (url.searchParams.get("q") || "").trim(), { limit, offset } = page(url);
+    const w = q ? `WHERE name LIKE ? OR CAST(${k.key} AS TEXT) = ?` : "", args = q ? [`%${q}%`, q] : [];
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM ${k.table} ${w}`).get(...args).n;
+    const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${k.table} ${w} ORDER BY ${k.order} LIMIT ? OFFSET ?`).all(...args, limit, offset);
+    return send(req, res, 200, { total, items: rows.map(k.list) });
+  }
+  return send(req, res, 404, { error: "not found" });
+}

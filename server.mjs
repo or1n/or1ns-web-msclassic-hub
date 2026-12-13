@@ -29,7 +29,7 @@ import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
 import { routeMarket } from "./routes-market.mjs";
 import { snapshot, snapshotDue } from "./lib/backup.mjs";
-import { openDb, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
+import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
@@ -38,6 +38,9 @@ import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
+import { importGameIfNewer } from "./lib/game-import.mjs";
+import { linkGame } from "./lib/game-link.mjs";
+import { routeGame } from "./routes-game.mjs";
 import { checkBody, hasShape } from "./lib/ingest-shapes.mjs";
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
@@ -62,7 +65,18 @@ const db = openDb(join(DATA, "msclassic.db"));
 }
 try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`items moved to their cozy.markets id: ${rl.moved}, merged: ${rl.merged}`); } catch (e) { console.error("relink to cozy ids failed:", e.message); }
 // The real Classic item id for every item (meowdb icon id, else kerning.gg by name) and each site's id for it (item_ids)
-try { const g = fixGameIds(db); if (g.changed + g.cleared + g.moved + g.dropped + g.icons) console.log(`[db] game ids: ${g.set} set, ${g.changed} corrected, ${g.cleared} cleared; meso.watch rows moved ${g.moved}, dropped ${g.dropped}; icons reset ${g.icons}`); } catch (e) { console.error("[db] game id fix failed:", e.message); }
+// The game client's own data (data/game, from tools/wz): imported when the files are newer than the last import; then every hub item
+// is linked to its game item (duplicates merged, missing items made, item_stats linked, one item per game id)
+try {
+  const c = importGameIfNewer(db, join(DATA, "game"), { iconDir: join(DATA, "icons", "game") });
+  if (c) console.log(`[game] imported: ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+} catch (e) { console.error("[game] import failed:", e.message); }
+try {
+  const r = linkGame(db, { fixGameIds }), g = r.fix;
+  if (g && g.changed + g.cleared + g.moved + g.dropped + g.icons) console.log(`[db] game ids: ${g.set} set, ${g.changed} corrected, ${g.cleared} cleared; meso.watch rows moved ${g.moved}, dropped ${g.dropped}; icons reset ${g.icons}`);
+  if (r.merged.merged.length + r.created.created) console.log(`[game] duplicates merged ${r.merged.merged.length}; hub items made for game items ${r.created.created}`);
+  if (r.merged.ambiguous.length || !r.guards.unique) console.warn(`[game] needs a look: ${r.merged.ambiguous.length} ambiguous game ids${r.guards.unique ? "" : "; " + r.guards.why}`);
+} catch (e) { console.error("[db] game id fix failed:", e.message); }
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
@@ -126,7 +140,7 @@ async function ingest(req, res) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const saved = [];
   for (const item of body.items) {
-    const id = Number(item.item_id);
+    const id = canonicalId(db, Number(item.item_id));   // a cozy.markets id that was merged into another item files there
     if (!Number.isInteger(id) || id <= 0) continue;
     const dir = join(DATA, "cozy-markets", "items", String(id));
     await mkdir(dir, { recursive: true });
@@ -238,6 +252,8 @@ const hubHandler = async (req, res) => {
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1), report });
     }
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
+    const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
+    if (game !== null) return;
     const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });

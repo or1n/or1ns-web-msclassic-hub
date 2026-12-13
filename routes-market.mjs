@@ -10,7 +10,7 @@ async function paces() { if (!PACES) { try { PACES = JSON.parse(await rfPace(PAC
 function savePaces() { clearTimeout(paceT); paceT = setTimeout(() => wfPace(PACE_FILE, JSON.stringify(PACES, null, 1)).catch(() => {}), 1000); }
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { hunt, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
+import { hunt, canonicalId, knownItemId, skipUnknown, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { fitCalibration } from "./lib/market-calibration.mjs";
 import { getPrefs, setPref } from "./lib/prefs-file.mjs";
@@ -282,14 +282,15 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "POST" && p === "/api/item-detail") {
     const body = await json();
     if (!body || !Number.isInteger(Number(body.id))) return send(req, res, 400, { error: "id required" });
-    const id = Number(body.id);
+    const id = canonicalId(db, Number(body.id));   // a merged id writes to the item it became
     upsertItems(db, [{ id, name: body.name, level: body.level ?? null, site_category: body.type ?? null, site_sub: body.subtype ?? null }]);
-    if (body.game_id) db.prepare("UPDATE items SET game_id = ? WHERE id = ? AND game_id IS NULL").run(Number(body.game_id), id);
+    // one item per game id: written only when no other item holds it (the hub links the rest at start, lib/game-link.mjs)
+    if (body.game_id) db.prepare("UPDATE items SET game_id = ? WHERE id = ? AND game_id IS NULL AND NOT EXISTS (SELECT 1 FROM items WHERE game_id = ?)").run(Number(body.game_id), id, Number(body.game_id));
     const stats = {};
     for (const [k, v] of Object.entries(body.base_stats || {})) if (Number.isFinite(v)) stats[k === "price" ? "npc_price" : k] = v;
     if (body.level != null) stats.req_level = body.level;
     for (const [k, v] of Object.entries(body.stat_ranges || {})) if (Array.isArray(v)) { stats["range_" + k + "_min"] = v[0]; stats["range_" + k + "_max"] = v[1]; }
-    if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats, itemId: body.id ?? null });   // by item id when the name is shared
+    if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats, itemId: id });   // by item id when the name is shared
     return send(req, res, 200, { ok: true });
   }
 
@@ -325,7 +326,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const id = Number(url.searchParams.get("item_id"));
     if (!id) return send(req, res, 400, { error: "item_id required" });
     const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
-    const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub FROM items WHERE id = ?").get(id);
+    const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub, game_id FROM items WHERE id = ?").get(id);
     if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
     const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room, shop, shop_title, map_name, was FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
       .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, shop: l.shop, shop_title: l.shop_title, map_name: l.map_name, was: l.was, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
@@ -341,14 +342,16 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const b = await json();
     if (!b || !Number.isInteger(Number(b.item_id)) || !b.sig) return send(req, res, 400, { error: "item_id and sig required" });
     if (b.restore) db.prepare("DELETE FROM listing_flags WHERE item_id = ? AND sig = ?").run(Number(b.item_id), String(b.sig));
-    else db.prepare("INSERT OR REPLACE INTO listing_flags (item_id, sig, price, reason, detail_json, flagged_at) VALUES (?, ?, ?, ?, ?, ?)").run(Number(b.item_id), String(b.sig).slice(0, 200), Number(b.price) || null, String(b.reason || "unavailable").slice(0, 80), JSON.stringify(b.detail || {}).slice(0, 2000), new Date().toISOString());
+    else if (knownItemId(db, b.item_id) == null) { skipUnknown("listing-flags"); return send(req, res, 200, { ok: true, skipped: "unknown item" }); }
+    else db.prepare("INSERT OR REPLACE INTO listing_flags (item_id, sig, price, reason, detail_json, flagged_at) VALUES (?, ?, ?, ?, ?, ?)").run(knownItemId(db, b.item_id), String(b.sig).slice(0, 200), Number(b.price) || null, String(b.reason || "unavailable").slice(0, 80), JSON.stringify(b.detail || {}).slice(0, 2000), new Date().toISOString());
     return send(req, res, 200, { ok: true });
   }
   // Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.
   if (req.method === "POST" && p === "/api/sales") {
     const b = await json();
-    const id = Number(b?.item_id);
-    if (!Number.isInteger(id) || !Array.isArray(b.rows)) return send(req, res, 400, { error: "item_id and rows required" });
+    if (!Number.isInteger(Number(b?.item_id)) || !Array.isArray(b.rows)) return send(req, res, 400, { error: "item_id and rows required" });
+    const id = knownItemId(db, b.item_id);
+    if (id == null) { skipUnknown("sales", b.rows.length); return send(req, res, 200, { ok: true, added: 0, skipped: b.rows.length, reason: "unknown item" }); }
     const ins = db.prepare("INSERT OR IGNORE INTO sales (item_id, sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json, captured_at, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     let n = 0; const now = new Date().toISOString();
     txBegin(db);
@@ -357,8 +360,10 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   if (req.method === "POST" && p === "/api/market-snapshot") {
     const b = await json();
-    const id = Number(b?.item_id), s = b?.stats;
-    if (!Number.isInteger(id) || !s) return send(req, res, 400, { error: "item_id and stats required" });
+    const s = b?.stats;
+    if (!Number.isInteger(Number(b?.item_id)) || !s) return send(req, res, 400, { error: "item_id and stats required" });
+    const id = knownItemId(db, b.item_id);
+    if (id == null) { skipUnknown("market-snapshot"); return send(req, res, 200, { ok: true, skipped: "unknown item" }); }
     db.prepare("INSERT INTO market_snapshots (item_id, captured_at, source, listed, low, p25, median, high, last_price, sold, sold_median, last_sold, day_listed, day_listed_avg, day_sold, day_sold_avg, day_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, new Date().toISOString(), b.source || "cozy.markets", s.count ?? null, s.low ?? null, s.p25 ?? null, s.median ?? null, s.high ?? null, s.last ?? null, s.sold ?? null, s.sold_median ?? null, s.last_sold ?? null, s.day_listed ?? null, s.day_listed_avg ?? null, s.day_sold ?? null, s.day_sold_avg ?? null, s.day_volume ?? null);
     return send(req, res, 200, { ok: true });

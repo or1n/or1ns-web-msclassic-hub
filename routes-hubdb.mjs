@@ -1,4 +1,5 @@
 import { cols } from "./lib/fields.mjs";
+import { itemRecord } from "./lib/item-record.mjs";
 // The central item database: one place that joins everything the hub knows about an item (the market item, its stats from every source,
 // its meowdb card, its listings, sales and history) and groups items the way the game does:
 //   Equip (clothing, weapons) · Use (potion, buff, scroll, throwing star ...) · Set-up · Etc · Cash (coupon, pet equip, store permit ...)
@@ -110,7 +111,9 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     if (!r) return send(req, res, 404, { error: "no such item" });
     const key = String(r.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const stats = {};
-    for (const s of db.prepare("SELECT stat, value, raw, source, status, captured_at FROM item_stats WHERE name_key = ? ORDER BY source").all(key)) (stats[s.stat] ||= []).push({ value: s.value, raw: s.raw, source: s.source, status: s.status, captured_at: s.captured_at });
+    // stats that point at this item (item_stats.item_id), else the ones filed under its name
+    let statRows; try { statRows = db.prepare("SELECT stat, value, raw, source, status, captured_at FROM item_stats WHERE item_id = ? OR (item_id IS NULL AND name_key = ?) ORDER BY source").all(id, key); } catch { statRows = db.prepare("SELECT stat, value, raw, source, status, captured_at FROM item_stats WHERE name_key = ? ORDER BY source").all(key); }
+    for (const s of statRows) (stats[s.stat] ||= []).push({ value: s.value, raw: s.raw, source: s.source, status: s.status, captured_at: s.captured_at });
     let card = null;
     const c = db.prepare("SELECT json FROM cards WHERE item_id = ? OR LOWER(name) = LOWER(?) LIMIT 1").get(r.meowdb_id ?? id, r.name);
     if (c) card = JSON.parse(c.json);
@@ -121,7 +124,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const daily = db.prepare("SELECT day, source, median, low, high, n FROM daily_prices WHERE item_id = ? ORDER BY day").all(id);
     const prices = db.prepare("SELECT source, captured_at, usual, listed, sold, trend_pct AS trend FROM price_points WHERE item_id = ? ORDER BY captured_at DESC LIMIT 60").all(id);
     return send(req, res, 200, {
-      item: { ...toRow(r), raw: r }, stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily,
+      item: { ...toRow(r), raw: r }, record: (() => { try { return itemRecord(db, { hub: id }); } catch { return null; } })(), stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily,
       links: { cozy: `https://cozy.markets/items/${id}`, meowdb: r.meowdb_id || card ? `https://meowdb.com/msclassic/item-db/${r.meowdb_id ?? card?.item_id ?? id}` : null },
     });
   }

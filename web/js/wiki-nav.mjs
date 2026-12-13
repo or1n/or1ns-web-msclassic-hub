@@ -6,6 +6,10 @@ const GROUPS = [
   { id: "items", label: "Items", icon: "▤", parts: [
     { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
     { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }] },
+  { id: "game", label: "Game", icon: "◆", parts: [
+    { id: "monsters", label: "Monsters", href: "/hub/game.html#monsters" }, { id: "npcs", label: "NPCs", href: "/hub/game.html#npcs" }, { id: "quests", label: "Quests", href: "/hub/game.html#quests" },
+    { id: "game-skills", label: "Skills", href: "/hub/game.html#game-skills" }, { id: "maps", label: "Maps", href: "/hub/game.html#maps" }, { id: "scrolls", label: "Scrolls", href: "/hub/game.html#scrolls" },
+    { id: "showcase", label: "Showcase", href: "/hub/game.html#showcase" }, { id: "credit", label: "Game data", href: "/hub/game.html#credit" }] },
   { id: "data", label: "Data", icon: "◔", parts: [
     { id: "reference", label: "Reference" }, { id: "health", label: "Data health" },
     { id: "scanning", label: "Scanning", href: "/hub/data.html" }, { id: "algorithms", label: "Algorithms", href: "/hub/algorithms.html" }] },
@@ -18,7 +22,7 @@ const hrefOf = (p) => p.href || "/hub/#" + p.id;
 export function drawWikiNav(nav, current, onPick) {
   if (!nav) return;
   const g = GROUPS.find((x) => x.id === groupOf(current));
-  const here = (p) => (p.href ? location.pathname === p.href : onIndex());
+  const here = (p) => (p.href ? location.pathname === p.href.split("#")[0] : onIndex());
   render(GROUPS.map((x) => {
     const first = x.parts[0], on = x.id === g.id;
     return here(first) && !first.href
@@ -27,7 +31,7 @@ export function drawWikiNav(nav, current, onPick) {
   }), nav);
   let sub = nav.nextElementSibling?.classList.contains("wiki-sub") ? nav.nextElementSibling : null;
   if (!sub) { sub = document.createElement("div"); sub.className = "seg wiki-sub"; sub.setAttribute("role", "group"); nav.after(sub); }
-  sub.setAttribute("aria-label", g.label === "Items" ? "Which table" : "Which data page");
+  sub.setAttribute("aria-label", g.label === "Items" ? "Which table" : g.label === "Game" ? "Which game table" : "Which data page");
   render(g.parts.map((p) => here(p)
     ? html`<button type="button" class="seg__btn" data-part=${p.id} aria-pressed=${String(p.id === current)}>${p.label}</button>`
     : html`<a class="seg__btn" href=${hrefOf(p)} aria-pressed=${String(p.id === current)}>${p.label}</a>`), sub);

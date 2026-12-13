@@ -1,0 +1,106 @@
+// Wiki game page: monsters, NPCs, quests, skills, maps and scrolls as the game client holds them (hub /api/game/*), the nameless
+// items and sprites (Showcase) and the "Game data" credit block from game_meta. Drawn with lit-html; no cell is parsed as HTML.
+import { drawWikiNav } from "./wiki-nav.mjs";
+import { initShell, loading } from "/shared/js/shell.mjs";
+import { hub } from "/shared/js/hub.mjs";
+import { tileView } from "/shared/js/parts.mjs";
+import { tableView } from "/shared/js/table-view.mjs";
+import { html, render, fresh, nothing } from "/shared/js/view.mjs";
+
+const $ = (s, r = document) => r.querySelector(s);
+const yes = (v) => (v ? "yes" : "");
+const num = (v) => (v == null ? "" : Number(v).toLocaleString());
+const icon = (r) => (r.icon ? html`<img class="item-icon" src=${r.icon} alt="" width="28" height="28" loading="lazy">` : nothing);
+const JOBS = { 0: "Beginner", 100: "Warrior", 110: "Fighter", 120: "Page", 130: "Spearman", 200: "Magician", 210: "F/P Wizard", 220: "I/L Wizard", 230: "Cleric",
+  300: "Bowman", 310: "Hunter", 320: "Crossbowman", 400: "Thief", 410: "Assassin", 420: "Bandit", 500: "Pirate", 510: "Brawler", 520: "Gunslinger" };
+export const GAME_CREDIT = "Data and images © Nexon / Wizet, MapleStory Classic; extracted by the user directly from their own game client";
+
+/** Every table: its title, the hub route, the columns, and a line under the title. Skills stop at 2nd job: the client holds no more. */
+const PARTS = {
+  monsters: { title: "Monsters", api: "mobs", sub: "Every monster in the client with its level, HP, MP and EXP. Drops are not in the client: see the item pages (player-gathered).", cols: [
+    { key: "name", label: "Monster" }, { key: "level", label: "Level", num: true }, { key: "hp", label: "HP", num: true, cell: (r) => num(r.hp) }, { key: "mp", label: "MP", num: true, cell: (r) => num(r.mp) },
+    { key: "exp", label: "EXP", num: true, cell: (r) => num(r.exp) }, { key: "boss", label: "Boss", cell: (r) => yes(r.boss) }, { key: "undead", label: "Undead", cell: (r) => yes(r.undead) }, { key: "maps", label: "Maps", num: true }] },
+  npcs: { title: "NPCs", api: "npcs", sub: "Every NPC in the client and how many maps it stands on.", cols: [
+    { key: "name", label: "NPC" }, { key: "func", label: "Role" }, { key: "maps", label: "Maps", num: true }, { key: "id", label: "Id", num: true }] },
+  quests: { title: "Quests", api: "quests", sub: "Every quest in the client with its start and end NPC and the lowest level.", cols: [
+    { key: "name", label: "Quest" }, { key: "parent", label: "Group" }, { key: "min_level", label: "Min level", num: true }, { key: "start_npc", label: "Start NPC" }, { key: "end_npc", label: "End NPC" }, { key: "id", label: "Id", num: true }] },
+  "game-skills": { title: "Skills", api: "skills", sub: "Every skill the client has, by job, up to 2nd job.", cols: [
+    { key: "name", label: "Skill" }, { key: "job", label: "Job", value: (r) => r.job, cell: (r) => JOBS[r.job] ?? r.job }, { key: "job_book", label: "Book" }, { key: "max_level", label: "Max level", num: true }, { key: "id", label: "Id", num: true }] },
+  maps: { title: "Maps", api: "maps", sub: "Every map in the client with its street, region and how many monsters and NPCs it holds.", cols: [
+    { key: "name", label: "Map" }, { key: "street", label: "Street" }, { key: "region", label: "Region" }, { key: "town", label: "Town", cell: (r) => yes(r.town) },
+    { key: "mobs", label: "Monsters", num: true }, { key: "npcs", label: "NPCs", num: true }, { key: "id", label: "Id", num: true }] },
+  scrolls: { title: "Scrolls", api: "scrolls", id: (r) => r.game_id, sub: "Every scroll in the client: what it goes on, its success and destroy chance and the stats it gives.", cols: [
+    { key: "icon", label: "", value: () => 0, cell: icon }, { key: "name", label: "Scroll" }, { key: "target", label: "Goes on" }, { key: "success", label: "Success %", num: true },
+    { key: "destroy", label: "Destroy %", num: true }, { key: "stats", label: "Stats", value: (r) => Object.keys(r.stats || {}).join(" "), cell: (r) => Object.entries(r.stats || {}).map(([k, v]) => `${k} +${v}`).join(", ") },
+    { key: "price", label: "NPC price", num: true, cell: (r) => num(r.price) }] },
+};
+
+/** One record as a list: plain values as text, lists of { id, name } as short lists, objects as key: value. */
+function detailView(d) {
+  const val = (v) => {
+    if (v == null || v === "") return "—";
+    if (Array.isArray(v)) return v.length ? html`<ul class="small">${v.slice(0, 80).map((x) => html`<li>${x && typeof x === "object" ? (x.name ?? x.id ?? JSON.stringify(x)) + (x.name && x.id != null ? ` (${x.id})` : "") : String(x)}</li>`)}</ul>${v.length > 80 ? html`<p class="small muted">and ${v.length - 80} more</p>` : nothing}` : "—";
+    if (typeof v === "object") return Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : x}`).join(", ");
+    return typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+  };
+  return html`${d.icon ? html`<img src=${d.icon} alt="" width="32" height="32">` : nothing}<div class="kpis">${Object.entries(d).filter(([k]) => k !== "icon").map(([k, v]) => html`<div class="kpi"><small>${k.replace(/_/g, " ")}</small><div>${val(v)}</div></div>`)}</div>`;
+}
+
+async function showTable(part) {
+  const P = PARTS[part];
+  fresh(tileView(P.title, html`<div id="g-table"><p class="muted small">Loading…</p></div><div id="g-detail" class="stack"></div>`, { sub: P.sub, id: "part-" + part }), $("#page"));
+  const r = await hub(`/api/game/${P.api}?limit=5000`, { ttl: 600000 });
+  render(tableView({ columns: P.cols, rows: r.items, sort: null, empty: "Nothing in the client.", rowKey: (x) => (P.id ? P.id(x) : x.id), rowId: (x) => (P.id ? P.id(x) : x.id) }), $("#g-table"));
+  $("#status").textContent = `${r.total.toLocaleString()} ${P.title.toLowerCase()} from the game client`;
+  const open = async (id) => {
+    const box = $("#g-detail"); render(html`<p class="muted small">Loading…</p>`, box);
+    try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, detailView(d), { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" }); }
+    catch (e) { render(html`<p class="empty">Could not load: ${e.message}</p>`, box); }
+  };
+  $("#g-table").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) open(tr.dataset.id); };
+  $("#g-table").onkeydown = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr && e.key === "Enter") open(tr.dataset.id); };
+}
+
+async function showShowcase() {
+  fresh(tileView("Showcase", html`<div id="g-show"><p class="muted small">Loading…</p></div>`, { sub: "Items the client holds without a name, shown by their game icon; and the sprites when they have been extracted.", id: "part-showcase" }), $("#page"));
+  const r = await hub("/api/game/showcase", { ttl: 600000 });
+  const sprites = r.sprites?.available
+    ? tableView({ columns: Object.keys(r.sprites.items[0] || { id: 0 }).map((k) => ({ key: k, label: k })), rows: r.sprites.items, sort: null, empty: "No sprites." })
+    : html`<p class="empty">${r.sprites?.error || "No sprites extracted yet (data/game/sprites.json is missing)."}</p>`;
+  render(html`<h3>Nameless items (${r.nameless.length})</h3>
+    <div class="kpis">${r.nameless.map((x) => html`<figure class="kpi" title=${`${x.kind ?? ""} ${x.game_id}`}>${icon(x)}<figcaption class="small muted">${x.game_id}</figcaption></figure>`)}</div>
+    <h3>Sprites${r.sprites?.available ? ` (${r.sprites.total})` : ""}</h3>${sprites}`, $("#g-show"));
+  $("#status").textContent = `${r.nameless.length} nameless items`;
+}
+
+async function showCredit() {
+  const m = await hub("/api/game/meta", { ttl: 600000 });
+  const when = m.extracted_at ? new Date(m.extracted_at).toLocaleString() : "unknown";
+  fresh(tileView("Game data", html`<p>${GAME_CREDIT}.</p>
+    <div class="kpis"><div class="kpi"><small>Client version</small><b>${m.client_version ?? "unknown"}</b></div><div class="kpi"><small>Extracted</small><b>${when}</b></div>
+      <div class="kpi"><small>Method</small><div>${m.method}</div></div><div class="kpi"><small>Imported into the hub</small><div>${m.imported_at ? new Date(m.imported_at).toLocaleString() : "—"}</div></div></div>
+    ${tableView({ columns: [{ key: "k", label: "Category" }, { key: "n", label: "Count", num: true, cell: (r) => num(r.n) }], rows: Object.entries(m.counts || {}).map(([k, n]) => ({ k, n })), sort: null, filters: false })}
+    ${m.problems?.length ? html`<h3>Not in this client</h3><ul class="small">${m.problems.map((p) => html`<li>${p}</li>`)}</ul>` : nothing}`,
+  { sub: "Where the game tables come from.", id: "part-credit" }), $("#page"));
+  $("#status").textContent = `Client v${m.client_version}`;
+}
+
+let current = null;
+async function pick(part) {
+  if (!PARTS[part] && part !== "showcase" && part !== "credit") part = "monsters";
+  current = part; drawWikiNav($(".hub-tabs"), part, pick);
+  try { history.replaceState(null, "", "#" + part); } catch { /* ignore */ }
+  try { await (part === "showcase" ? showShowcase() : part === "credit" ? showCredit() : showTable(part)); }
+  catch (e) { if (current === part) render(html`<p class="empty">Could not load: ${e.message}</p>`, $("#page")); }
+}
+
+async function main() {
+  window.__appLoading = true;
+  await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: {
+    about: "Monsters, NPCs, quests, skills, maps and scrolls as the game client holds them.",
+    sources: [{ name: "MapleStory Classic game client (Nexon / Wizet)", url: "/hub/game.html#credit", used: GAME_CREDIT }] } });
+  await pick(location.hash.slice(1) || "monsters");
+  window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== current) pick(h); });
+  setTimeout(() => loading.done(), 80);
+}
+main().catch((e) => { loading.done(); console.error(e); $("#status").textContent = "Error: " + e.message; });
