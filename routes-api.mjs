@@ -49,7 +49,7 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
     const item = db.prepare(`SELECT ${cols("items")} FROM items WHERE id = ?`).get(id);
     if (!item) return send(req, res, 404, { error: "unknown item" });
     const facts = db.prepare("SELECT key, value, note, source, captured_at FROM item_facts WHERE item_id = ?").all(id);
-    const cardRow = db.prepare("SELECT json, permission_status FROM cards WHERE item_id = ?").get(id);
+    const cardRow = db.prepare("SELECT json, permission_status FROM cards WHERE item_id = ?").get(item.meowdb_id ?? id);   // cards are keyed by meowdb id
     const scan = db.prepare(`SELECT ${cols("scansView")} FROM scans WHERE item_id = ? ORDER BY captured_at DESC LIMIT 1`).get(id);
     let summary = null;
     if (scan) {
