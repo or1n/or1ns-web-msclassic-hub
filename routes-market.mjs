@@ -284,7 +284,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (!body || !Number.isInteger(Number(body.id))) return send(req, res, 400, { error: "id required" });
     const id = Number(body.id);
     upsertItems(db, [{ id, name: body.name, level: body.level ?? null, site_category: body.type ?? null, site_sub: body.subtype ?? null }]);
-    if (body.game_id) db.prepare("UPDATE items SET game_id = ? WHERE id = ?").run(Number(body.game_id), id);
+    if (body.game_id) db.prepare("UPDATE items SET game_id = ? WHERE id = ? AND game_id IS NULL").run(Number(body.game_id), id);
     const stats = {};
     for (const [k, v] of Object.entries(body.base_stats || {})) if (Number.isFinite(v)) stats[k === "price" ? "npc_price" : k] = v;
     if (body.level != null) stats.req_level = body.level;

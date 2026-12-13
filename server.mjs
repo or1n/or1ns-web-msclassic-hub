@@ -37,15 +37,17 @@ import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
+import { fixGameIds } from "./lib/game-ids.mjs";
+import { checkBody, hasShape } from "./lib/ingest-shapes.mjs";
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const APPS = resolve(HERE, "..");                  // msclassic/apps
 const MSCLASSIC = resolve(APPS, "..");             // msclassic
 const DATA = join(HERE, "data");                    // the wiki repo holds its data: apps/hub/data
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
-const SIN = join(APPS, "sin-funding");
+const SIN = join(APPS, "sin-builder");
 const LAB = join(APPS, "scroll-lab");
-const COMPASS = join(APPS, "market-compass");
+const COMPASS = join(APPS, "market");
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 { // A3: one database only. A second msclassic.db inside web-apps means a script or app wrote to the wrong one.
   const stray = strayDatabases(resolve(MSCLASSIC, ".."), join(DATA, "msclassic.db"));
@@ -59,6 +61,8 @@ const db = openDb(join(DATA, "msclassic.db"));
   setInterval(take, 3600e3).unref();   // checks hourly, snapshots when the newest is a day old
 }
 try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`items moved to their cozy.markets id: ${rl.moved}, merged: ${rl.merged}`); } catch (e) { console.error("relink to cozy ids failed:", e.message); }
+// The real Classic item id for every item (meowdb icon id, else kerning.gg by name) and each site's id for it (item_ids)
+try { const g = fixGameIds(db); if (g.changed + g.cleared + g.moved + g.dropped + g.icons) console.log(`[db] game ids: ${g.set} set, ${g.changed} corrected, ${g.cleared} cleared; meso.watch rows moved ${g.moved}, dropped ${g.dropped}; icons reset ${g.icons}`); } catch (e) { console.error("[db] game id fix failed:", e.message); }
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
@@ -107,7 +111,7 @@ async function serveFile(req, res, root, rel) {
   }
 }
 
-const readBody = (req) => readBodyShared(req, MAX_BODY);
+const readBody = (req) => (req.bodyPromise ??= readBodyShared(req, MAX_BODY));   // read once per request: the shape check and the route share it
 const DEV_ONLY = new Set(["/__build", "/api/coverage", "/api/coverage-of", "/api/scan-plan"]);
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "scan";
@@ -168,6 +172,14 @@ const hubHandler = async (req, res) => {
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     // A7: build, coverage and scan-plan tools are for development: only this PC (or MSC_DEV=1) gets them
     if (DEV_ONLY.has(p) && !(isHost(clientAddress(req)) || process.env.MSC_DEV === "1")) return send(req, res, 404, { error: "not found" });
+    // what the extension posts is shape-checked before any route sees it (the route still reads the original body)
+    if (req.method === "POST" && hasShape(p)) {
+      let parsed;
+      try { const raw = await readBody(req); parsed = parseJsonSafe(raw && raw.trim() ? raw : "{}"); }
+      catch (e) { return send(req, res, /** @type {any} */ (e)?.status === 413 ? 413 : 400, { error: /** @type {any} */ (e)?.status === 413 ? "body too large" : "bad JSON" }); }
+      const shape = checkBody(p, parsed);
+      if (!shape.ok) return send(req, res, 400, { error: shape.error });
+    }
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });   // alive
     if (req.method === "GET" && p === "/ready") {   // B4: ready = the database answers and its migrations ran; details only for this PC
       let ready = false, schema = null;
@@ -274,8 +286,8 @@ const hubHandler = async (req, res) => {
 startMirror(USERSTORE);
 // One server for every MSClassic app: the hub's pages and API, the Potion Market under /potions/ and NX Portfolio under /nx-portfolio/ (no ports of their own).
 process.env.SUITE_PORT = String(PORT);   // the mounted apps check the Host against this port
-const { handler: potionsHandler } = await import("../potions/server.mjs");
-const { handler: cashHandler } = await import("../cash-portfolio/server.mjs");
+const { handler: potionsHandler } = await import("../potion-market/server.mjs");
+const { handler: cashHandler } = await import("../nx-portfolio/server.mjs");
 const suite = createSuite({
   name: "msclassic", port: PORT, host: HOST, logDir: join(DATA, "logs"), allowOrigin: allowedOrigin,
   apps: [{ prefix: "potions", handler: potionsHandler }, { prefix: "nx-portfolio", handler: cashHandler }],
