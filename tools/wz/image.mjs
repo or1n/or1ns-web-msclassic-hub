@@ -119,9 +119,32 @@ export function encodePng(rgba, width, height) {
 
 // Canvas node (with _px from the parser) in buffer -> PNG bytes.
 export function canvasToPng(buf, px) {
+  const { rgba, width, height } = decodeCanvas(buf, px);
+  return encodePng(rgba, width, height);
+}
+
+// Canvas node pixels -> { rgba, width, height } (RGBA8888).
+export function decodeCanvas(buf, px) {
   const data = inflateCanvas(buf.subarray(px.offset, px.offset + px.length));
   let { width, height } = px;
   // scale byte (format2): 4 means the stored image is 1/16 size (2^4); store as stored size.
   if (px.scale) { width = Math.ceil(width / (1 << px.scale)); height = Math.ceil(height / (1 << px.scale)); }
-  return encodePng(decodePixels(data, width, height, px.format), width, height);
+  return { rgba: decodePixels(data, width, height, px.format), width, height };
+}
+
+// Frames [{ rgba, width, height, ox, oy }] -> one horizontal strip with every frame
+// placed on a shared origin, so the strip plays back as the in-game animation.
+export function buildStrip(frames) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const f of frames) {
+    minX = Math.min(minX, -f.ox); minY = Math.min(minY, -f.oy);
+    maxX = Math.max(maxX, f.width - f.ox); maxY = Math.max(maxY, f.height - f.oy);
+  }
+  const cw = maxX - minX, ch = maxY - minY, width = cw * frames.length, height = ch;
+  const rgba = Buffer.alloc(width * height * 4);
+  frames.forEach((f, i) => {
+    const x0 = i * cw + (-f.ox - minX), y0 = -f.oy - minY;
+    for (let y = 0; y < f.height; y++) f.rgba.copy(rgba, ((y0 + y) * width + x0) * 4, y * f.width * 4, (y + 1) * f.width * 4);
+  });
+  return { rgba, width, height, cellWidth: cw, originX: -minX, originY: -minY };
 }

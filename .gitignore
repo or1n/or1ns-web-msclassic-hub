@@ -51,3 +51,4 @@ data/feedback-queue/
 # Game data read from the local MapleStory Classic files (tools/wz): stays on this PC
 /data/game/
 /data/icons/game/
+/data/sprites/
