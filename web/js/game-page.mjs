@@ -13,7 +13,7 @@ const num = (v) => (v == null ? "" : Number(v).toLocaleString());
 const icon = (r) => (r.icon ? html`<img class="item-icon" src=${r.icon} alt="" width="28" height="28" loading="lazy">` : nothing);
 const JOBS = { 0: "Beginner", 100: "Warrior", 110: "Fighter", 120: "Page", 130: "Spearman", 200: "Magician", 210: "F/P Wizard", 220: "I/L Wizard", 230: "Cleric",
   300: "Bowman", 310: "Hunter", 320: "Crossbowman", 400: "Thief", 410: "Assassin", 420: "Bandit", 500: "Pirate", 510: "Brawler", 520: "Gunslinger" };
-export const GAME_CREDIT = "Data and images © Nexon / Wizet, MapleStory Classic; extracted by the user directly from their own game client";
+export const GAME_CREDIT = "MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). Extracted from the MapleStory Classic client at C:/Nexon/Library/maplestorycw with our own extractor (msclassic/apps/hub/tools/wz: PKG1 .wz reader and encrypted .ms packs, ms-file.mjs ported from WzComparerR2, MIT), by or1n. Used non-commercially; all rights Nexon.";
 
 /** Every table: its title, the hub route, the columns, and a line under the title. Skills stop at 2nd job: the client holds no more. */
 const PARTS = {
@@ -76,7 +76,7 @@ async function showShowcase() {
 async function showCredit() {
   const m = await hub("/api/game/meta", { ttl: 600000 });
   const when = m.extracted_at ? new Date(m.extracted_at).toLocaleString() : "unknown";
-  fresh(tileView("Game data", html`<p>${GAME_CREDIT}.</p>
+  fresh(tileView("Game data", html`<p>${GAME_CREDIT}</p>
     <div class="kpis"><div class="kpi"><small>Client version</small><b>${m.client_version ?? "unknown"}</b></div><div class="kpi"><small>Extracted</small><b>${when}</b></div>
       <div class="kpi"><small>Method</small><div>${m.method}</div></div><div class="kpi"><small>Imported into the hub</small><div>${m.imported_at ? new Date(m.imported_at).toLocaleString() : "—"}</div></div></div>
     ${tableView({ columns: [{ key: "k", label: "Category" }, { key: "n", label: "Count", num: true, cell: (r) => num(r.n) }], rows: Object.entries(m.counts || {}).map(([k, n]) => ({ k, n })), sort: null, filters: false })}
@@ -98,7 +98,7 @@ async function main() {
   window.__appLoading = true;
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: {
     about: "Monsters, NPCs, quests, skills, maps and scrolls as the game client holds them.",
-    sources: [{ name: "MapleStory Classic game client (Nexon / Wizet)", url: "/hub/game.html#credit", used: GAME_CREDIT }] } });
+    sources: [{ name: "MapleStory Classic client (Nexon, originally Wizet)", url: "/hub/game.html#credit", used: GAME_CREDIT }] } });
   await pick(location.hash.slice(1) || "monsters");
   window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== current) pick(h); });
   setTimeout(() => loading.done(), 80);

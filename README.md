@@ -1,4 +1,4 @@
-# MSClassic Wiki (hub, database and game data)
+# MSClassic Hub (or1ns-web-msclassic-hub): database, API, Wiki and game data
 
 <!-- shared:begin -->
 > **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
@@ -7,12 +7,14 @@
 <!-- credits:begin -->
 ## Thanks and credits
 
-Open source, and no credit is taken for any dataset. The apps only gather what players can already see, to help players and to learn. Data and art belong to their makers: [cozy.markets](https://cozy.markets/), meso.watch, [meowdb](https://meowdb.com/msclassic), msclassicfashion.com, [maplestory.io](https://maplestory.io/), kerning.gg, henesys.gg, [OSMLib](https://osmlib.com/), and MapleStory by Nexon. Thank you.
+MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
+
+Open source, and no credit is taken for any dataset. Only what the game client does not hold comes from players' sites, which belong to their makers: prices, price history, sold lists, player-gathered drops and formulas from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [ClassicRank](https://classicrank.com/), [g2g.com](https://www.g2g.com/) and [henesys.gg](https://henesys.gg/) (a guide used in the Sin workbook). Thank you.
 <!-- credits:end -->
 
 > The local database, API, Wiki web app and game data for everything MapleStory Classic: items by category, parameters, prices, listings, sales, buffs, NPC shops, formulas and guides.
 
-Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-msclassic-hub` · app, database and data in one place
+Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns-web-msclassic-hub` · app, database and data in one place
 
 ## What it holds
 - **Back end** (`server.mjs`, `routes-*.mjs`, `lib/`): SQLite database (`node:sqlite`), the API for the apps and the Chrome extension, parsers for meowdb item cards, NPC shops, the all-items index, reference pages and meso.watch sold lists.
@@ -29,14 +31,10 @@ Node.js 22+, SQLite, vanilla JavaScript on the shared UI.
 ## Related repos
 | Repo | Relation |
 | --- | --- |
-| [or1ns-web-hub](https://github.com/or1n/or1ns-web-hub) | umbrella: links every repo as a submodule |
+| [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links every repo as a submodule |
 | [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | used by this repo (UI and UX) |
-| [or1ns-web-msclassic-sin-builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder), [scroll-lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab), [nx-portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio), [potions](https://github.com/or1n/or1ns-web-msclassic-potions) | use this repo |
+| [or1ns-web-msclassic-sin-builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder), [scroll-lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab), [nx-portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio), [potions](https://github.com/or1n/or1ns-web-msclassic-potion-market) | use this repo |
 | [or1ns-web-msclassic-market-chromium-extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) | fills this repo with captured pages |
-
-## Thanks and credits
-This project is open source and takes no credit for any dataset. It only gathers what players can already see, to help players and to learn. All data belongs to its makers:
-[cozy.markets](https://cozy.markets/) (market listings, prices, sales), [meso.watch](https://meso.watch/) (sold lists and price history), [meowdb / NiaMeowDB](https://meowdb.com/msclassic) (item cards, formulas, guides, NPC shops), [msclassicfashion.com](https://msclassicfashion.com/) (hair, face and skin ids), [maplestory.io](https://maplestory.io/) (item icons and sprites), [kerning.gg](https://kerning.gg/), [henesys.gg](https://henesys.gg/) and [OSMLib](https://osmlib.com/) (reference data), and MapleStory and its art by Nexon. Thank you to everyone who builds and shares these.
 
 ## Data and privacy
 This repo holds methods and shared game data. Personal data (profiles, holdings, databases, raw captures of other sites) stays on the PC and is never committed.
