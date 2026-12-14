@@ -459,6 +459,13 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
         slot: c.stacking?.slot ?? null, conflicts_with: c.stacking?.same_slot ?? [], stacking_rule: c.stacking?.rule ?? null, buy: c.buy || [], drops: c.drops || [], price: item.usual ?? null, icon_url: item.icon_url ?? c.icon_url ?? null,
         links: { cozy: `https://cozy.markets/items/${item.id ?? c.item_id}`, meowdb: `https://meowdb.com/msclassic/item-db/${c.item_id}` }, source: "meowdb.com + cozy.markets" });
     }
+    // every buff item the game files have a length for (Maplemas Ham, the roasted foods ...) that meowdb has no card for
+    const seen = new Set(out.map((x) => x.name.toLowerCase()));
+    for (const e of (await buffCatalog(DATA)).items) {
+      if (seen.has(e.name.toLowerCase())) continue;
+      out.push({ id: e.id, meowdb_id: null, game_id: e.id, name: e.name, category: "Use", subtype: "Buff", description: e.description || null, effects: e.effects, duration_min: Math.round((e.timeSec / 60) * 100) / 100, npc_sell_back: null, max_per_stack: null,
+        tradeable: null, slot: null, conflicts_with: [], stacking_rule: null, buy: [], drops: [], price: null, icon_url: `/data/icons/game/${e.id}.png`, links: {}, source: "game files" });
+    }
     return send(req, res, 200, { buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });
   }
   // The JSON behind meowdb's price charts, saved as it came (url, page, body) so the format can be read and filed; one file per call.
