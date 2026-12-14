@@ -2,7 +2,8 @@
 //   node tools/keycaps/make-keycaps.mjs        -> data/sprites/keycaps/
 // Method: every key is first made at its REAL size (1x = the game's own pixels): the tile is cut from the game's keyboard window
 // picture (UI/KeyBindings/backgrnd_keyboard.png) and the label is the game's key label (KeyConfig/key/<scancode>.png) recoloured
-// to the keyboard window's red or blue. Every other scale is made from that 1x picture by whole-pixel enlargement only (xN):
+// to the keyboard window's red or blue, enlarged 2 x 2 for bigger letters, the tile made as long as the letters need (nine-slice), and a darker
+// one-pixel outline that follows the key's shape. Every other scale is made from that 1x picture by whole-pixel enlargement only (xN):
 // hard pixel art, nothing smoothed.
 // Node built-ins only.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
@@ -153,19 +154,48 @@ for (const [name, d, sc] of [["Up", "up", 200], ["Down", "down", 208], ["Left", 
 for (const [alias, of] of [["RShift", "Shift"], ["RAlt", "Alt"], ["RCtrl", "Ctrl"]]) labelOf[alias] = { ...labelOf[of], sc: labelOf[of].sc + 128 };
 
 const faces = faceRects(), manifest = { note: "1x = the game's own pixels (tiles cut from UI/KeyBindings/backgrnd_keyboard.png, labels from KeyConfig/key). xN = every pixel enlarged to N x N blocks, nothing smoothed.", scales: SCALES, colours: ["red", "blue"], keys: [] };
+// ---- bigger letters, a key as long as its label needs, and an outline that follows the key's own shape ----
+const LABEL_SCALE = 2;                                               // the label is the game's pixels enlarged 2 x 2 (whole pixels): bigger letters, still hard pixel art
+const PAD = 2;                                                       // game pixels between the face's edge and the letters
+const OUTLINE = [38, 42, 52];                                        // darker than the key's rim (88, 94, 109)
+function scaleLabel(L, S) {
+  const out = { w: L.w * S, h: L.h * S };
+  for (const k of ["fill", "white", "grey", "shadow"]) { out[k] = new Float32Array(out.w * out.h); for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++) out[k][y * out.w + x] = L[k][((y / S) | 0) * L.w + ((x / S) | 0)]; }
+  return out;
+}
+/** A tile made wider: its two edges stay as they are, the flat face between them is repeated (nine-slice), so the pixel art is not stretched. */
+function widen(tile, W2) {
+  if (W2 <= tile.W) return tile;
+  const px = new Uint8Array(W2 * tile.H * 4), mid = tile.W >> 1;
+  for (let y = 0; y < tile.H; y++) for (let x = 0; x < W2; x++) {
+    const sx = x < M.l + 2 ? x : x >= W2 - (M.r + 2) ? tile.W - (W2 - x) : mid;
+    px.set(tile.px.subarray((y * tile.W + sx) * 4, (y * tile.W + sx) * 4 + 4), (y * W2 + x) * 4);
+  }
+  return { W: W2, H: tile.H, px };
+}
+/** One darker pixel all round the key's shape (the clipped corners stay round): the outline follows the sprite, not a box. */
+function outline(t) {
+  const W2 = t.W + 2, H2 = t.H + 2, px = new Uint8Array(W2 * H2 * 4), at = (x, y) => (x < 0 || y < 0 || x >= t.W || y >= t.H ? 0 : t.px[(y * t.W + x) * 4 + 3]);
+  for (let y = 0; y < t.H; y++) for (let x = 0; x < t.W; x++) px.set(t.px.subarray((y * t.W + x) * 4, (y * t.W + x) * 4 + 4), ((y + 1) * W2 + x + 1) * 4);
+  for (let y = -1; y <= t.H; y++) for (let x = -1; x <= t.W; x++) if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) px.set([...OUTLINE, 255], ((y + 1) * W2 + x + 1) * 4);
+  return { W: W2, H: H2, px };
+}
+
 let done = 0;
 for (const [y, names] of ROWS) {
   const row = faces.filter((f) => f.y === y).sort((a, b) => a.x - b.x);
   if (row.length !== names.length) throw new Error(`row ${y}: ${row.length} tiles, ${names.length} keys`);
   names.forEach((name, i) => {
     const lab = labelOf[name]; if (!lab) return;                       // keys without a label of their own (Tab, Bksp, Lock, Enter, Psc, Brk, Slash, Win, Menu) stay in the window picture
-    const f = row[i], tile = cutTile(f), narrow = f.w <= 30;
-    const ox = M.l + (narrow ? 1 : Math.round((f.w - lab.L.w) / 2)), oy = M.t + 1;   // one-wide keys: top left of the face; long keys: centred
+    const f = row[i], L = scaleLabel(lab.L, LABEL_SCALE), narrow = f.w <= 30;
+    const tile = widen(cutTile(f), M.l + M.r + L.w + 2 * PAD);          // as long as its letters need (never shorter than the game's own key)
+    const ox = M.l + (narrow ? PAD : Math.round((tile.W - M.l - M.r - L.w) / 2)), oy = M.t + PAD;   // one-wide keys: top left of the face; long keys: centred
     for (const colour of ["red", "blue"]) {
-      const t = { W: tile.W, H: tile.H, px: new Uint8Array(tile.px) }; paste1x(t, lab.L, colour, ox, oy);
-      for (const S of SCALES) { const img = S === 1 ? { w: t.W, h: t.H, px: t.px } : nearest(t, S), dir = join(OUT, "x" + S, colour); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name + ".png"), encode(img.w, img.h, img.px)); }
+      const t = { W: tile.W, H: tile.H, px: new Uint8Array(tile.px) }; paste1x(t, L, colour, ox, oy);
+      const o = outline(t);
+      for (const S of SCALES) { const img = S === 1 ? { w: o.W, h: o.H, px: o.px } : nearest(o, S), dir = join(OUT, "x" + S, colour); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name + ".png"), encode(img.w, img.h, img.px)); }
     }
-    manifest.keys.push({ name, scancode: lab.sc, width: tile.W, height: tile.H, label: { x: ox, y: oy, w: lab.L.w, h: lab.L.h } }); done++;
+    manifest.keys.push({ name, scancode: lab.sc, width: tile.W + 2, height: tile.H + 2, label: { x: ox + 1, y: oy + 1, w: L.w, h: L.h } }); done++;
   });
 }
 writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
