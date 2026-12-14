@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decode } from "../tools/png.mjs";
-import { buildBank, identify, renderLook, N } from "./buff-icons.mjs";
+import { buildBank, identify, identifyTracked, renderLook, N } from "./buff-icons.mjs";
+import { prepare, readCountdown, cellsFromRgb, digitCells } from "./countdown.mjs";
 
 const D = fileURLToPath(new URL("../data/", import.meta.url));
 const have = existsSync(D + "game/hud.json") && existsSync(D + "sprites/ui/SkillIcon/CoolTime/15.png");
@@ -26,13 +27,31 @@ test("every buff is recognised from its own look at every shade, up to buffs tha
   assert.deepEqual(wrong, []);
 });
 
-test("the shade level is read, a little noise does not change the answer, digits are ignored", { skip: !have }, () => {
+test("the shade level is read, a little noise does not change the answer, drawn digits are left out", { skip: !have }, () => {
+  const digits = JSON.parse(readFileSync(D + "game/countdown-digits.json", "utf8")), P = prepare(digits);
   const p = pics.find((x) => x.name === "Haste"), px = renderLook(bank.plate, p, bank.shades, 6);
   for (let i = 0; i < px.length; i += 7) px[i] = Math.max(0, Math.min(255, px[i] + ((i % 3) - 1) * 6));     // noise
-  for (let y = 10; y < 20; y++) for (let x = 8; x < 24; x++) { const o = (y * N + x) * 3; px[o] = 230; px[o + 1] = 220; px[o + 2] = 40; }   // yellow digits on top
-  const r = identify(px, bank); assert.equal(r.name, "Haste"); assert.equal(r.k, 6);
+  const T = new Set(digits.seconds[30]); const ring = new Set();
+  for (const k of T) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = k + dy * N + dx; if (!T.has(q)) ring.add(q); }
+  for (const k of ring) px.set([0, 0, 0], k * 3);
+  for (const k of T) px.set([231, 222, 51], k * 3);                                                          // the game's "30" on top
+  const reading = readCountdown(cellsFromRgb(px), P); assert.deepEqual([reading.kind, reading.seconds], ["seconds", 30]);
+  const r = identify(px, bank, digitCells(reading, P)); assert.equal(r.name, "Haste"); assert.equal(r.k, 6);
 });
 
-test("buffs that draw the same picture share a group", { skip: !have }, () => {
-  assert.ok(bank.groups.some((g) => g.names.length > 1), "the stat potions share one picture");
+test("potions that differ in colour are told apart (Warrior purple, Magic blue, Sniper pink, Dexterity orange, Speed red)", { skip: !have }, () => {
+  const names = ["Warrior Potion", "Magic Potion", "Sniper Potion", "Dexterity Potion", "Speed Potion"], groups = new Set();
+  for (const n of names) { const p = pics.find((x) => x.name === n); const r = identify(renderLook(bank.plate, p, bank.shades, 2), bank); assert.equal(r.name, n); groups.add(r.group); }
+  assert.equal(groups.size, names.length);
+});
+
+test("an icon stays the same buff over a run: a near tie does not switch it, a clearly better one does", { skip: !have }, () => {
+  const a = pics.find((x) => x.name === "Warrior Potion"), b = pics.find((x) => x.name === "Speed Potion");
+  const prev = identifyTracked(renderLook(bank.plate, a, bank.shades, 9), bank);
+  assert.equal(prev.name, "Warrior Potion");
+  // a look half way between the two potions: closer to Speed by a little, so the buff it already was is kept
+  const mix = renderLook(bank.plate, a, bank.shades, 8), sp = renderLook(bank.plate, b, bank.shades, 8);
+  for (let i = 0; i < mix.length; i++) mix[i] = mix[i] * 0.46 + sp[i] * 0.54;
+  assert.equal(identifyTracked(mix, bank, null, prev, 30).name, "Warrior Potion");
+  assert.equal(identifyTracked(renderLook(bank.plate, b, bank.shades, 7), bank, null, prev).name, "Speed Potion");
 });

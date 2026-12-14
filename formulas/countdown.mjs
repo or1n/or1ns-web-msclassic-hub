@@ -72,3 +72,19 @@ export function readCountdown(cells, prepared) {
   if (m) return { kind: "minutes", minutes: m.value, score: m.score };
   return { kind: "none" };
 }
+
+/** 32 x 32 cells (shares of yellow, dark, white) from a Float32Array of r, g, b per game pixel. */
+export function cellsFromRgb(patch) {
+  const cells = new Array(N * N);
+  for (let k = 0; k < N * N; k++) { const r = patch[k * 3], g = patch[k * 3 + 1], b = patch[k * 3 + 2];
+    cells[k] = { y: r > 150 && g > 130 && b < 140 && r - b > 60 ? 1 : 0, d: (r + g + b) / 3 < 90 ? 1 : 0, w: r > 215 && g > 215 && b > 215 ? 1 : 0 }; }
+  return cells;
+}
+
+/** The cells a reading covers (the digit and the ring around it), so the picture under the digits can be compared without them. */
+export function digitCells(reading, prepared) {
+  const out = new Set();
+  if (reading?.kind === "seconds") { const o = prepared.seconds.find((q) => q.v === reading.seconds); if (o) { o.T.forEach((k) => out.add(k)); o.wide.forEach((k) => out.add(k)); } }
+  else if (reading?.kind === "minutes") { const o = prepared.minutes.find((q) => q.v === reading.minutes); if (o) { o.T.forEach((k) => out.add(k)); o.wide.forEach((k) => out.add(k)); } }
+  return out;
+}
