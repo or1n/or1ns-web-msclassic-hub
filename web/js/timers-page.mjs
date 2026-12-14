@@ -57,7 +57,10 @@ function load() {
   return { presets: [p], active: p.id };
 }
 let state = load();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+// Settings are kept in this browser and also on the hub (small fields only): a browser that forgets its storage gets its hotkeys and buffs back.
+let hubPrefT = 0;
+const saveHub = () => { clearTimeout(hubPrefT); hubPrefT = setTimeout(() => { try { postJson("/api/buffwatch/prefs", { presets: state.presets.map((p) => ({ name: p.name, buffs: p.buffs.map((b) => ({ name: b.name, hotkey: b.hotkey || "", off: !!b.off, duration: b.duration, countAt: b.countAt, src: b.src, gameId: b.gameId, lvl: b.lvl, durKey: b.durKey })) })) }); } catch { /* hub off */ } }, 2500); };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} saveHub(); };
 const preset = () => state.presets.find((p) => p.id === state.active) || state.presets[0];
 state.active = preset().id;
 
@@ -766,7 +769,6 @@ function checkBuff(b, i) {
       if ((!hit || hit.s < MATCH) && !near) { const r = rowSearch(tpls, i); if (r && r.s >= MATCH) hit = r; }
       if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 200 || !near) { lastSearch[i] = Date.now(); const r = rowSearch(tpls, i); hit = r && r.s >= MATCH ? r : searchTpl(tpls); } }
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
-      if (hit && hit.s >= MATCH && !iconIsBuff(b, hit.x, hit.y, b.tplW)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };   // another icon, not this buff
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
         pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (hit.s >= .9) learn(tpls[hit.k], hit.x, hit.y); if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
@@ -863,20 +865,37 @@ function digRead(b, x, y, w) {
   const r = digRead0(b, x, y, w); DIGC[b.name] = { at: now, x, y, r }; return r;
 }
 // Is the icon at this spot really this buff? Checked against the game's own pictures (frame, picture, shade), once a second per buff, with the
-// countdown digits left out: a look-alike, a neighbour that slid into the freed slot or an empty slot is not it. Only for icons at the game's
+// countdown digits left out. It never decides whether a buff is found (its templates do that); it only ends a buff that is merely being followed
+// (the spot it was last seen at) when another buff or an empty slot has clearly taken that spot for 3 looks in a row. Only for icons at the game's
 // normal size (32 to 36 px); anything else, or a buff the game does not list, is not second-guessed. The digits never decide this.
 let GL = null, BANK = null;
 gameLooks().then(async (G) => { if (G) { BANK = await gameBank(G); GL = G; } }).catch(() => {});
 const VER = {};
 function iconIsBuff(b, x, y, w) {
   if (!GL || !BANK || w < 32 || w > 36 || !NG) return true;
-  const c = VER[b.name], now = performance.now(); if (c && c.x === x && c.y === y && now - c.at < 1000) return c.ok;
+  const c = VER[b.name] ??= { at: 0, bad: 0 }, now = performance.now(); if (now - c.at < 1000) return c.bad < 3;
   const e = entryOf(GL, b); if (!e) return true;
   const g = livePatch(x, y, w).g, off = (w - 32) >> 1, patch = new Float32Array(32 * 32 * 3);
   for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const q = ((j + off) * w + i + off) * 3, o = (j * 32 + i) * 3; patch[o] = g[q]; patch[o + 1] = g[q + 1]; patch[o + 2] = g[q + 2]; }
-  const ex = CDT ? digitCells(readCountdown(cellsFromRgb(patch), CDT), CDT) : null, ok = isThisBuff(patch, BANK, e.id, ex, 12, 95);   // a wide slack: only another buff fitting clearly better (or nothing fitting) says "not this buff"
-  VER[b.name] = { x, y, at: now, ok }; if (!ok) perf.rejected = (perf.rejected || 0) + 1; return ok;
+  const ex = CDT ? digitCells(readCountdown(cellsFromRgb(patch), CDT), CDT) : null, ok = isThisBuff(patch, BANK, e.id, ex, 20, 95);   // only another buff fitting clearly better (or nothing fitting)
+  c.at = now; c.bad = ok ? 0 : c.bad + 1; if (!ok) perf.rejected = (perf.rejected || 0) + 1;
+  return c.bad < 3;                                                                                              // and only after 3 looks in a row, a second apart: never a flicker
 }
+// A browser with no hotkeys at all (its storage was cleared) gets the hub's copy: the hotkeys, and the buffs that were in the preset. Hotkeys set here are never overwritten.
+async function restoreFromHub() {
+  const hp = (await fetch("/api/buffwatch/prefs").then((r) => (r.ok ? r.json() : null)).catch(() => null))?.presets?.[0], p = preset();
+  if (!hp?.buffs?.some((b) => b.hotkey) || p.buffs.some((b) => b.hotkey)) return;
+  const G = await gameLooks().catch(() => null); let added = 0, keys = 0;
+  for (const h of hp.buffs) {
+    const b = p.buffs.find((x) => x.name === h.name);
+    if (b) { if (h.hotkey) { b.hotkey = h.hotkey; keys++; } for (const k of ["countAt", "lvl", "durKey", "gameId", "duration"]) if (b[k] == null && h[k] != null) b[k] = h[k]; continue; }
+    const nb = { name: h.name, hotkey: h.hotkey || "", off: !!h.off, duration: h.duration, countAt: h.countAt ?? COUNT_DEFAULT, src: h.src || "manual", gameId: h.gameId, lvl: h.lvl, durKey: h.durKey, ref: null, icon: null };
+    const e = entryOf(G, nb); if (e) { nb.icon = e.icon; nb.gameId = e.id; }
+    p.buffs.push(nb); added++; keys += nb.hotkey ? 1 : 0; if (nb.icon) refFromIcon(nb);
+  }
+  save(); drawBuffs(); banner(`Restored from the hub: ${keys} hotkeys${added ? ` and ${added} buffs` : ""} (this browser had none).`);
+}
+restoreFromHub();
 // The game's own countdown digits (data/game/countdown-digits.json, made from the recordings by tools/countdown): no recording by the player.
 // They are read first; the glyphs learned on this PC below stay as the second way. Icons of 32 to 36 px (the game at its normal size).
 let CDT = null;

@@ -145,6 +145,18 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
     return send(req, res, 200, { ok: true });
   }
+  // The Buff Watch settings that must survive a browser that forgets them: each buff's hotkey, length and links, small fields only (pictures and recordings are not here).
+  if (p === "/api/buffwatch/prefs") {
+    const file = join(DATA, "buffwatch", "prefs.json");
+    if (req.method === "GET") return send(req, res, 200, await json(file, { presets: [] }));
+    if (req.method === "POST") {
+      const body = parseJsonSafe(await readBody(req, 100_000)), str = (v, n) => String(v ?? "").slice(0, n), num = (v, hi) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Math.max(0, Math.min(hi, Number(v))) : undefined);
+      if (!Array.isArray(body?.presets)) return send(req, res, 400, { error: "presets (a list) required" });
+      const presets = body.presets.slice(0, 10).map((pr) => ({ name: str(pr?.name, 40), buffs: (Array.isArray(pr?.buffs) ? pr.buffs : []).slice(0, 60).map((b) => ({ name: str(b?.name, 80), hotkey: str(b?.hotkey, 20), off: !!b?.off, duration: num(b?.duration, 86400), countAt: num(b?.countAt, 3600), src: str(b?.src, 10), gameId: num(b?.gameId, 1e9), lvl: num(b?.lvl, 300), durKey: str(b?.durKey, 80) })).filter((b) => b.name) }));
+      await writeJson(file, { updated_at: new Date().toISOString(), presets });
+      return send(req, res, 200, { ok: true });
+    }
+  }
   if (req.method === "POST" && p === "/api/buffwatch/note") {
     const body = parseJsonSafe(await readBody(req)); const session = safeSession(body.session);
     if (!session || !body.data) return send(req, res, 400, { error: "session and data required" });
