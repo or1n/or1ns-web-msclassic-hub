@@ -95,10 +95,10 @@ const video = document.createElement("video"); video.muted = true; video.playsIn
 // Frames come straight from the capture track (MediaStreamTrackProcessor): unlike a hidden <video>, which Chrome stops updating
 // while the tab is in the background, the track keeps delivering. The newest frame is kept, the older one closed at once,
 // so only one frame is ever held. Without it (other browsers) the <video> is the source, as before.
-var FR = null, frameCount = 0, useProc = false;
+var FR = null, frameCount = 0, useProc = false, frameAt = performance.now(), frozenShown = false;
 async function readFrames(track) {
   const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
-  try { for (;;) { const { value, done } = await reader.read(); if (done) break; FR?.close(); FR = value; frameCount++; } }
+  try { for (;;) { const { value, done } = await reader.read(); if (done) break; FR?.close(); FR = value; frameCount++; frameAt = performance.now(); } }
   finally { FR?.close(); FR = null; useProc = false; }
 }
 function SRC() { return FR || video; }
@@ -712,6 +712,14 @@ async function tick() {
   if (busy) return;
   const t0 = performance.now(); perf.looks++;
   // no new frame from the capture (Chrome sends one only when the window changes): nothing to read at all
+  // no new picture for 6 s: the shared window is minimised, covered or the capture is stuck. The last picture says nothing about the buffs now (it would
+  // keep a buff "up" at 100% for ever): nothing is judged until the window moves again, and the cards say so.
+  if (useProc && !rec && t0 - frameAt > 6000) {
+    if (!frozenShown) { frozenShown = true; banner("No new picture from the shared window (minimised, covered, or the share is stuck). Buffs are not judged until it updates; stop and share it again if this stays."); }
+    preset().buffs.forEach((b, i) => { if (!b.off) setStatus(i, "grey", "no new picture from the game window"); });
+    return;
+  }
+  if (frozenShown && useProc && t0 - frameAt <= 6000) { frozenShown = false; $("banner")?.classList.remove("on"); }
   if (useProc && !rec && frameCount === lastFrameSeen && t0 - lastFull < 1000) { perf.skipped++; return; }
   lastFrameSeen = frameCount;
   if ((rec && !takeArea(true)) || !takeNative()) { perf.looks--; return; }
@@ -866,7 +874,7 @@ function iconIsBuff(b, x, y, w) {
   const e = entryOf(GL, b); if (!e) return true;
   const g = livePatch(x, y, w).g, off = (w - 32) >> 1, patch = new Float32Array(32 * 32 * 3);
   for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const q = ((j + off) * w + i + off) * 3, o = (j * 32 + i) * 3; patch[o] = g[q]; patch[o + 1] = g[q + 1]; patch[o + 2] = g[q + 2]; }
-  const ex = CDT ? digitCells(readCountdown(cellsFromRgb(patch), CDT), CDT) : null, ok = isThisBuff(patch, BANK, e.id, ex);
+  const ex = CDT ? digitCells(readCountdown(cellsFromRgb(patch), CDT), CDT) : null, ok = isThisBuff(patch, BANK, e.id, ex, 12, 95);   // a wide slack: only another buff fitting clearly better (or nothing fitting) says "not this buff"
   VER[b.name] = { x, y, at: now, ok }; if (!ok) perf.rejected = (perf.rejected || 0) + 1; return ok;
 }
 // The game's own countdown digits (data/game/countdown-digits.json, made from the recordings by tools/countdown): no recording by the player.
