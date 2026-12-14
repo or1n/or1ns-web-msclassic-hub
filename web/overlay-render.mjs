@@ -129,9 +129,12 @@ const BLUE_KEYS = /^(Esc|F\d{1,2}|Slk|Up|Down|Left|Right)$/;
 const CAP_NAME = { Control: "Ctrl", Shift: "Shift", Alt: "Alt", " ": "Space", Space: "Space", Escape: "Esc", Insert: "Ins", Delete: "Del", Home: "Hm", End: "End", PageUp: "Pup", PageDown: "Pdn", ScrollLock: "Slk",
   ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", "-": "Minus", "=": "Equals", "[": "LBracket", "]": "RBracket", "\\": "Backslash", ";": "Semicolon", "'": "Quote", "`": "Backtick", ",": "Comma", ".": "Period" };
 let KEYCAPS = null; const CAP_IMG = new Map();
-if (typeof fetch === "function" && typeof document !== "undefined") fetch("/data/sprites/keycaps/manifest.json").then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) KEYCAPS = Object.fromEntries(m.keys.map((k) => [k.name, k])); }).catch(() => {});
+if (typeof fetch === "function" && typeof document !== "undefined") fetch("/data/sprites/keycaps/manifest.json").then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) KEYCAPS = Object.fromEntries(m.keys.map((k) => [k.name, k])); capsReadyResolve?.(); }).catch(() => {});
 const capName = (k) => CAP_NAME[k] ?? (/^[a-z0-9]$/i.test(k) ? k.toUpperCase() : /^f\d{1,2}$/i.test(k) ? k.toUpperCase() : k);
 const capOf = (k) => KEYCAPS?.[capName(k)] ?? null;
+let capsReadyResolve; export const capsReady = new Promise((r) => { capsReadyResolve = r; });
+/** The picture of a key from the game's own key pictures at a whole-number scale (1 = real game pixels), or null when the key has none (or the list has not loaded). */
+export const capUrl = (k, scale = 1) => { const n = capName(k); return KEYCAPS?.[n] ? `/data/sprites/keycaps/x${scale}/${BLUE_KEYS.test(n) ? "blue" : "red"}/${n}.png` : null; };
 /** Whole-pixel scale only: every game pixel becomes the same N x N block, so the key stays pixel perfect at any alert size. */
 const capScale = (px, h) => Math.max(1, Math.round(px / h));
 function capImage(name) {

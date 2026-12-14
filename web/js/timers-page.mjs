@@ -4,6 +4,8 @@ import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds,
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
 import { prepare as prepareCountdown, readCountdown } from "/formulas/countdown.mjs";
+import { gameLooks, entryOf, templatesOf } from "/hub/js/game-looks.mjs";
+import { capUrl, capsReady } from "/hub/overlay-render.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
 initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
@@ -463,11 +465,18 @@ async function sessionOf(b) {
 }
 window.__holdReload = () => !$("stop").disabled;   // while sharing, a hub update waits instead of ending the share
 const TPL = {};   // per buff name: [{ t, left, w, g, m, src }]
+// a buff with no recording is recognised from the game's own looks (frame, picture, shade 0..15); one with a recording keeps using it
+async function gameTemplates(b) {
+  const G = await gameLooks(), e = entryOf(G, b); if (!e) return null;
+  if (b.gameId !== e.id) { b.gameId = e.id; save(); }
+  const t = await templatesOf(G, e, b.liveDur || b.duration); if (t) { b.px = t[0].w; return TPL[b.name] = t; }
+  return null;
+}
 async function loadTemplates(b) {
-  const ses = await sessionOf(b); if (!ses) return null;
+  const ses = await sessionOf(b); if (!ses) return gameTemplates(b);
   const files = (await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || [];
   const timed = files.map((f) => ({ f, t: Number((f.match(/_(\d+(?:\.\d+)?)s/) || [])[1]) })).filter((x) => Number.isFinite(x.t) && !/_gone|_blink/.test(x.f));
-  if (!timed.length) return null;
+  if (!timed.length) return gameTemplates(b);
   const t0 = timed[0].t, tEnd = timed[timed.length - 1].t + 1;
   // every 5 s, and every second of the last minute (the big seconds show then: one frame per number reads the time exactly)
   const pick = timed.filter((x, k) => k === 0 || tEnd - x.t <= 61 || Math.round(x.t - t0) % 5 === 0);
@@ -857,6 +866,9 @@ function digReadGame(g, w) {
   const c = readCountdown(cells, CDT);
   return c.kind === "seconds" ? { secs: c.seconds, s: c.score } : c.kind === "minutes" ? { mins: c.minutes, s: c.score } : null;
 }
+// a hotkey shown as the game's own key picture (nearest neighbour, real game pixels), or the plain key name until the pictures are loaded
+const capImg = (k) => { const n = k === " " ? "Space" : k, u = capUrl(n, 1); return u ? html`<img class="keycap" src=${u} alt=${n} title=${n}>` : html`<kbd>${n}</kbd>`; };
+capsReady.then(() => { try { drawBuffs(); } catch { /* not drawn yet */ } });
 function digRead0(b, x, y, w) {
   if (!NG || x < 0 || y < 0 || x + w > NW || y + w > NH) return null;
   const g = livePatch(x, y, w).g, libs = [DIG[b.name + "@" + w], DIGMEM[b.name + "@" + w], DIG["*@" + w]];
@@ -1249,7 +1261,7 @@ function drawBuffs() {
       <div class=${"bhead" + (why ? " is-unusable" : "")} title=${why || ""}>
         <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on=${i} ?checked=${!b.off} aria-label=${"Watch " + b.name}><span></span></label>
         ${pic ? html`<img src=${pic} alt="">` : html`<span></span>`}
-        <div><b title=${b.name}>${b.name}</b><small>${c.key ? html`<kbd>${c.key === " " ? "Space" : c.key}</kbd> · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
+        <div><b title=${b.name}>${b.name}</b><small>${c.key ? html`${capImg(c.key)} · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
         <span class=${"status " + s1.cls} data-status=${i} title=${s1.text}>${s1.text}</span>
       </div>
       <div class="bmid">
