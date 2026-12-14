@@ -67,7 +67,7 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
     const as = r.part === "icon" || (r.part === "buff" && st.mode === "icon") ? "icon" : r.part === "key" && st.mode === "icon" ? "keycap" : "text";
     let w;
     if (as === "icon") w = px * 1.15;
-    else if (as === "keycap") { const l = keyLabel(r.text); w = Math.max(26, 8 + l.length * 7) / 26 * px + px * 0.15; }
+    else if (as === "keycap") { const cap = capOf(r.text); if (cap) w = cap.width * capScale(px, cap.height) + px * 0.15; else { const l = keyLabel(r.text); w = Math.max(26, 8 + l.length * 7) / 26 * px + px * 0.15; } }
     else { ctx.font = fontOf(st, px, d); w = ctx.measureText(r.text).width; }
     return { ...r, st, px, as, w };
   });
@@ -123,7 +123,28 @@ export const KEY_LABEL = { PageDown: "Pdn", PageUp: "Pup", Home: "Hm", End: "End
 export const keyLabel = (k) => KEY_LABEL[k] ?? (k.length === 1 ? k.toUpperCase() : k.slice(0, 4));
 // {key} as the game's key-binding key: a small pixel key (light face, thin dark rim, soft shading, red letters with a white
 // and a thin grey outline in the top-left), drawn at its real small size and scaled up with hard pixels (AlertRender does the same)
+// ---- {key} from the game's own key pictures (data/sprites/keycaps, made by tools/keycaps/make-keycaps.mjs) ----
+// Drawn from the 1x picture with nearest-neighbour enlargement (imageSmoothingEnabled = false): hard pixels, nothing blurred.
+const BLUE_KEYS = /^(Esc|F\d{1,2}|Slk|Up|Down|Left|Right)$/;
+const CAP_NAME = { Control: "Ctrl", Shift: "Shift", Alt: "Alt", " ": "Space", Space: "Space", Escape: "Esc", Insert: "Ins", Delete: "Del", Home: "Hm", End: "End", PageUp: "Pup", PageDown: "Pdn", ScrollLock: "Slk",
+  ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", "-": "Minus", "=": "Equals", "[": "LBracket", "]": "RBracket", "\\": "Backslash", ";": "Semicolon", "'": "Quote", "`": "Backtick", ",": "Comma", ".": "Period" };
+let KEYCAPS = null; const CAP_IMG = new Map();
+if (typeof fetch === "function" && typeof document !== "undefined") fetch("/data/sprites/keycaps/manifest.json").then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) KEYCAPS = Object.fromEntries(m.keys.map((k) => [k.name, k])); }).catch(() => {});
+const capName = (k) => CAP_NAME[k] ?? (/^[a-z0-9]$/i.test(k) ? k.toUpperCase() : /^f\d{1,2}$/i.test(k) ? k.toUpperCase() : k);
+const capOf = (k) => KEYCAPS?.[capName(k)] ?? null;
+/** Whole-pixel scale only: every game pixel becomes the same N x N block, so the key stays pixel perfect at any alert size. */
+const capScale = (px, h) => Math.max(1, Math.round(px / h));
+function capImage(name) {
+  const colour = BLUE_KEYS.test(name) ? "blue" : "red", url = `/data/sprites/keycaps/x1/${colour}/${name}.png`;
+  let im = CAP_IMG.get(url); if (!im) { im = new Image(); im.src = url; CAP_IMG.set(url, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
 function drawKeycap(ctx, p, x, y) {
+  const name = capName(p.text), cap = KEYCAPS?.[name], im = cap && capImage(name);
+  if (im) { const s = capScale(p.px, im.naturalHeight), prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(im, x, y - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); ctx.imageSmoothingEnabled = prev; return; }
+  drawKeycapFallback(ctx, p, x, y);
+}
+function drawKeycapFallback(ctx, p, x, y) {
   const label = keyLabel(p.text), kw = Math.max(26, 8 + label.length * 7), kh = 26;
   const c = document.createElement("canvas"); c.width = kw; c.height = kh; const k = c.getContext("2d");
   k.fillStyle = "#4b5160"; k.fillRect(1, 0, kw - 2, kh); k.fillRect(0, 1, kw, kh - 2);           // rim with clipped corners

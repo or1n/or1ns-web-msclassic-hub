@@ -1,10 +1,9 @@
 // Makes the game's keyboard keys ({key} in the Buff Watch alert) in red and blue at every scale.
 //   node tools/keycaps/make-keycaps.mjs        -> data/sprites/keycaps/
-// Method: every key is first drawn at its REAL size (1x, native game pixels: 24 x 23 for a normal key), from the game's own
-// key labels (data/sprites/ui/KeyBindings/KeyConfig/key/<scancode>.png) recoloured to the keyboard window's red and blue, on a key
-// shape measured from a screenshot of the game's keyboard window. Every other scale is made from that 1x picture:
-//   pixel/xN   whole-pixel enlargement (hard pixel art)
-//   smooth/xN  the key shape stays hard pixel art, the label's edges are anti-aliased
+// Method: every key is first made at its REAL size (1x = the game's own pixels): the tile is cut from the game's keyboard window
+// picture (UI/KeyBindings/backgrnd_keyboard.png) and the label is the game's key label (KeyConfig/key/<scancode>.png) recoloured
+// to the keyboard window's red or blue. Every other scale is made from that 1x picture by whole-pixel enlargement only (xN):
+// hard pixel art, nothing smoothed.
 // Node built-ins only.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import { inflateSync, deflateSync, crc32 } from "node:zlib";
@@ -14,7 +13,7 @@ import { join } from "node:path";
 const HUB = fileURLToPath(new URL("../../", import.meta.url));
 const SRC = join(HUB, "data/sprites/ui/KeyBindings/KeyConfig/key/");
 const OUT = join(HUB, "data/sprites/keycaps/");
-const SCALES = [1, 2, 3, 4, 6, 8, 12, 16];
+const SCALES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
 
 // ---- PNG in and out ----
 function decode(file) {
@@ -52,13 +51,22 @@ function encode(w, h, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
 }
 
-// ---- colours measured from the game's keyboard window ----
-const RIM = [88, 94, 109], SHADE = [174, 182, 196], FACE = [248, 249, 250];
+// ---- colours: the keyboard window's tiles are the game's own (UI/KeyBindings/backgrnd_keyboard.png); labels are recoloured ----
 const FILL = { red: [255, 34, 34], blue: [0, 153, 221] };
 const SPRITE_FILL = { red: [221, 85, 0], blue: [119, 204, 238] };   // the colours the label sprites are stored in
-const H = 23;                                                        // key height in game pixels
-const WIDTH = { Shift: 57, Ctrl: 35, Alt: 35, Space: 117 };         // everything else is one key wide
-const UNIT = 24;
+const PANEL = [178, 186, 193];                                       // the window colour around the tiles (becomes transparent)
+const BG = join(HUB, "data/sprites/ui/KeyBindings/backgrnd_keyboard.png");
+// the keyboard window, row by row (top y of each row of keys, and the key on each tile from left to right)
+const alpha = (a, b) => [...Array(b.charCodeAt(0) - a.charCodeAt(0) + 1)].map((_, i) => String.fromCharCode(a.charCodeAt(0) + i));
+const ROWS = [
+  [30, ["Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Psc", "Slk", "Brk"]],
+  [69, ["Backtick", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Minus", "Equals", "Bksp", "Ins", "Hm", "Pup"]],
+  [102, ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "LBracket", "RBracket", "Backslash", "Del", "End", "Pdn"]],
+  [135, ["Lock", ...alpha("A", "A"), "S", "D", "F", "G", "H", "J", "K", "L", "Semicolon", "Quote", "Enter"]],
+  [168, ["Shift", "Z", "X", "C", "V", "B", "N", "M", "Comma", "Period", "Slash", "RShift", "Up"]],
+  [201, ["Ctrl", "Win", "Alt", "Space", "RAlt", "Menu", "RCtrl", "Left", "Down", "Right"]],
+];
+const FACE_MIN = [244, 245, 246];
 
 // scancode -> file name (punctuation spelled out) and the label the game shows
 const KEYS = {
@@ -100,61 +108,65 @@ function arrowLabel(dir) {
   return L;
 }
 
-// ---- the key shape at 1x (game pixels), as RGBA ----
-function keyShape(W) {
-  const px = new Uint8Array(W * H * 4), set = (x, y, c) => px.set([c[0], c[1], c[2], 255], (y * W + x) * 4);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const edge = x === 0 || y === 0 || x === W - 1 || y === H - 1, corner = (x === 0 || x === W - 1) && (y === 0 || y === H - 1);
-    if (corner) continue;                                            // clipped corner: transparent
-    if (edge) set(x, y, RIM);
-    else if (x === 1 || x === W - 2 || y >= H - 4) set(x, y, SHADE);   // thin shade on both sides, thicker at the bottom
-    else set(x, y, FACE);
+// ---- the game's tiles, cut from the keyboard window picture (1x = the real game pixels) ----
+const bg = decode(BG);
+const isFace = (p) => bg.rgba[p * 4] >= FACE_MIN[0] && bg.rgba[p * 4 + 1] >= FACE_MIN[1] && bg.rgba[p * 4 + 2] >= FACE_MIN[2];
+function faceRects() {                                               // every key face (a flat light area), found by flood fill
+  const n = bg.w * bg.h, seen = new Uint8Array(n), out = [];
+  for (let s0 = 0; s0 < n; s0++) {
+    if (seen[s0] || !isFace(s0)) continue;
+    const st = [s0]; seen[s0] = 1; let a = 1e9, b = 1e9, c = -1, d = -1, cnt = 0;
+    while (st.length) { const p = st.pop(), x = p % bg.w, y = (p / bg.w) | 0; cnt++; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y);
+      for (const q of [p - 1, p + 1, p - bg.w, p + bg.w]) if (q >= 0 && q < n && !seen[q] && isFace(q) && Math.abs((q % bg.w) - x) <= 1) { seen[q] = 1; st.push(q); } }
+    if (cnt > 150) out.push({ x: a, y: b, w: c - a + 1, h: d - b + 1 });
   }
-  return px;
+  return out;
 }
-function paste1x(px, W, L, colour, ox, oy) {
-  const f = FILL[colour], over = (x, y, c, a) => { if (x < 0 || y < 0 || x >= W || y >= H || a <= 0) return; const i = (y * W + x) * 4; for (let k = 0; k < 3; k++) px[i + k] = Math.round(px[i + k] * (1 - a) + c[k] * a); };
-  for (const [layer, col] of [["shadow", [0, 0, 0]], ["grey", [187, 187, 187]], ["white", [255, 255, 255]], ["fill", f]]) for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) over(ox + x, oy + y, col, Math.min(1, L[layer][y * L.w + x] * (layer === "shadow" ? 1 : 1)));
-}
-
-// ---- scaling ----
-function nearest(px, W, S) { const w = W * S, h = H * S, out = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((Math.floor(y / S)) * W + Math.floor(x / S)) * 4; out.set(px.subarray(i, i + 4), (y * w + x) * 4); } return { w, h, px: out }; }
-const bil = (m, w, h, fx, fy) => { const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, g = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : m[y * w + x]); return g(x0, y0) * (1 - tx) * (1 - ty) + g(x0 + 1, y0) * tx * (1 - ty) + g(x0, y0 + 1) * (1 - tx) * ty + g(x0 + 1, y0 + 1) * tx * ty; };
-function smooth(shape, W, L, colour, ox, oy, S) {
-  const base = nearest(shape, W, S), { w, h, px } = base, f = FILL[colour], k = Math.max(2, S / 1.5);
-  const edge = (v) => Math.max(0, Math.min(1, (v - 0.5) * k + 0.5));      // a narrow band around the half-way line = an anti-aliased edge
-  for (const [layer, col, soft] of [["shadow", [0, 0, 0], true], ["grey", [187, 187, 187], true], ["white", [255, 255, 255], false], ["fill", f, false]]) {
-    const m = L[layer];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const sx = (x + 0.5) / S - ox - 0.5, sy = (y + 0.5) / S - oy - 0.5; if (sx < -1 || sy < -1 || sx > L.w || sy > L.h) continue;
-      const v = bil(m, L.w, L.h, sx, sy), a = soft ? Math.min(1, v) : edge(v); if (a <= 0) continue;
-      const i = (y * w + x) * 4; for (let c = 0; c < 3; c++) px[i + c] = Math.round(px[i + c] * (1 - a) + col[c] * a);
-    }
+// a tile = its face plus the rim and shade around it: 4 left and right, 3 above, 6 below (measured on the picture)
+const M = { l: 4, r: 4, t: 3, b: 6 };
+function cutTile(f) {
+  const W = f.w + M.l + M.r, Ht = f.h + M.t + M.b, px = new Uint8Array(W * Ht * 4);
+  for (let y = 0; y < Ht; y++) for (let x = 0; x < W; x++) {
+    const si = ((f.y - M.t + y) * bg.w + (f.x - M.l + x)) * 4, di = (y * W + x) * 4, p = bg.rgba.subarray(si, si + 3);
+    if (p[0] === PANEL[0] && p[1] === PANEL[1] && p[2] === PANEL[2]) continue;   // outside the key: transparent
+    px.set([p[0], p[1], p[2], 255], di);
   }
-  return base;
+  return { W, H: Ht, px };
+}
+function paste1x(t, L, colour, ox, oy) {                             // the label on the tile, layer by layer, at 1x
+  const f = FILL[colour], over = (x, y, c, a) => { if (x < 0 || y < 0 || x >= t.W || y >= t.H || a <= 0) return; const i = (y * t.W + x) * 4; for (let k = 0; k < 3; k++) t.px[i + k] = Math.round(t.px[i + k] * (1 - a) + c[k] * a); t.px[i + 3] = 255; };
+  for (const [layer, col] of [["shadow", [0, 0, 0]], ["grey", [187, 187, 187]], ["white", [255, 255, 255]], ["fill", f]]) for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) over(ox + x, oy + y, col, Math.min(1, L[layer][y * L.w + x]));
+}
+function nearest(t, S) {                                              // whole-pixel enlargement only: every game pixel becomes an S x S block
+  const w = t.W * S, h = t.H * S, out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (Math.floor(y / S) * t.W + Math.floor(x / S)) * 4; out.set(t.px.subarray(i, i + 4), (y * w + x) * 4); }
+  return { w, h, px: out };
 }
 
 // ---- go ----
-const have = new Set(readdirSync(SRC).map((f) => Number(f.replace(".png", ""))));
 const sprite = (sc) => readLabel(join(SRC, sc + ".png"));
-const keys = [];   // { name, W, label }
-for (const [sc, name] of Object.entries(KEYS)) if (have.has(Number(sc))) keys.push({ name, sc: Number(sc), W: WIDTH[name] || UNIT, label: sprite(sc) });
-keys.push({ name: "Esc", sc: 1, W: UNIT, label: joinLabels([sprite(18), sprite(31), sprite(46)]) });                 // E S C from their own sprites
-for (const [name, d] of [["Up", "up"], ["Down", "down"], ["Left", "left"], ["Right", "right"]]) keys.push({ name, sc: { up: 200, down: 208, left: 203, right: 205 }[d], W: UNIT, label: arrowLabel(d) });
+const have = new Set(readdirSync(SRC).map((f) => Number(f.replace(".png", ""))));
+const labelOf = {};                                                    // key name -> its label
+for (const [sc, name] of Object.entries(KEYS)) if (have.has(Number(sc))) labelOf[name] = { sc: Number(sc), L: sprite(sc) };
+labelOf.Esc = { sc: 1, L: joinLabels([sprite(18), sprite(31), sprite(46)]) };
+for (const [name, d, sc] of [["Up", "up", 200], ["Down", "down", 208], ["Left", "left", 203], ["Right", "right", 205]]) labelOf[name] = { sc, L: arrowLabel(d) };
+for (const [alias, of] of [["RShift", "Shift"], ["RAlt", "Alt"], ["RCtrl", "Ctrl"]]) labelOf[alias] = { ...labelOf[of], sc: labelOf[of].sc + 128 };
 
-const manifest = { note: "1x = real game pixels. pixel/xN = hard pixel enlargement, smooth/xN = pixel-art key with anti-aliased label.", scales: SCALES, colours: ["red", "blue"], native: { keyHeight: H, keyWidth: UNIT, shape: { rim: RIM, shade: SHADE, face: FACE }, label: FILL }, keys: [] };
-for (const colour of ["red", "blue"]) for (const k of keys) {
-  const shape = keyShape(k.W), narrow = k.W <= UNIT + 1;
-  const ox = narrow ? 4 : Math.round((k.W - k.label.w) / 2), oy = 3;      // one-wide keys: label at the top left; long keys: centred
-  const native = new Uint8Array(shape); paste1x(native, k.W, k.label, colour, ox, oy);
-  for (const S of SCALES) {
-    const px = S === 1 ? { w: k.W, h: H, px: native } : (() => { const n = nearest(native, k.W, S); return n; })();
-    for (const [style, img] of [["pixel", px], ...(S >= 3 ? [["smooth", smooth(shape, k.W, k.label, colour, ox, oy, S)]] : [])]) {
-      const dir = join(OUT, style, "x" + S, colour); mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, k.name + ".png"), encode(img.w, img.h, img.px));
+const faces = faceRects(), manifest = { note: "1x = the game's own pixels (tiles cut from UI/KeyBindings/backgrnd_keyboard.png, labels from KeyConfig/key). xN = every pixel enlarged to N x N blocks, nothing smoothed.", scales: SCALES, colours: ["red", "blue"], keys: [] };
+let done = 0;
+for (const [y, names] of ROWS) {
+  const row = faces.filter((f) => f.y === y).sort((a, b) => a.x - b.x);
+  if (row.length !== names.length) throw new Error(`row ${y}: ${row.length} tiles, ${names.length} keys`);
+  names.forEach((name, i) => {
+    const lab = labelOf[name]; if (!lab) return;                       // keys without a label of their own (Tab, Bksp, Lock, Enter, Psc, Brk, Slash, Win, Menu) stay in the window picture
+    const f = row[i], tile = cutTile(f), narrow = f.w <= 30;
+    const ox = M.l + (narrow ? 1 : Math.round((f.w - lab.L.w) / 2)), oy = M.t + 1;   // one-wide keys: top left of the face; long keys: centred
+    for (const colour of ["red", "blue"]) {
+      const t = { W: tile.W, H: tile.H, px: new Uint8Array(tile.px) }; paste1x(t, lab.L, colour, ox, oy);
+      for (const S of SCALES) { const img = S === 1 ? { w: t.W, h: t.H, px: t.px } : nearest(t, S), dir = join(OUT, "x" + S, colour); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name + ".png"), encode(img.w, img.h, img.px)); }
     }
-  }
-  if (colour === "red") manifest.keys.push({ name: k.name, scancode: k.sc, width: k.W, height: H, label: { x: ox, y: oy, w: k.label.w, h: k.label.h } });
+    manifest.keys.push({ name, scancode: lab.sc, width: tile.W, height: tile.H, label: { x: ox, y: oy, w: lab.L.w, h: lab.L.h } }); done++;
+  });
 }
 writeFileSync(join(OUT, "manifest.json"), JSON.stringify(manifest, null, 1));
-console.log(`keys: ${keys.length}, colours: 2, scales: ${SCALES.join(" ")} -> ${OUT}`);
+console.log(`keys: ${done}, colours: 2, scales: ${SCALES.join(" ")} -> ${OUT}`);
