@@ -2,7 +2,7 @@
 //   node tools/keycaps/make-keycaps.mjs        -> data/sprites/keycaps/
 // Method: every key is first made at its REAL size (1x = the game's own pixels): the tile is cut from the game's keyboard window
 // picture (UI/KeyBindings/backgrnd_keyboard.png) and the label is the game's key label (KeyConfig/key/<scancode>.png) recoloured
-// to the keyboard window's red or blue, enlarged 2 x 2 where they fit on the key (every key keeps the shape it has in the game), and a darker
+// to the keyboard window's red or blue, at the size and place the game puts them (top left at 2, 2 on the face; long keys centred), every key keeps the shape it has in the game, and a darker
 // one-pixel outline that follows the key's shape. Every other scale is made from that 1x picture by whole-pixel enlargement only (xN):
 // hard pixel art, nothing smoothed.
 // Node built-ins only.
@@ -155,7 +155,7 @@ for (const [alias, of] of [["RShift", "Shift"], ["RAlt", "Alt"], ["RCtrl", "Ctrl
 
 const faces = faceRects(), manifest = { note: "1x = the game's own pixels (tiles cut from UI/KeyBindings/backgrnd_keyboard.png, labels from KeyConfig/key). xN = every pixel enlarged to N x N blocks, nothing smoothed.", scales: SCALES, colours: ["red", "blue"], keys: [] };
 // ---- bigger letters, a key as long as its label needs, and an outline that follows the key's own shape ----
-const LABEL_SCALE = 2;                                               // the label is the game's pixels enlarged 2 x 2 (whole pixels): bigger letters, still hard pixel art
+const LABEL_SCALE = 1;                                               // the game draws its key labels at their own size: the letter is 21 x 10 game pixels for "Tab" on a 28 x 25 face, top left at 2, 2 (measured on the keyboard window picture)
 const PAD = 2;                                                       // game pixels between the face's edge and the letters
 const OUTLINE = [38, 42, 52];                                        // darker than the key's rim (88, 94, 109)
 function scaleLabel(L, S) {
