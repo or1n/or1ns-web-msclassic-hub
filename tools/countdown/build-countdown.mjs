@@ -5,11 +5,12 @@
 // Method: every frame is sampled at 32 x 32 (the capture is the icon box, 136 to 264 px wide), the digit pixels are what the icon
 // itself does not have, and the time of each frame comes from its place in the recording (the first big-seconds frame is 59 s).
 // The templates are the pixels two clean captures (Claw Booster, Haste) agree on; every other recording is then checked against them.
-import { readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { decode, encode } from "../png.mjs";
 import { prepare, readSeconds as readSec } from "../../formulas/countdown.mjs";
+import { renderLook } from "../../formulas/buff-icons.mjs";
 
 const HUB = fileURLToPath(new URL("../../", import.meta.url));
 const REC = join(HUB, "data/buffwatch/recordings/"), N = 32;
@@ -33,6 +34,35 @@ function sampleAt(im, p = { f: 1, ox: 0, oy: 0 }) {
   }
   return { w: im.w, px };
 }
+// ---- where the icon is in a recording: found from the buff's own picture, per capture size (a recording's box can change size part way) ----
+const HUD = JSON.parse(readFileSync(join(HUB, "data/game/hud.json"), "utf8")), PLATE = decode(join(HUB, "data/sprites/ui/BuffIcon/IconBase/0.png"));
+const SHADES = Array.from({ length: 16 }, (_, k) => decode(join(HUB, `data/sprites/ui/SkillIcon/CoolTime/${k}.png`)));
+function picOf(name) {
+  const s = (HUD.buffs.skills || []).find((q) => q.name === name && existsSync(join(HUB, `data/sprites/skills/${String(q.id).padStart(7, "0")}/icon.png`)));
+  if (s) return { im: decode(join(HUB, `data/sprites/skills/${String(s.id).padStart(7, "0")}/icon.png`)), ox: -(s.icon?.originX ?? 0), oy: N - (s.icon?.originY ?? N) };
+  const i = (HUD.buffs.items || []).find((q) => q.name === name && existsSync(join(HUB, `data/sprites/hud/buff-items/${q.id}.png`)));
+  return i ? { im: decode(join(HUB, `data/sprites/hud/buff-items/${i.id}.png`)), ox: -i.originX, oy: N - i.originY } : null;
+}
+const buffNameOf = (dir) => dir.replace(/^\d{8}-\d{6}_/, "").replace(/-live$/, "").replace(/-/g, " ");
+/** scale and offset (capture pixels) that lay the game's own icon over these frames best; frames = images of one capture size, early in the buff (little shade). */
+function iconGeometry(ims, pic, ks = [-1, 0, 1]) {
+  if (!pic) return null;
+  const looks = ks.map((k) => renderLook(PLATE, pic, SHADES, k)), w = ims[0].w, base = w / N;
+  const err = (im, look, s, ox, oy, step) => {
+    let e = 0, n = 0;
+    for (let cy = 0; cy < im.h; cy += step) for (let cx = 0; cx < im.w; cx += step) {
+      const nx = Math.floor((cx - ox) / s), ny = Math.floor((cy - oy) / s); if (nx < 2 || ny < 2 || nx > 29 || ny > 29) continue;
+      const i = (cy * im.w + cx) * 4, o = (ny * N + nx) * 3; e += Math.abs(im.rgba[i] - look[o]) + Math.abs(im.rgba[i + 1] - look[o + 1]) + Math.abs(im.rgba[i + 2] - look[o + 2]); n++;
+    }
+    return n > 200 ? e / n / 3 : 1e9;
+  };
+  const total = (s, ox, oy, step) => Math.min(...looks.map((l) => ims.reduce((a, im) => a + err(im, l, s, ox, oy, step), 0) / ims.length));
+  let best = { e: 1e9, s: base, ox: 0, oy: 0 };
+  const coarse = ks.length > 3 ? 6 : 4;
+  for (let s = base * 0.8; s <= base * 1.3; s += base * 0.025) for (let ox = -Math.round(base * 5); ox <= Math.round(base * 5); ox += 3) for (let oy = -Math.round(base * 5); oy <= Math.round(base * 5); oy += 3) { const e = total(s, ox, oy, coarse); if (e < best.e) best = { e, s, ox, oy }; }
+  for (let s = best.s - base * 0.03; s <= best.s + base * 0.03; s += base * 0.005) for (let ox = best.ox - 3; ox <= best.ox + 3; ox++) for (let oy = best.oy - 3; oy <= best.oy + 3; oy++) { const e = total(s, ox, oy, 2); if (e < best.e) best = { e, s, ox, oy }; }
+  return { fx: best.s / base, fy: best.s / base, ox: best.ox, oy: best.oy, fit: +best.e.toFixed(1) };
+}
 const frames = (d) => readdirSync(join(REC, d)).filter((f) => /^f\d+_[\d.]+s\.png$/.test(f)).sort().map((f) => ({ f, t: Number(f.match(/_([\d.]+)s/)[1]) }));
 const zone = (z, fn) => { const out = []; for (let y = z.y[0]; y <= z.y[1]; y++) for (let x = z.x[0]; x <= z.x[1]; x++) if (fn(y * N + x)) out.push(y * N + x); return out; };
 
@@ -42,18 +72,24 @@ const recs = {};                                                      // recordi
 for (const d of readdirSync(REC).filter((x) => !x.startsWith("_") && !/mapchange/.test(x))) {
   const fr = frames(d); if (fr.length < 40) continue;
   fr.forEach((x) => { x.im = decode(join(REC, d, x.f)); });
-  const smp0 = fr.map((x) => sampleAt(x.im));
+  fr.forEach((x) => { x.p = { f: 1, ox: 0, oy: 0 }; });
+  const smp0 = fr.map((x) => sampleAt(x.im, x.p));
   const base = new Set(); smp0.slice(0, Math.max(5, fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));   // the icon's own yellow
   const m0 = smp0.map((s) => zone(SEC, (k) => s.px[k][3] >= YF && !base.has(k)));
   const on = m0.findIndex((m) => m.length >= 5); if (on < 0 || m0.filter((m) => m.length >= 5).length < 15) { late.push({ d, fr }); continue; }
   recs[d] = { fr, t59: fr[on].t, capture: fr[0].im.w, p: { f: 1, ox: 0, oy: 0 } };
 }
+/** The icon's own yellow in the digit place, per capture size (the first quarter of each size's frames, before any big digits). */
+function ownYellow(fr, smp) {
+  const out = {}, groups = {}; fr.forEach((x, i) => { (groups[x.im.w] = groups[x.im.w] || []).push(i); });
+  for (const [w, idx] of Object.entries(groups)) { const b = new Set(); idx.slice(0, Math.max(5, idx.length >> 2)).forEach((i) => zone(SEC, (k) => smp[i].px[k][3] >= YF).forEach((k) => b.add(k))); out[w] = b; }
+  return out;
+}
 const remOf = (r, x) => Math.round(59 - (x.t - r.t59));
 function grab(r) {                                                    // seconds masks with the recording's own calibration
-  const smp = r.fr.map((x) => sampleAt(x.im, r.p)), base = new Set();
-  smp.slice(0, Math.max(5, r.fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));
+  const smp = r.fr.map((x) => sampleAt(x.im, x.p)), baseW = ownYellow(r.fr, smp);
   r.smp = smp; r.secs = {};
-  r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return; const m = zone(SEC, (k) => smp[i].px[k][3] >= YF && !base.has(k)); if (m.length >= 4) r.secs[rem] = m; });
+  r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return; const base = baseW[x.im.w], m = zone(SEC, (k) => smp[i].px[k][3] >= YF && !base.has(k)); if (m.length >= 4) r.secs[rem] = m; });
 }
 const refs = ["20261207-155630_Claw-Booster", "20261207-171435_Haste"].filter((d) => recs[d]);
 if (refs.length < 2) throw new Error("the two reference recordings are missing");
@@ -64,10 +100,17 @@ const prepared = prepare({ seconds: secT, minutes: {} });
 const readSeconds = (px) => { const r = readSec(px.map((p) => ({ y: p[3], d: p[4], w: p[5] })), prepared, -9); return r ? { v: r.value, sc: r.score } : { v: -1, sc: -9 }; };
 // a recording whose icon has yellow of its own: its first digits are found by reading, every confident read votes for when 59 was
 for (const { d, fr } of late) {
-  const smp0 = fr.map((x) => sampleAt(x.im)), base = new Set(); smp0.slice(0, Math.max(5, fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));
-  const votes = {}; fr.forEach((x, i) => { const px = smp0[i].px.map((p, k) => (base.has(k) ? [p[0], p[1], p[2], 0, p[4], p[5]] : p)), g = readSeconds(px); if (g.sc > 0.6 && g.v > 0) { const t59 = x.t + (g.v - 59); votes[t59] = (votes[t59] || 0) + 1; } });
-  const top = Object.entries(votes).sort((a, b) => b[1] - a[1])[0]; if (!top || top[1] < 12) continue;
-  recs[d] = { fr, t59: Number(top[0]), capture: fr[0].im.w, p: { f: 1, ox: 0, oy: 0 } };
+  const pic = picOf(buffNameOf(d)), geo = {}, early = fr.slice(0, Math.max(6, fr.length >> 3));
+  for (const w of new Set(fr.map((x) => x.im.w))) {
+    const own = fr.filter((x) => x.im.w === w), first = own.length === fr.filter((x) => x === own[0]).length && early.includes(own[0]);
+    const pick = early.filter((x) => x.im.w === w).length ? early.filter((x) => x.im.w === w).slice(0, 3) : [own[0], own[own.length >> 1], own[own.length - 1]].filter(Boolean);
+    const g = iconGeometry(pick.map((x) => x.im), pic, early.some((x) => x.im.w === w) ? [-1, 0, 1] : [-1, 2, 5, 8, 11, 14]); geo[w] = g && g.fit < 60 ? g : { f: 1, ox: 0, oy: 0 }; void first;   // a poor fit (shaded or covered icon) falls back to the capture's own box
+  }
+  fr.forEach((x) => { x.p = geo[x.im.w] ?? { f: 1, ox: 0, oy: 0 }; });
+  const smp0 = fr.map((x) => sampleAt(x.im, x.p)), baseW = ownYellow(fr, smp0);
+  const votes = {}; fr.forEach((x, i) => { const base = baseW[x.im.w], px = smp0[i].px.map((p, k) => (base.has(k) ? [p[0], p[1], p[2], 0, p[4], p[5]] : p)), g = readSeconds(px); if (g.sc > 0.6 && g.v > 0) { const t59 = x.t + (g.v - 59); votes[t59] = (votes[t59] || 0) + 1; } });
+  const top = Object.entries(votes).sort((a, b) => b[1] - a[1])[0]; console.log("late", d.slice(9), "geometry", JSON.stringify(geo), "best votes", top ? top.join(" x") : "none"); if (!top || top[1] < 12) continue;
+  recs[d] = { fr, t59: Number(top[0]), capture: fr[0].im.w, p: fr[0].p, registered: true };
 }
 // every other recording: its size, offset (finer than one game pixel) and second are searched so its digits land on the templates
 function calibrate(r) {
@@ -87,7 +130,11 @@ function sampleAt1(im, p, k) {                                        // one pix
   const sx = (im.w / N) * p.fx, sy = (im.h / N) * p.fy, x = k % N, y = (k / N) | 0, cx = Math.min(im.w - 1, Math.max(0, Math.floor(p.ox + (x + 0.5) * sx))), cy = Math.min(im.h - 1, Math.max(0, Math.floor(p.oy + (y + 0.5) * sy))), i = (cy * im.w + cx) * 4;
   return [im.rgba[i], im.rgba[i + 1], im.rgba[i + 2]];
 }
-for (const [d, r] of Object.entries(recs)) { if (refs.includes(d)) continue; const c = calibrate(r); r.p = { fx: c.fx, fy: c.fy, ox: c.ox, oy: c.oy }; r.t59 += c.k; r.calib = c; grab(r); }
+for (const [d, r] of Object.entries(recs)) {
+  if (refs.includes(d)) { r.calib = { sc: 1, k: 0 }; continue; }
+  if (r.registered) { r.calib = { sc: r.fr[0].p.fit ?? 0, k: 0 }; grab(r); continue; }      // registered on the icon picture above
+  const c = calibrate(r); r.p = { fx: c.fx, fy: c.fy, ox: c.ox, oy: c.oy }; r.fr.forEach((x) => { x.p = r.p; }); r.t59 += c.k; r.calib = c; grab(r);
+}
 
 // what number is on a frame? the template that fits best (this is also the recognition the watcher will do); a recording's seconds are then
 // lined up by what its frames show, not by their time stamps
