@@ -9,6 +9,7 @@ import { readdirSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { decode, encode } from "../png.mjs";
+import { prepare, readSeconds as readSec } from "../../formulas/countdown.mjs";
 
 const HUB = fileURLToPath(new URL("../../", import.meta.url));
 const REC = join(HUB, "data/buffwatch/recordings/"), N = 32;
@@ -36,6 +37,7 @@ const frames = (d) => readdirSync(join(REC, d)).filter((f) => /^f\d+_[\d.]+s\.pn
 const zone = (z, fn) => { const out = []; for (let y = z.y[0]; y <= z.y[1]; y++) for (let x = z.x[0]; x <= z.x[1]; x++) if (fn(y * N + x)) out.push(y * N + x); return out; };
 
 // ---- seconds: 59 .. 5 ----
+const late = [];
 const recs = {};                                                      // recording -> frames, time of the first big seconds, calibration
 for (const d of readdirSync(REC).filter((x) => !x.startsWith("_") && !/mapchange/.test(x))) {
   const fr = frames(d); if (fr.length < 40) continue;
@@ -43,7 +45,7 @@ for (const d of readdirSync(REC).filter((x) => !x.startsWith("_") && !/mapchange
   const smp0 = fr.map((x) => sampleAt(x.im));
   const base = new Set(); smp0.slice(0, Math.max(5, fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));   // the icon's own yellow
   const m0 = smp0.map((s) => zone(SEC, (k) => s.px[k][3] >= YF && !base.has(k)));
-  const on = m0.findIndex((m) => m.length >= 7); if (on < 0 || m0.filter((m) => m.length >= 7).length < 20) continue;
+  const on = m0.findIndex((m) => m.length >= 5); if (on < 0 || m0.filter((m) => m.length >= 5).length < 15) { late.push({ d, fr }); continue; }
   recs[d] = { fr, t59: fr[on].t, capture: fr[0].im.w, p: { f: 1, ox: 0, oy: 0 } };
 }
 const remOf = (r, x) => Math.round(59 - (x.t - r.t59));
@@ -58,6 +60,15 @@ if (refs.length < 2) throw new Error("the two reference recordings are missing")
 refs.forEach((d) => grab(recs[d]));
 const secT = {};
 for (let v = 5; v <= 59; v++) { const a2 = recs[refs[0]].secs[v], b2 = recs[refs[1]].secs[v]; if (a2 && b2) { const bs = new Set(b2); secT[v] = a2.filter((k) => bs.has(k)); } }
+const prepared = prepare({ seconds: secT, minutes: {} });
+const readSeconds = (px) => { const r = readSec(px.map((p) => ({ y: p[3], d: p[4], w: p[5] })), prepared, -9); return r ? { v: r.value, sc: r.score } : { v: -1, sc: -9 }; };
+// a recording whose icon has yellow of its own: its first digits are found by reading, every confident read votes for when 59 was
+for (const { d, fr } of late) {
+  const smp0 = fr.map((x) => sampleAt(x.im)), base = new Set(); smp0.slice(0, Math.max(5, fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));
+  const votes = {}; fr.forEach((x, i) => { const px = smp0[i].px.map((p, k) => (base.has(k) ? [p[0], p[1], p[2], 0, p[4], p[5]] : p)), g = readSeconds(px); if (g.sc > 0.6 && g.v > 0) { const t59 = x.t + (g.v - 59); votes[t59] = (votes[t59] || 0) + 1; } });
+  const top = Object.entries(votes).sort((a, b) => b[1] - a[1])[0]; if (!top || top[1] < 12) continue;
+  recs[d] = { fr, t59: Number(top[0]), capture: fr[0].im.w, p: { f: 1, ox: 0, oy: 0 } };
+}
 // every other recording: its size, offset (finer than one game pixel) and second are searched so its digits land on the templates
 function calibrate(r) {
   const s0 = r.capture / N, reach = Math.ceil(s0 * 1.5), want = [52, 44, 36, 28, 20, 12, 7];
@@ -80,21 +91,13 @@ for (const [d, r] of Object.entries(recs)) { if (refs.includes(d)) continue; con
 
 // what number is on a frame? the template that fits best (this is also the recognition the watcher will do); a recording's seconds are then
 // lined up by what its frames show, not by their time stamps
-const ringOf = {}; for (const v of Object.keys(secT)) { const T = new Set(secT[v]), R = ring(T); const wide = new Set(R); R.forEach((k) => ring(new Set([k])).forEach((q) => wide.add(q))); ringOf[v] = { T, R, wide }; }
-function readSeconds(px) {
-  const zoneY = new Set(zone(SEC, (k) => px[k][3] >= YF)); let best = { v: -1, sc: -9 };
-  for (const [v, o] of Object.entries(ringOf)) {
-    let y = 0, d = 0; o.T.forEach((k) => { if (zoneY.has(k)) y++; }); o.R.forEach((k) => { if (px[k][4] >= 0.5) d++; });
-    let extra = 0; zoneY.forEach((k) => { if (!o.T.has(k) && !o.wide.has(k)) extra++; });
-    const sc = y / o.T.size + 0.3 * (d / o.R.size) - 0.5 * (extra / o.T.size);
-    if (sc > best.sc) best = { v: Number(v), sc };
-  }
-  return best;
-}
 for (const r of Object.values(recs)) {
   const diffs = {}; r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 8 || rem > 56) return; const g = readSeconds(r.smp[i].px); if (g.sc > 0.7) { const df = g.v - rem; diffs[df] = (diffs[df] || 0) + 1; } });
   const top = Object.entries(diffs).sort((a, b) => b[1] - a[1])[0]; r.k = top ? Number(top[0]) : 0; r.t59 += r.k; r.diffs = diffs;
-  let hit = 0, n = 0; r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return; n++; if (readSeconds(r.smp[i].px).v === rem) hit++; }); r.read = { hit, n };
+  let hit = 0, n = 0; const wrong = []; r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return; n++; const g = readSeconds(r.smp[i].px); if (g.v === rem) hit++; else wrong.push(`${rem}->${g.v}`); }); const within1 = r.fr.reduce((c, x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return c; const g = readSeconds(r.smp[i].px); return c + (Math.abs(g.v - rem) <= 1 ? 1 : 0); }, 0);
+  const seq = r.fr.map((x, i) => ({ rem: remOf(r, x), g: readSeconds(r.smp[i].px).v })).filter((q) => q.rem >= 5 && q.rem <= 59 && q.g > 0); let steps = 0, okSteps = 0;
+  for (let i = 1; i < seq.length; i++) { steps++; const dlt = seq[i - 1].g - seq[i].g; if (dlt === 0 || dlt === 1 || dlt === 2) okSteps++; }
+  r.read = { hit, n, within1s: within1, countsDownSmoothly: `${okSteps}/${steps}`, wrong };
 }
 
 // ---- minutes: 1 .. 9: a minute shows for 61..120 s left (1), 121..180 (2) ...; at 60 s the icon shows nothing, then the seconds start at 59 ----
@@ -166,4 +169,4 @@ mkdirSync(join(HUB, "data/logs"), { recursive: true });
 writeFileSync(join(HUB, "data/game/countdown-digits.json"), JSON.stringify({ note: "pixel index = y * 32 + x on the game's 32 x 32 buff icon. Seconds are drawn 59..5 (yellow, middle); whole minutes 1..9 (white, bottom left). The outline is the one-pixel ring around each digit.", icon: N, secondsFill: fill, seconds: secT, minutes: minT }));
 writeFileSync(join(HUB, "data/logs/countdown-check.json"), JSON.stringify(check, null, 1));
 console.log(`seconds templates ${Object.keys(secT).length}/55, minutes templates ${Object.keys(minT).length}, fill rgb ${fill.join(",")}`);
-for (const [d, c] of Object.entries(check.seconds)) console.log(d.padEnd(38), `capture ${c.capture}px  frames ${c.frames}  calib ${JSON.stringify(c.calibration)}  read ${c.read.hit}/${c.read.n} offset ${c.lineUp.secondsOffset}  digit exact ${c.digit.framesMatchingExactly} / within-1px ${c.digit.framesMatchingWithin1px} of ${c.digit.framesMatchingWithin1px + c.digit.framesNot}  yellow ${c.digit.yellowShare}  ring ${c.digit.darkRingShare}  recall ${c.recall}  precision ${c.precision}  shift ${c.shiftX},${c.shiftY}  seconds ${c.secondsOffset}`);
+for (const [d, c] of Object.entries(check.seconds)) console.log(d.padEnd(38), `capture ${c.capture}px  frames ${c.frames}  calib ${JSON.stringify(c.calibration)}  read ${c.read.hit}/${c.read.n} (within 1 s ${c.read.within1s}, smooth ${c.read.countsDownSmoothly}) offset ${c.lineUp.secondsOffset}  digit exact ${c.digit.framesMatchingExactly} / within-1px ${c.digit.framesMatchingWithin1px} of ${c.digit.framesMatchingWithin1px + c.digit.framesNot}  yellow ${c.digit.yellowShare}  ring ${c.digit.darkRingShare}  recall ${c.recall}  precision ${c.precision}  shift ${c.shiftX},${c.shiftY}  seconds ${c.secondsOffset}`);

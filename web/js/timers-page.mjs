@@ -3,6 +3,7 @@ import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
+import { prepare as prepareCountdown, readCountdown } from "/formulas/countdown.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
 initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
@@ -842,9 +843,24 @@ function digRead(b, x, y, w) {
   if (c && now - c.at < 500 && c.x === x && c.y === y) return c.r;
   const r = digRead0(b, x, y, w); DIGC[b.name] = { at: now, x, y, r }; return r;
 }
+// The game's own countdown digits (data/game/countdown-digits.json, made from the recordings by tools/countdown): no recording by the player.
+// They are read first; the glyphs learned on this PC below stay as the second way. Icons of 32 to 36 px (the game at its normal size).
+let CDT = null;
+fetch("/data/game/countdown-digits.json").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) CDT = prepareCountdown(j); }).catch(() => {});
+function digReadGame(g, w) {
+  if (!CDT || w < 32 || w > 36) return null;
+  const off = Math.floor((w - 32) / 2), cells = new Array(1024);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const q = ((y + off) * w + x + off) * 3, r = g[q], gr = g[q + 1], bl = g[q + 2];
+    cells[y * 32 + x] = { y: r > 150 && gr > 130 && bl < 140 && r - bl > 60 ? 1 : 0, d: (r + gr + bl) / 3 < 90 ? 1 : 0, w: r > 215 && gr > 215 && bl > 215 ? 1 : 0 };
+  }
+  const c = readCountdown(cells, CDT);
+  return c.kind === "seconds" ? { secs: c.seconds, s: c.score } : c.kind === "minutes" ? { mins: c.minutes, s: c.score } : null;
+}
 function digRead0(b, x, y, w) {
   if (!NG || x < 0 || y < 0 || x + w > NW || y + w > NH) return null;
   const g = livePatch(x, y, w).g, libs = [DIG[b.name + "@" + w], DIGMEM[b.name + "@" + w], DIG["*@" + w]];
+  const gm = digReadGame(g, w); if (gm) return gm;
   const sc = digBest(libs, "sec", g, w), mn = digBest(libs, "min", g, w);
   if (sc && sc.s >= .85 && sc.gap >= .01 && (!mn || sc.s >= mn.s)) return { secs: sc.v, s: sc.s };
   if (mn && mn.s >= .85 && mn.gap >= .02) return { mins: mn.v, s: mn.s };
