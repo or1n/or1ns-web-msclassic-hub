@@ -2,7 +2,7 @@
 //   node tools/keycaps/make-keycaps.mjs        -> data/sprites/keycaps/
 // Method: every key is first made at its REAL size (1x = the game's own pixels): the tile is cut from the game's keyboard window
 // picture (UI/KeyBindings/backgrnd_keyboard.png) and the label is the game's key label (KeyConfig/key/<scancode>.png) recoloured
-// to the keyboard window's red or blue, enlarged 2 x 2 for bigger letters, the tile made as long as the letters need (nine-slice), and a darker
+// to the keyboard window's red or blue, enlarged 2 x 2 where they fit on the key (every key keeps the shape it has in the game), and a darker
 // one-pixel outline that follows the key's shape. Every other scale is made from that 1x picture by whole-pixel enlargement only (xN):
 // hard pixel art, nothing smoothed.
 // Node built-ins only.
@@ -163,16 +163,6 @@ function scaleLabel(L, S) {
   for (const k of ["fill", "white", "grey", "shadow"]) { out[k] = new Float32Array(out.w * out.h); for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++) out[k][y * out.w + x] = L[k][((y / S) | 0) * L.w + ((x / S) | 0)]; }
   return out;
 }
-/** A tile made wider: its two edges stay as they are, the flat face between them is repeated (nine-slice), so the pixel art is not stretched. */
-function widen(tile, W2) {
-  if (W2 <= tile.W) return tile;
-  const px = new Uint8Array(W2 * tile.H * 4), mid = tile.W >> 1;
-  for (let y = 0; y < tile.H; y++) for (let x = 0; x < W2; x++) {
-    const sx = x < M.l + 2 ? x : x >= W2 - (M.r + 2) ? tile.W - (W2 - x) : mid;
-    px.set(tile.px.subarray((y * tile.W + sx) * 4, (y * tile.W + sx) * 4 + 4), (y * W2 + x) * 4);
-  }
-  return { W: W2, H: tile.H, px };
-}
 /** One darker pixel all round the key's shape (the clipped corners stay round): the outline follows the sprite, not a box. */
 function outline(t) {
   const W2 = t.W + 2, H2 = t.H + 2, px = new Uint8Array(W2 * H2 * 4), at = (x, y) => (x < 0 || y < 0 || x >= t.W || y >= t.H ? 0 : t.px[(y * t.W + x) * 4 + 3]);
@@ -187,9 +177,11 @@ for (const [y, names] of ROWS) {
   if (row.length !== names.length) throw new Error(`row ${y}: ${row.length} tiles, ${names.length} keys`);
   names.forEach((name, i) => {
     const lab = labelOf[name]; if (!lab) return;                       // keys without a label of their own (Tab, Bksp, Lock, Enter, Psc, Brk, Slash, Win, Menu) stay in the window picture
-    const f = row[i], L = scaleLabel(lab.L, LABEL_SCALE), narrow = f.w <= 30;
-    const tile = widen(cutTile(f), M.l + M.r + L.w + 2 * PAD);          // as long as its letters need (never shorter than the game's own key)
-    const ox = M.l + (narrow ? PAD : Math.round((tile.W - M.l - M.r - L.w) / 2)), oy = M.t + PAD;   // one-wide keys: top left of the face; long keys: centred
+    const f = row[i], narrow = f.w <= 30;
+    // every key keeps the shape it has in the game's keyboard window (Page Down is a square key, Shift a long one); the letters are 2 x 2 where they fit on that key, else the game's own size
+    const fits = LABEL_SCALE >= 2 && lab.L.w * 2 <= f.w - 2 * PAD && lab.L.h * 2 <= f.h - 2 * PAD, L = scaleLabel(lab.L, fits ? 2 : 1);
+    const tile = cutTile(f);
+    const ox = M.l + (narrow ? PAD : Math.round((f.w - L.w) / 2)), oy = M.t + PAD;   // one-wide keys: top left of the face; long keys: centred
     for (const colour of ["red", "blue"]) {
       const t = { W: tile.W, H: tile.H, px: new Uint8Array(tile.px) }; paste1x(t, L, colour, ox, oy);
       const o = outline(t);
