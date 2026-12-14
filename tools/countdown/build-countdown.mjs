@@ -14,48 +14,104 @@ const HUB = fileURLToPath(new URL("../../", import.meta.url));
 const REC = join(HUB, "data/buffwatch/recordings/"), N = 32;
 const SCALES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
 const isYellow = (p) => p[0] > 185 && p[1] > 165 && p[2] < 120;
-const isWhite = (p) => p[0] > 215 && p[1] > 215 && p[2] > 215;
+const YF = 0.3;                                                      // a game pixel is yellow when at least this share of its block in the capture is
 const SEC = { x: [5, 27], y: [8, 24] }, MIN = { x: [0, 15], y: [18, 31] };   // where the big seconds and the small minutes are drawn
 
-function sample(file) {                                              // the frame at the icon's own 32 x 32 pixels
-  const im = decode(file), s = im.w / N, px = new Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (Math.floor((y + 0.5) * s) * im.w + Math.floor((x + 0.5) * s)) * 4; px[y * N + x] = [im.rgba[i], im.rgba[i + 1], im.rgba[i + 2]]; }
+/** The frame on the icon's own 32 x 32 grid. p = { f: size factor, ox, oy: offset in capture pixels }: a capture box is never exactly the
+ *  icon, and an offset of less than one game pixel decides which game pixel a thin digit stroke lands on. */
+function sampleAt(im, p = { f: 1, ox: 0, oy: 0 }) {
+  const sx = (im.w / N) * (p.fx ?? p.f), sy = (im.h / N) * (p.fy ?? p.f), px = new Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const x0 = Math.floor(p.ox + x * sx), x1 = Math.max(x0 + 1, Math.floor(p.ox + (x + 1) * sx)), y0 = Math.floor(p.oy + y * sy), y1 = Math.max(y0 + 1, Math.floor(p.oy + (y + 1) * sy));
+    let n = 0, yf = 0, df = 0, wf = 0, r = 0, g = 0, b = 0;
+    for (let yy = Math.max(0, y0); yy < Math.min(im.h, y1); yy++) for (let xx = Math.max(0, x0); xx < Math.min(im.w, x1); xx++) {
+      const i = (yy * im.w + xx) * 4, R = im.rgba[i], G = im.rgba[i + 1], B = im.rgba[i + 2]; n++; r += R; g += G; b += B;
+      if (R > 150 && G > 130 && B < 140 && R - B > 60) yf++; if ((R + G + B) / 3 < 90) df++; if (R > 215 && G > 215 && B > 215) wf++;
+    }
+    n = n || 1; px[y * N + x] = [Math.round(r / n), Math.round(g / n), Math.round(b / n), yf / n, df / n, wf / n];   // colour, then the share of the block that is yellow / dark / white
+  }
   return { w: im.w, px };
 }
 const frames = (d) => readdirSync(join(REC, d)).filter((f) => /^f\d+_[\d.]+s\.png$/.test(f)).sort().map((f) => ({ f, t: Number(f.match(/_([\d.]+)s/)[1]) }));
 const zone = (z, fn) => { const out = []; for (let y = z.y[0]; y <= z.y[1]; y++) for (let x = z.x[0]; x <= z.x[1]; x++) if (fn(y * N + x)) out.push(y * N + x); return out; };
 
 // ---- seconds: 59 .. 5 ----
-const recs = {};                                                      // recording -> { secs: {value: pixels}, t59, capture }
+const recs = {};                                                      // recording -> frames, time of the first big seconds, calibration
 for (const d of readdirSync(REC).filter((x) => !x.startsWith("_") && !/mapchange/.test(x))) {
   const fr = frames(d); if (fr.length < 40) continue;
-  const smp = fr.map((x) => sample(join(REC, d, x.f)));
-  const base = new Set(); smp.slice(0, Math.max(5, fr.length >> 2)).forEach((s) => zone(SEC, (k) => isYellow(s.px[k])).forEach((k) => base.add(k)));   // the icon's own yellow
-  const masks = smp.map((s) => zone(SEC, (k) => isYellow(s.px[k]) && !base.has(k)));
-  const on = masks.findIndex((m) => m.length >= 7); if (on < 0 || masks.filter((m) => m.length >= 7).length < 20) continue;
-  const t59 = fr[on].t, secs = {};
-  fr.forEach((x, i) => { const rem = Math.round(59 - (x.t - t59)); if (rem >= 5 && rem <= 59 && masks[i].length >= 4) secs[rem] = masks[i]; });
-  recs[d] = { secs, t59, capture: smp[0].w, fr, smp };
+  fr.forEach((x) => { x.im = decode(join(REC, d, x.f)); });
+  const smp0 = fr.map((x) => sampleAt(x.im));
+  const base = new Set(); smp0.slice(0, Math.max(5, fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));   // the icon's own yellow
+  const m0 = smp0.map((s) => zone(SEC, (k) => s.px[k][3] >= YF && !base.has(k)));
+  const on = m0.findIndex((m) => m.length >= 7); if (on < 0 || m0.filter((m) => m.length >= 7).length < 20) continue;
+  recs[d] = { fr, t59: fr[on].t, capture: fr[0].im.w, p: { f: 1, ox: 0, oy: 0 } };
+}
+const remOf = (r, x) => Math.round(59 - (x.t - r.t59));
+function grab(r) {                                                    // seconds masks with the recording's own calibration
+  const smp = r.fr.map((x) => sampleAt(x.im, r.p)), base = new Set();
+  smp.slice(0, Math.max(5, r.fr.length >> 2)).forEach((s) => zone(SEC, (k) => s.px[k][3] >= YF).forEach((k) => base.add(k)));
+  r.smp = smp; r.secs = {};
+  r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return; const m = zone(SEC, (k) => smp[i].px[k][3] >= YF && !base.has(k)); if (m.length >= 4) r.secs[rem] = m; });
 }
 const refs = ["20261207-155630_Claw-Booster", "20261207-171435_Haste"].filter((d) => recs[d]);
 if (refs.length < 2) throw new Error("the two reference recordings are missing");
+refs.forEach((d) => grab(recs[d]));
 const secT = {};
-for (let v = 5; v <= 59; v++) { const a = recs[refs[0]].secs[v], b = recs[refs[1]].secs[v]; if (a && b) { const bs = new Set(b); secT[v] = a.filter((k) => bs.has(k)); } }
+for (let v = 5; v <= 59; v++) { const a2 = recs[refs[0]].secs[v], b2 = recs[refs[1]].secs[v]; if (a2 && b2) { const bs = new Set(b2); secT[v] = a2.filter((k) => bs.has(k)); } }
+// every other recording: its size, offset (finer than one game pixel) and second are searched so its digits land on the templates
+function calibrate(r) {
+  const s0 = r.capture / N, reach = Math.ceil(s0 * 1.5), want = [52, 44, 36, 28, 20, 12, 7];
+  let best = { sc: -1 };
+  for (const k of [0]) {
+    const pick = r.fr.filter((x) => want.includes(remOf(r, x) + k)).map((x) => ({ x, t: new Set(secT[remOf(r, x) + k] || []) }));
+    for (let fx = 0.97; fx <= 1.0301; fx += 0.01) for (let fy = 0.97; fy <= 1.0301; fy += 0.01) for (let ox = -reach; ox <= reach; ox++) for (let oy = -reach; oy <= reach; oy++) {
+      let sc = 0; const p = { fx, fy, ox, oy };
+      for (const q of pick) { const m = new Set(zone(SEC, (kk) => { const s = sampleAt1(q.x.im, p, kk); return isYellow(s); })); let tp = 0; m.forEach((kk) => { if (q.t.has(kk)) tp++; }); sc += (2 * tp) / (m.size + q.t.size || 1); }
+      sc /= pick.length || 1; if (sc > best.sc) best = { sc, fx, fy, ox, oy, k };
+    }
+  }
+  return best;
+}
+function sampleAt1(im, p, k) {                                        // one pixel of the 32 x 32 grid (fast path for the search)
+  const sx = (im.w / N) * p.fx, sy = (im.h / N) * p.fy, x = k % N, y = (k / N) | 0, cx = Math.min(im.w - 1, Math.max(0, Math.floor(p.ox + (x + 0.5) * sx))), cy = Math.min(im.h - 1, Math.max(0, Math.floor(p.oy + (y + 0.5) * sy))), i = (cy * im.w + cx) * 4;
+  return [im.rgba[i], im.rgba[i + 1], im.rgba[i + 2]];
+}
+for (const [d, r] of Object.entries(recs)) { if (refs.includes(d)) continue; const c = calibrate(r); r.p = { fx: c.fx, fy: c.fy, ox: c.ox, oy: c.oy }; r.t59 += c.k; r.calib = c; grab(r); }
 
-// ---- minutes: 1 .. 9 ----
+// what number is on a frame? the template that fits best (this is also the recognition the watcher will do); a recording's seconds are then
+// lined up by what its frames show, not by their time stamps
+const ringOf = {}; for (const v of Object.keys(secT)) { const T = new Set(secT[v]), R = ring(T); const wide = new Set(R); R.forEach((k) => ring(new Set([k])).forEach((q) => wide.add(q))); ringOf[v] = { T, R, wide }; }
+function readSeconds(px) {
+  const zoneY = new Set(zone(SEC, (k) => px[k][3] >= YF)); let best = { v: -1, sc: -9 };
+  for (const [v, o] of Object.entries(ringOf)) {
+    let y = 0, d = 0; o.T.forEach((k) => { if (zoneY.has(k)) y++; }); o.R.forEach((k) => { if (px[k][4] >= 0.5) d++; });
+    let extra = 0; zoneY.forEach((k) => { if (!o.T.has(k) && !o.wide.has(k)) extra++; });
+    const sc = y / o.T.size + 0.3 * (d / o.R.size) - 0.5 * (extra / o.T.size);
+    if (sc > best.sc) best = { v: Number(v), sc };
+  }
+  return best;
+}
+for (const r of Object.values(recs)) {
+  const diffs = {}; r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 8 || rem > 56) return; const g = readSeconds(r.smp[i].px); if (g.sc > 0.7) { const df = g.v - rem; diffs[df] = (diffs[df] || 0) + 1; } });
+  const top = Object.entries(diffs).sort((a, b) => b[1] - a[1])[0]; r.k = top ? Number(top[0]) : 0; r.t59 += r.k; r.diffs = diffs;
+  let hit = 0, n = 0; r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem < 5 || rem > 59) return; n++; if (readSeconds(r.smp[i].px).v === rem) hit++; }); r.read = { hit, n };
+}
+
+// ---- minutes: 1 .. 9: a minute shows for 61..120 s left (1), 121..180 (2) ...; at 60 s the icon shows nothing, then the seconds start at 59 ----
 const minVotes = {};
 for (const [d, r] of Object.entries(recs)) {
   const byM = {};
-  r.fr.forEach((x, i) => { const rem = Math.round(59 - (x.t - r.t59)); if (rem >= 60) (byM[Math.floor(rem / 60)] = byM[Math.floor(rem / 60)] || []).push(i); });
+  r.fr.forEach((x, i) => { const rem = remOf(r, x); if (rem >= 61) { const m = Math.ceil((rem - 60) / 60); (byM[m] = byM[m] || []).push(i); } });
   for (const [m, idx] of Object.entries(byM)) {
-    const pick = idx.filter((_, i) => i % 7 === 3).slice(0, 6), cnt = new Map();
-    pick.forEach((i) => zone(MIN, (k) => isWhite(r.smp[i].px[k])).forEach((k) => cnt.set(k, (cnt.get(k) || 0) + 1)));
-    (minVotes[m] = minVotes[m] || []).push({ d, mask: [...cnt].filter(([, c]) => c >= pick.length * 0.8).map(([k]) => k) });
+    const pick = idx.filter((_, i) => i % 5 === 2).slice(0, 8), cnt = new Map();
+    pick.forEach((i) => zone(MIN, (k) => r.smp[i].px[k][5] >= YF).forEach((k) => cnt.set(k, (cnt.get(k) || 0) + 1)));
+    (minVotes[m] = minVotes[m] || []).push({ d, frames: idx.length, mask: [...cnt].filter(([, c]) => c >= pick.length * 0.8).map(([k]) => k) });
   }
 }
 const minT = {};
-for (const [m, list] of Object.entries(minVotes)) { const good = list.filter((e) => e.mask.length); if (good.length >= 2) { const sets = good.map((e) => new Set(e.mask)); minT[m] = [...sets[0]].filter((k) => sets.filter((s) => s.has(k)).length >= Math.ceil(sets.length * 0.6)); } }
+for (const [m, list] of Object.entries(minVotes)) { const good = list.filter((e) => e.mask.length && e.frames >= 8); if (good.length) { const sets = good.map((e) => new Set(e.mask)); minT[m] = [...sets[0]].filter((k) => sets.filter((q) => q.has(k)).length >= Math.ceil(sets.length * 0.6)); } }
 
+function ring(set) { const out = new Set(); for (const k of set) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = (k % N) + dx, y = ((k / N) | 0) + dy; if (x >= 0 && y >= 0 && x < N && y < N && !set.has(y * N + x)) out.add(y * N + x); } return out; }
 // ---- cross-check every recording against the templates ----
 const check = { note: "recall = share of the template's pixels the recording shows; precision = share of the recording's digit pixels that are in the template", seconds: {}, minutes: {} };
 // a recording's icon box can sit one or two pixels off (and its first digit frame one second off), so each is checked at its best
@@ -69,17 +125,31 @@ for (const [d, r] of Object.entries(recs)) {
     const rec = tp / tm, pre = tp / mm, f = (2 * rec * pre) / (rec + pre || 1);
     if (f > best.f) best = { f, rec, pre, k, dx, dy, n };
   }
-  check.seconds[d] = { capture: r.capture, frames: best.n, recall: +best.rec.toFixed(3), precision: +best.pre.toFixed(3), shiftX: best.dx, shiftY: best.dy, secondsOffset: best.k };
+  // the digit itself, judged without removing the icon's own colours: template pixels are yellow, the ring around the digit is dark
+  let yel = 0, yelN = 0, dark = 0, darkN = 0, ok = 0;
+  let tol = 0;
+  r.fr.forEach((x, i) => { const v = remOf(r, x), t = secT[v]; if (!t || v < 5 || v > 59) return; let strict = false, loose = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {                // the icon box can sit one game pixel off: look at each of the nine places
+      const T = new Set(t.map((k) => k + dy * N + dx)), ringSet = ring(T); let fy = 0, fd = 0;
+      T.forEach((k) => { const p = r.smp[i].px[k]; if (p && p[3] >= YF) fy++; });
+      ringSet.forEach((k) => { const p = r.smp[i].px[k]; if (p && p[4] >= 0.5) fd++; });
+      const pass = fy / T.size >= 0.8 && fd / ringSet.size >= 0.6;
+      if (pass && dx === 0 && dy === 0) strict = true; if (pass) loose = true;
+    }
+    t.forEach((k) => { const p = r.smp[i].px[k]; yelN++; if (p[3] >= YF) yel++; });
+    if (strict) ok++; if (loose) tol++; if (!loose) (r.failed = r.failed || []).push(v); });
+  r.tol = tol;
+  const digit = { failedValues: (r.failed || []).sort((a, b) => b - a), yellowShare: +(yel / yelN).toFixed(3), darkRingShare: +(dark / darkN).toFixed(3), framesMatchingExactly: ok, framesMatchingWithin1px: tol, framesNot: (r.failed || []).length };
+  check.seconds[d] = { read: r.read, lineUp: { secondsOffset: r.k, votes: r.diffs }, digit, capture: r.capture, calibration: { sizeX: +(r.p.fx ?? 1).toFixed(2), sizeY: +(r.p.fy ?? 1).toFixed(2), offsetX: r.p.ox, offsetY: r.p.oy, secondsOffset: r.calib?.k ?? 0, fit: r.calib ? +r.calib.sc.toFixed(2) : 1 }, frames: best.n, recall: +best.rec.toFixed(3), precision: +best.pre.toFixed(3), shiftX: best.dx, shiftY: best.dy, secondsOffset: best.k };
 }
 for (const [m, list] of Object.entries(minVotes)) check.minutes[m] = list.map((e) => ({ recording: e.d, pixels: e.mask.length, sameAsTemplate: minT[m] ? e.mask.length === minT[m].length && e.mask.every((k) => minT[m].includes(k)) : null }));
 
 // ---- colours: the fill of the big seconds (median over the clean captures) ----
-const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
-const fills = []; for (const d of refs) for (const x of Object.entries(recs[d].secs)) { const i = recs[d].fr.findIndex((q) => Math.round(59 - (q.t - recs[d].t59)) === Number(x[0])); if (i >= 0) x[1].forEach((k) => fills.push(recs[d].smp[i].px[k])); }
+const med = (a) => a.sort((x, y) => x - y)[Math.floor(a.length * 0.85)];   // the fill colour is the bright end: a block's mean is dulled by the outline next to it
+const fills = []; for (const d of refs) { const r = recs[d]; r.fr.forEach((x, i) => { const m = r.secs[remOf(r, x)]; if (m) m.forEach((k) => fills.push(r.smp[i].px[k])); }); }
 const fill = [0, 1, 2].map((c) => med(fills.map((p) => p[c])));
 
 // ---- write: data, sprites (1x = real pixels, xN = N x N blocks), report ----
-const ring = (set) => { const out = new Set(); for (const k of set) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = (k % N) + dx, y = ((k / N) | 0) + dy; if (x >= 0 && y >= 0 && x < N && y < N && !set.has(y * N + x)) out.add(y * N + x); } return out; };
 function sprite(mask, fillRGB, outRGB) {
   const px = new Uint8Array(N * N * 4), set = new Set(mask);
   for (const k of ring(set)) px.set([...outRGB, 255], k * 4);
@@ -96,4 +166,4 @@ mkdirSync(join(HUB, "data/logs"), { recursive: true });
 writeFileSync(join(HUB, "data/game/countdown-digits.json"), JSON.stringify({ note: "pixel index = y * 32 + x on the game's 32 x 32 buff icon. Seconds are drawn 59..5 (yellow, middle); whole minutes 1..9 (white, bottom left). The outline is the one-pixel ring around each digit.", icon: N, secondsFill: fill, seconds: secT, minutes: minT }));
 writeFileSync(join(HUB, "data/logs/countdown-check.json"), JSON.stringify(check, null, 1));
 console.log(`seconds templates ${Object.keys(secT).length}/55, minutes templates ${Object.keys(minT).length}, fill rgb ${fill.join(",")}`);
-for (const [d, c] of Object.entries(check.seconds)) console.log(d.padEnd(38), `capture ${c.capture}px  frames ${c.frames}  recall ${c.recall}  precision ${c.precision}  shift ${c.shiftX},${c.shiftY}  seconds ${c.secondsOffset}`);
+for (const [d, c] of Object.entries(check.seconds)) console.log(d.padEnd(38), `capture ${c.capture}px  frames ${c.frames}  calib ${JSON.stringify(c.calibration)}  read ${c.read.hit}/${c.read.n} offset ${c.lineUp.secondsOffset}  digit exact ${c.digit.framesMatchingExactly} / within-1px ${c.digit.framesMatchingWithin1px} of ${c.digit.framesMatchingWithin1px + c.digit.framesNot}  yellow ${c.digit.yellowShare}  ring ${c.digit.darkRingShare}  recall ${c.recall}  precision ${c.precision}  shift ${c.shiftX},${c.shiftY}  seconds ${c.secondsOffset}`);
