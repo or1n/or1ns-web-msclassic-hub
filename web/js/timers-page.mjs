@@ -313,8 +313,9 @@ for (const p of state.presets) for (const b of p.buffs) if (!b.ref && b.icon) re
 // Speed Potion the red one): fixed here for the list and for buffs added before.
 const ICON_SWAP = { "Warrior Potion": ["2002000", "2002004"], "Speed Potion": ["2002004", "2002000"] };
 const fixIcon = (name, icon) => { const f = ICON_SWAP[name]; return f && icon && String(icon).includes(f[0] + ".png") ? String(icon).replace(f[0] + ".png", f[1] + ".png") : icon; };
+const ownSrc = (icon) => (/^https?:\/\/(?:www\.)?(?:meowdb\.com|cdn\.meowdb\.com|maplestory\.io)\//.test(String(icon || "")) ? "/api/icon?src=" + encodeURIComponent(icon) : icon);   // old saved pictures go through the hub, which answers with the game extract
 for (const p of state.presets) for (const b of p.buffs) {
-  if (b.icon) { const f = fixIcon(b.name, b.icon); if (f !== b.icon) { b.icon = f; save(); } }
+  if (b.icon) { const f = ownSrc(fixIcon(b.name, b.icon)); if (f !== b.icon) { b.icon = f; save(); } }
   if (b.ref && !b.mask) b.mask = b64(Uint8Array.from(iconMask(Float32Array.from(b.ref))));
   if (b.full && !b.fullClean) { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d", { willReadFrequently: true }).drawImage(im, 0, 0); clearEdges(c); b.full = c.toDataURL("image/png"); b.fullClean = true; save(); drawBuffs(); }; im.src = b.full; }
 }

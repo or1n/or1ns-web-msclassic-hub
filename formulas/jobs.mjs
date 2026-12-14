@@ -9,7 +9,12 @@ export const JOB_PARENT = {
   Thief: "Beginner", Assassin: "Thief", Hermit: "Assassin", Bandit: "Thief", "Chief Bandit": "Bandit",
 };
 const ALIAS = { rogue: "Thief", sin: "Assassin", "fire/poison wizard": "F/P Wizard", "ice/lightning wizard": "I/L Wizard", "fire/poison mage": "F/P Mage", "ice/lightning mage": "I/L Mage", crossbow: "Crossbowman", archer: "Bowman", mage: "Magician" };
-export const ALL_JOBS = ["Beginner", ...Object.keys(JOB_PARENT)];
+/** The Classic client has no 3rd job yet. While this is false, every 3rd job (Crusader, White Knight, Ranger ...) is parked:
+ *  kept in JOB_PARENT above, but left out of ALL_JOBS, so no picker, line or build offers it. Set it to true when the game has them. */
+export const THIRD_JOB_RELEASED = false;
+const depth = (j) => { let n = 0; for (let p = JOB_PARENT[j]; p; p = JOB_PARENT[p]) n++; return n; };   // Warrior 1 (parent Beginner), Fighter 2, Crusader 3
+export const PARKED_JOBS = new Set(Object.keys(JOB_PARENT).filter((j) => depth(j) >= 3 && !THIRD_JOB_RELEASED));
+export const ALL_JOBS = ["Beginner", ...Object.keys(JOB_PARENT).filter((j) => !PARKED_JOBS.has(j))];
 
 /** The job name as the catalog spells it, or null. */
 export function jobName(job) {

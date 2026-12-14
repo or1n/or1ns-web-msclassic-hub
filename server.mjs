@@ -40,6 +40,7 @@ import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
+import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
 import { routeGame } from "./routes-game.mjs";
 import { checkBody, hasShape } from "./lib/ingest-shapes.mjs";
 
@@ -104,7 +105,9 @@ function allowedOrigin(origin) {
   return SUITE_ORIGINS.has(origin) ? origin : null;
 }
 
-const send = makeSend({ allowOrigin: allowedOrigin });
+const baseSend = makeSend({ allowOrigin: allowedOrigin });
+// Every picture address in an answer is moved to the game extract (data/icons/game, data/sprites/skills) when it has it.
+const send = (req, res, status, body, type) => baseSend(req, res, status, status < 400 && body && typeof body === "object" ? ownIcons(body) : body, type);
 
 // Files under a root only; `..` and absolute paths are refused.
 function safePath(root, rel) {
@@ -291,7 +294,12 @@ const hubHandler = async (req, res) => {
     if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
     if (p.startsWith("/formulas/")) return await serveFile(req, res, join(HERE, "formulas"), p.slice("/formulas/".length));
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
-    if (p.startsWith("/data/")) return await serveFile(req, res, DATA, p.slice("/data/".length));
+    if (p.startsWith("/data/")) {
+      // an old saved picture address (a page may have kept one) is answered with the game extract's copy when there is one
+      const own = ownIconFor(p);
+      if (own && own !== p) return await serveFile(req, res, DATA, own.slice("/data/".length));
+      return await serveFile(req, res, DATA, p.slice("/data/".length));
+    }
     return send(req, res, 404, { error: "not found" });
   } catch (err) {
     req.suite?.log.error(`${req.method} ${req.url} failed`, { err });

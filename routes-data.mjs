@@ -59,6 +59,7 @@ export const NAME_ALIAS = { "White Bandage": "White Bandage (Alt)" };
 
 /** What a meowdb item card says about an item (category, type, level, class) fills what the hub has empty or marked "Other": the accurate place comes from meowdb. */
 import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
+import { releasedSkills } from "./lib/released.mjs";
 export function applyCard(db, card) {
   const lvl = Number.isFinite(card.requirements?.level) ? card.requirements.level : null, job = card.requirements?.job ? String(card.requirements.job) : null;
   db.prepare(`UPDATE items SET
@@ -80,7 +81,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   // The full skill catalog (every skill of the Classic world, from meowdb's skill pages): read by the Wiki and the Buff Watch.
   if (req.method === "GET" && p === "/api/skills") {
     const j = await json(join(DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
-    return send(req, res, 200, j);
+    const skills = await releasedSkills(DATA, j.skills);   // 3rd and 4th job are parked until the game has them
+    return send(req, res, 200, { ...j, count: skills.length, skills });
   }
   // One character's skills: job line, SP per job at its level, max levels, icons and buff lengths per level (Sin Builder, Buff Watch).
   if (req.method === "GET" && p === "/api/skill-build") {

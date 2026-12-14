@@ -27,6 +27,7 @@ const STATE_LOCKS = new Map();
 import { scrollPrices } from "./lib/scroll-prices.mjs";
 import { readFileSync } from "node:fs";
 import { suiteRoot } from "../../../shared/node/userdir.mjs";
+import { ownIconFor } from "./lib/own-icons.mjs";
 
 // what the active NX Portfolio profile holds, so the market knows it too
 export function activeHoldings(DATA) {
@@ -190,11 +191,13 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Buff Watch, its design page and BWatcher use it.
   if (req.method === "GET" && p === "/api/icon") {
     const { access } = await import("node:fs/promises"); const src = String(url.searchParams.get("src") || "");
-    const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);
-    for (const local of [sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
+    const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb|game)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);
+    // the game extract first, then the hub's own saved copies; never another site
+    const own = ownIconFor(src);
+    for (const local of [typeof own === "string" && own, sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
       try { await access(new URL("." + local, import.meta.url)); res.writeHead(302, { Location: local, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not saved */ }
     }
-    if (/^(https?:)?\/\//.test(src) || src.startsWith("/")) { res.writeHead(302, { Location: src }); return res.end(); }
+    if (src.startsWith("/") && !src.startsWith("//")) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
     return send(req, res, 404, { error: "no picture" });
   }
   // Skill icons (meowdb.com/msclassic/classes/icons/<id>.png) saved by the extension into data/icons/skills/<id>.png
@@ -202,7 +205,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const { readdir, readFile: rfS } = await import("node:fs/promises");
     const have = new Set((await readdir(new URL("./data/icons/skills/", import.meta.url)).catch(() => [])).map((f) => f.replace(/\.png$/, "")));
     let cat = { skills: [] }; try { cat = JSON.parse(await rfS(new URL("./data/reference/skills-catalog.json", import.meta.url), "utf8")); } catch { /* none */ }
-    const list = []; for (const sk of cat.skills || []) { const m = String(sk.icon_url || "").match(/\/icons\/(\d+)\.png/); if (m && !have.has(m[1])) list.push({ id: m[1], url: sk.icon_url }); }
+    const { releasedSkills: rel } = await import("./lib/released.mjs"); const list = []; for (const sk of await rel((await import("node:url")).fileURLToPath(new URL("./data/", import.meta.url)), cat.skills || [])) { const m = String(sk.icon_url || "").match(/\/icons\/(\d+)\.png/); if (m && !have.has(m[1])) list.push({ id: m[1], url: sk.icon_url }); }
     return send(req, res, 200, { items: list, saved: have.size });
   }
   { const m = req.method === "POST" && p.match(/^\/api\/icons\/skill\/(\d+)$/);
