@@ -805,7 +805,7 @@ const lastSize = {}, sizeTried = {}, sweepDone = {};
 //  - Error checks: a cycle seen from the cast gives the true length; a recast before the end (the icon turns fresh) drops the
 //    old cycle; a loss when every buff vanishes at once (map change, loading screen, minimised) is not an end; a cycle whose
 //    length differs more than 10% from the known one is dropped; a short glitch (under 3.5 s) is bridged.
-let shareAt = 0, lastDarkAt = 0, lumaBase = 0;
+let shareAt = 0, lastDarkAt = 0, lumaBase = 0, darkSince = 0, darkAccepted = false;
 // The game window's brightness against its usual level: under 55% of it, or near black, is a map change.
 // The whole game window is measured (a 32x18 thumbnail), not the buff row: a row with few buffs is mostly black anyway.
 const dthumb = document.createElement("canvas"); dthumb.width = 32; dthumb.height = 18; const tctx = dthumb.getContext("2d", { willReadFrequently: true });
@@ -814,8 +814,12 @@ function screenDark() {
   try { tctx.drawImage(SRC(), 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data; for (let q = 0; q < d.length; q += 4) { sum += d[q] + d[q + 1] + d[q + 2]; n++; } } catch { return false; }
   const l = sum / n / 3; if (!lumaBase) { lumaBase = l; return l < 20; }
   const dark = l < 20 || l < lumaBase * .75;   /* recorded map changes: one look already at 25-50% while fading, black 0.3-0.5 s, back within 0.3 s */
-  if (!dark) lumaBase = lumaBase * .98 + l * .02;   // the usual level follows slow changes (a darker map), not a sudden fade
-  return dark;
+  if (!dark) { darkSince = 0; darkAccepted = false; lumaBase = lumaBase * .98 + l * .02; return false; }   // the usual level follows slow changes (a darker map), not a sudden fade
+  // a fade is over in about a second. A screen that stays dark (a dark map, a window over the game) is the new normal: judging goes on, or every buff would stay "up" for ever
+  const now = Date.now(); if (darkAccepted) { lumaBase = Math.min(lumaBase, l * 1.34 + 1); return false; }
+  if (!darkSince) darkSince = now;
+  if (now - darkSince > (l < 20 ? 8000 : 2500)) { darkAccepted = true; lumaBase = l; return false; }
+  return true;
 }
 const TRK = {}, PEND = {};
 // ---- the countdown digits: how far a buff is, read from the icon itself ----
@@ -947,8 +951,10 @@ function shot(x, y, w) {
    buff leaves other content there (error 0.48-0.70) */
 function fadedCopy(prev, x, y, w) {
   const c = livePatch(x, y, w).g, p = prev.g; let cp = 0, pp = 0; for (let q = 0; q < p.length; q++) { cp += c[q] * p[q]; pp += p[q] * p[q]; }
-  if (!(pp > 0)) return false; const k = cp / pp; let e = 0; for (let q = 0; q < p.length; q++) { const d = c[q] - k * p[q]; e += d * d; }
-  return { faded: k < .97 && Math.sqrt(e / pp) < .06, err: Math.sqrt(e / pp) };
+  if (!(pp > 0)) return false; const k = cp / pp; let e = 0, mean = 0; for (let q = 0; q < p.length; q++) { const d = c[q] - k * p[q]; e += d * d; mean += c[q]; } mean /= p.length;
+  // a map change fades the icon to 40-95% of itself. A spot that is black or nearly black is NOT a faded icon (k near 0 fits every icon): that is an empty slot on a dark scene,
+  // and holding it as "seen" kept a buff that was gone up for ever.
+  return { faded: k >= .3 && k < .97 && mean > 8 && Math.sqrt(e / pp) < .06, err: Math.sqrt(e / pp), black: mean <= 8 };
 }
 function trkUpdate(t, x, y) {
   const now = Date.now(); t.pos = { x, y }; t.prev = livePatch(x, y, t.w); t.lastAt = now; t.miss = 0;
@@ -988,10 +994,11 @@ function followOn(b, i) {
   /* a fade over it: a map change, keep it as if seen. Otherwise gone at once after two looks in a row with other content there
      (screen not dark just now); the wait below stays for the last 15 s, when an icon blinks before its end */
   const fc = t.prev ? fadedCopy(t.prev, t.pos.x, t.pos.y, w) : null;
-  if (fc?.faded) { t.lastAt = now; seenAt[i] = now; lastDarkAt = now; t.miss = 0; return true; }
+  if (fc?.faded) { perf.fadeHeld = (perf.fadeHeld || 0) + 1; t.lastAt = now; seenAt[i] = now; lastDarkAt = now; t.miss = 0; return true; }
   /* gone: one look when the spot is plainly something else (error over 0.3: the icon removed), two looks when it is only partly
      different (the cursor or a window over it); a blink near the end counts as gone too, it is time to recast anyway */
-  t.miss = now - lastDarkAt > 600 ? (t.miss || 0) + (fc && fc.err > .3 ? 2 : 1) : 0;
+  // a black spot where the icon was is not a faded icon: the icon is blinking out (its last seconds) or gone, and a new one has to be cast. That is decided at the first black look, no waiting.
+  t.miss = now - lastDarkAt > 600 ? (t.miss || 0) + (fc && (fc.black || fc.err > .3) ? 2 : 1) : 0;
   if (t.miss < 2) if (now - t.lastAt < 450) {   // a moment hidden (the blink at the end, something drawn over it): keep it, and keep its picture too
     if (now - t.lastShot >= 1000 && t.shots.length < 1300) { t.lastShot = now; const sh = shot(t.pos.x, t.pos.y, t.w); t.shots.push({ at: now, png: sh.png, S: sh.S, blink: true }); }
     return true;
@@ -1127,7 +1134,14 @@ const statusOf = {};
 function setStatus(i, cls, text) {
   if (statusOf[i]?.text === text && statusOf[i]?.cls === cls) return;   // nothing new: no DOM write
   const el = document.querySelector(`[data-status="${i}"]`); if (el) { el.className = "status " + cls; el.textContent = text; }
-  statusOf[i] = { cls, text }; pushState(); renderPip();
+  const before = statusOf[i]; statusOf[i] = { cls, text }; pushState(); renderPip();
+  if (before && before.cls !== cls && !rec) traceFlip(i, before, statusOf[i]);
+}
+// Every up / not up / gone flip is saved with the watched-area picture (data/buffwatch/trace): what the page saw and thought, for finding a wrong flip afterwards.
+let traceAt = 0;
+function traceFlip(i, from, to) {
+  const now = Date.now(); if (now - traceAt < 120 || !NG || !stream) return; traceAt = now;
+  try { postJson("/api/buffwatch/trace", { buff: preset().buffs[i]?.name, from: `${from.cls} ${from.text}`, to: `${to.cls} ${to.text}`, png: nat.toDataURL("image/png"), note: `${NW}x${NH} ${(best[i] != null ? Math.round(best[i] * 100) : "-")}%` }); } catch { /* no picture */ }
 }
 
 // ---- Pop out: a small always-on-top window with every buff and its time (Document Picture-in-Picture) ----
@@ -1158,11 +1172,20 @@ $("popout").addEventListener("click", popOut);
 // ---- speed, once a second: what the capture delivers and what the watching costs ----
 function showPerf() {
   const el = $("perf"); if (!el) return;
-  if (!stream) { el.textContent = ""; return; }
-  const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs;
-  const full = perf.looks - perf.skipped;
-  el.textContent = `${SW()}×${SH()} · ${useProc ? `${fps.toFixed(1)} frames a second from the capture` : "read from the video (this browser cannot read the capture directly)"} · `
-    + `${(perf.looks / secs).toFixed(1)} looks a second, ${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed) · ${full ? (perf.ms / full).toFixed(1) : "0"} ms a look · learned from ${perf.learned || 0} sure matches · ${perf.cycles || 0} buff cycles recorded from the game · digits known: ${(() => { const d = DIG["*@" + (slotW() || 0)] || {}; const all = {}; for (const L of Object.values(DIG)) { for (const v of Object.keys(L.min || {})) all["m" + v] = 1; for (const v of Object.keys(L.sec || {})) all["s" + v] = 1; } const miss = []; for (let v = 5; v <= 59; v++) if (!all["s" + v]) miss.push(v); return `${Object.keys(d.min || {}).length} minute, ${Object.keys(d.sec || {}).length} second (all sizes: minutes ${Object.keys(all).filter((k) => k[0] === "m").map((k) => k.slice(1)).sort().join(", ") || "none"}; seconds still to see: ${miss.length ? miss.join(", ") : "none, full set"})`; })()}${perf.dropped ? `, ${perf.dropped} dropped (screen change or wrong length)` : ""}`;
+  if (!stream) { draw(nothing, el); return; }
+  const now = performance.now(), secs = (now - perf.at) / 1000, fps = (frameCount - perf.frames0) / secs, full = perf.looks - perf.skipped;
+  const all = {}; for (const L of Object.values(DIG)) { for (const v of Object.keys(L.min || {})) all["m" + v] = 1; for (const v of Object.keys(L.sec || {})) all["s" + v] = 1; }
+  const d = DIG["*@" + (slotW() || 0)] || {}, miss = []; for (let v = 5; v <= 59; v++) if (!all["s" + v]) miss.push(v);
+  const mins = Object.keys(all).filter((k) => k[0] === "m").map((k) => k.slice(1)).sort().join(", ") || "none";
+  const row = (label, ...vals) => html`<div class="perf-row"><b>${label}</b><span>${vals.filter(Boolean).map((v, i) => html`${i ? html`<i> · </i>` : nothing}<span class="perf-v">${v}</span>`)}</span></div>`;
+  draw(html`
+    ${row("Capture", `${SW()}×${SH()}`, useProc ? `${fps.toFixed(1)} frames a second` : "read from the video (this browser cannot read the capture directly)", frozenShown ? "NO NEW PICTURE: not judging" : "")}
+    ${row("Looks", `${(perf.looks / secs).toFixed(1)} a second`, `${perf.looks ? Math.round(perf.skipped / perf.looks * 100) : 0}% skipped (nothing changed)`, `${full ? (perf.ms / full).toFixed(1) : "0"} ms a look`)}
+    ${row("Learning", `${perf.learned || 0} sure matches`, `${perf.cycles || 0} buff cycles recorded from the game`, perf.dropped ? `${perf.dropped} dropped (screen change or wrong length)` : "")}
+    ${row("Digits here", `${Object.keys(d.min || {}).length} minute, ${Object.keys(d.sec || {}).length} second learned on this PC`)}
+    ${row("All sizes", `minutes ${mins}`, `seconds still to see: ${miss.length ? miss.join(", ") : "none, full set"}`)}
+    ${row("Game digits", CDT ? "seconds 5 to 59, minutes 1 to 9 (from the game files)" : "loading")}
+    ${row("Guards", `${perf.dark || 0} dark looks (map change)`, `${perf.rejected || 0} icon checks that disagreed`, `${perf.fadeHeld || 0} faded copies held`)}`, el);
   Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 

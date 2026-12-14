@@ -25,6 +25,11 @@ input[type=range] { padding:0; accent-color:var(--accent); }
 input[type=number] { width:6rem; }
 .slot { display:grid; grid-template-columns: 1fr auto auto auto auto; gap:.5rem; align-items:center; }
 .slot .nm { display:flex; gap:.5rem; align-items:center; min-width:0; }
+.perf { display: grid; gap: 3px; margin: 6px 0; }
+.perf-row { display: grid; grid-template-columns: 7.5rem 1fr; gap: 10px; align-items: baseline; }
+.perf-row > b { opacity: .7; font-weight: 600; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; }
+.perf-v { display: inline-block; padding: 0 6px; border-radius: 4px; background: #ffffff12; }
+.perf-row i { opacity: .35; font-style: normal; }
 .keycap, .buffs .nm img.keycap, .bhead img.keycap { width:auto; height:36px; image-rendering:pixelated; vertical-align:middle; }   /* the key picture at its real game size: whole pixels, never squeezed into the 28 px icon box */
 .slot img { width:24px; height:24px; image-rendering:pixelated; flex:none; }
 .look { height:20px; image-rendering:pixelated; border:1px solid var(--line); border-radius:4px; background:#0005; }
@@ -177,7 +182,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
     </details>
     <canvas id="preview" width="10" height="10" aria-label="Watched area of the window"></canvas>
     <div id="count" hidden></div>
-    <p class="note" id="perf"></p>
+    <div class="note perf" id="perf"></div>
     <details>
       <summary>If it lags or misses a buff</summary>
       <ul class="note">

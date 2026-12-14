@@ -1,6 +1,6 @@
 // Hub routes for rules, alerts, data gaps and meowdb item cards.
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
-import { readFile, writeFile, mkdir, readdir, rename } from "node:fs/promises";
+import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
 import { evaluateRules, dataGaps } from "./lib/rules.mjs";
@@ -143,6 +143,17 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const body = parseJsonSafe(await readBody(req)); if (!body?.name) return send(req, res, 400, { error: "name required" });
     const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
+    return send(req, res, 200, { ok: true });
+  }
+  // A trace of every up / not up / gone flip: the watched-area picture at that moment and what the page thought, so a wrong flip can be looked at afterwards.
+  if (req.method === "POST" && p === "/api/buffwatch/trace") {
+    const body = parseJsonSafe(await readBody(req, 400_000)), dir = join(DATA, "buffwatch", "trace"), safe = (v, n) => String(v ?? "").replace(/[^A-Za-z0-9 _.:%~>-]+/g, "").slice(0, n);
+    await mkdir(dir, { recursive: true });
+    const at = new Date().toISOString().replace(/[:.]/g, "-"), tag = safe(body?.buff, 30).replace(/ /g, "-"), png = String(body?.png || "").replace(/^data:image\/png;base64,/, "");
+    const base = `${at}_${tag}_${safe(body?.from, 8)}-${safe(body?.to, 8)}`.replace(/[%:~>]/g, "");
+    if (png && /^[A-Za-z0-9+/=]+$/.test(png) && png.length < 300_000) await writeFile(join(dir, base + ".png"), Buffer.from(png, "base64"));
+    await writeFile(join(dir, "trace.jsonl"), JSON.stringify({ t: at, buff: safe(body?.buff, 60), from: safe(body?.from, 80), to: safe(body?.to, 80), file: base + ".png", note: safe(body?.note, 200) }) + "\n", { flag: "a" });
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".png")).sort(); for (const f of files.slice(0, Math.max(0, files.length - 400))) await rm(join(dir, f)).catch(() => {});
     return send(req, res, 200, { ok: true });
   }
   // The Buff Watch settings that must survive a browser that forgets them: each buff's hotkey, length and links, small fields only (pictures and recordings are not here).
