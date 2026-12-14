@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { decode } from "../tools/png.mjs";
 import { buildBank, identify, identifyTracked, isThisBuff, renderLook, N } from "./buff-icons.mjs";
 import { prepare, readCountdown, cellsFromRgb, digitCells } from "./countdown.mjs";
+import { buffCatalog } from "../lib/buff-catalog.mjs";
 
 const D = fileURLToPath(new URL("../data/", import.meta.url));
 const have = existsSync(D + "game/hud.json") && existsSync(D + "sprites/ui/SkillIcon/CoolTime/15.png");
@@ -64,4 +65,12 @@ test("a patch is the buff it shows, not a look-alike, a neighbour or an empty sl
   assert.equal(isThisBuff(renderLook(bank.plate, warrior, bank.shades, 3), bank, warrior.id), true);
   const empty = new Float32Array(N * N * 3).fill(40);                                                       // a dark empty slot
   assert.equal(isThisBuff(empty, bank, haste.id), false);
+});
+
+test("every buff of the catalog (skills, items, the crafting kits) is recognised as itself at every shade (shade 15 shows nothing, so it equals none)", { skip: !have }, async () => {
+  const cat = await buffCatalog(D), all = [];
+  for (const e of [...cat.skills, ...cat.items]) all.push({ id: e.id, name: e.name, im: decode(D + e.icon.replace(/^\/data\//, "")), ox: e.placeX, oy: e.placeY });
+  const b2 = buildBank({ plate: bank.plate, shades: bank.shades, pics: all }), wrong = [];
+  for (const p of all) for (const k of [-1, 0, 4, 9, 14]) { const r = identify(renderLook(bank.plate, p, bank.shades, k), b2); if (r.group !== b2.groupOf.get(p.id) || r.k !== k) wrong.push(`${p.name} k${k} -> ${r.name} k${r.k}`); }
+  assert.deepEqual(wrong, []); assert.ok(all.length >= 90, String(all.length));
 });

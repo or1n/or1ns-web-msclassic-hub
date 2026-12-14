@@ -318,7 +318,9 @@ for (const p of state.presets) for (const b of p.buffs) if (!b.ref && b.icon) re
 // buffs learned before the mask existed: work out the icon's outline now, and cut the background off its saved picture
 // The item list has the Warrior and Speed Potion pictures the wrong way round (in the game Warrior Potion is the purple one,
 // Speed Potion the red one): fixed here for the list and for buffs added before.
-const ICON_SWAP = { "Warrior Potion": ["2002000", "2002004"], "Speed Potion": ["2002004", "2002000"] };
+// The two potions' pictures were once swapped here because the web sources had their ids mixed up. The game's own files are right (Warrior 2002000 purple,
+// Speed 2002004 red), so nothing is swapped any more; a buff saved with a swapped picture is repaired below once the game's list is loaded.
+const ICON_SWAP = {};
 const fixIcon = (name, icon) => { const f = ICON_SWAP[name]; return f && icon && String(icon).includes(f[0] + ".png") ? String(icon).replace(f[0] + ".png", f[1] + ".png") : icon; };
 const ownSrc = (icon) => (/^https?:\/\/(?:www\.)?(?:meowdb\.com|cdn\.meowdb\.com|maplestory\.io)\//.test(String(icon || "")) ? "/api/icon?src=" + encodeURIComponent(icon) : icon);   // old saved pictures go through the hub, which answers with the game extract
 for (const p of state.presets) for (const b of p.buffs) {
@@ -882,6 +884,16 @@ function iconIsBuff(b, x, y, w) {
   return c.bad < 3;                                                                                              // and only after 3 looks in a row, a second apart: never a flicker
 }
 // A browser with no hotkeys at all (its storage was cleared) gets the hub's copy: the hotkeys, and the buffs that were in the preset. Hotkeys set here are never overwritten.
+gameLooks().then((G) => {
+  if (!G) return; let fixed = 0;
+  for (const p of state.presets) for (const b of p.buffs) {
+    if (!/^(Warrior|Speed) Potion$/.test(b.name || "") || b.iconFix === 2) continue;
+    const e = entryOf(G, b); if (!e) continue;
+    b.icon = e.icon; b.gameId = e.id; b.iconFix = 2; fixed++;
+    if (!b.looks?.length) { b.ref = null; b.mask = null; refFromIcon(b); }                       // matched by its picture only: made again from the right one
+  }
+  if (fixed) { save(); drawBuffs(); banner(`Fixed the picture of ${fixed} potion${fixed > 1 ? "s" : ""}: Warrior is purple, Speed is red, as in the game files.`); }
+}).catch(() => {});
 async function restoreFromHub() {
   const hp = (await fetch("/api/buffwatch/prefs").then((r) => (r.ok ? r.json() : null)).catch(() => null))?.presets?.[0], p = preset();
   if (!hp?.buffs?.some((b) => b.hotkey) || p.buffs.some((b) => b.hotkey)) return;
