@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { decode } from "../png.mjs";
-import { buildBank, identify, renderLook, N } from "../../formulas/buff-icons.mjs";
+import { buildBank, identify, isThisBuff, renderLook, N } from "../../formulas/buff-icons.mjs";
 import { prepare, readCountdown, cellsFromRgb, digitCells } from "../../formulas/countdown.mjs";
 
 const HUB = fileURLToPath(new URL("../../", import.meta.url)), D = join(HUB, "data/"), REC = D + "buffwatch/recordings/";
@@ -25,10 +25,11 @@ for (const [dir, name, fixed] of tests) {
   const files = readdirSync(REC + dir).filter((f) => /^f\d+_[\d.]+s\.png$/.test(f)).sort().slice(0, fixed?.frames ?? 1e9), w = decode(REC + dir + "/" + files[0]).w, reach = Math.ceil((w / N) * 1.5);
   let off = fixed ? { e: 0, ox: fixed.ox, oy: fixed.oy } : { e: 1e9, ox: 0, oy: 0 };                                // the capture box is never exactly the icon: the shift that fits the first frames
   for (let ox = fixed ? 1 : -reach; ox <= (fixed ? 0 : reach); ox++) for (let oy = -reach; oy <= reach; oy++) { let e = 0; for (const f of files.slice(0, 3)) { const px = sample(decode(REC + dir + "/" + f), ox, oy); e += Math.min(...[-1, 0, 1, 2].map((k) => { const r = renderLook(plate, own, shades, k); let s = 0; for (let q = 0; q < N * N * 3; q++) s += Math.abs(px[q] - r[q]); return s; })); } if (e < off.e) off = { e, ox, oy }; }
-  let hit = 0, n = 0; const wrong = {}, ks = []; const step = Math.max(1, Math.floor(files.length / 40));
-  for (let i = 0; i < files.length; i += step) { const patch = sample(decode(REC + dir + "/" + files[i]), off.ox, off.oy, fixed?.scale), r = identify(patch, bank, digitCells(readCountdown(cellsFromRgb(patch), P), P)); n++; if (r.group === ownGroup) { hit++; ks.push(r.k); } else wrong[r.name] = (wrong[r.name] || 0) + 1; }
+  let hit = 0, n = 0, sure = 0, other = 0; const wrong = {}, ks = [], stranger = pics.find((p) => bank.groupOf.get(p.id) !== ownGroup && p.name === (name === "Haste" ? "Claw Booster" : "Haste")); const step = Math.max(1, Math.floor(files.length / 40));
+  for (let i = 0; i < files.length; i += step) { const patch = sample(decode(REC + dir + "/" + files[i]), off.ox, off.oy, fixed?.scale), r = identify(patch, bank, digitCells(readCountdown(cellsFromRgb(patch), P), P)); n++; if (r.group === ownGroup) { hit++; ks.push(r.k); } else wrong[r.name] = (wrong[r.name] || 0) + 1;
+    const ex = digitCells(readCountdown(cellsFromRgb(patch), P), P); if (isThisBuff(patch, bank, own.id, ex)) sure++; if (stranger && isThisBuff(patch, bank, stranger.id, ex)) other++; }
   let fall = 0; for (let i = 1; i < ks.length; i++) if (ks[i] <= ks[i - 1] + 1) fall++;
-  out.recordings[dir] = { buff: name, capture: w, offset: [off.ox, off.oy], identified: `${hit}/${n}`, mistakenFor: wrong, shadeFallsAsTimeRuns: `${fall}/${Math.max(0, ks.length - 1)}` };
-  console.log(name.padEnd(15), dir.slice(0, 15), "capture", w, "identified", `${hit}/${n}`, "shade falls", `${fall}/${Math.max(0, ks.length - 1)}`, JSON.stringify(wrong));
+  out.recordings[dir] = { buff: name, capture: w, offset: [off.ox, off.oy], identified: `${hit}/${n}`, confirmedAsItself: `${sure}/${n}`, wronglyConfirmedAs: { [stranger?.name ?? "-"]: `${other}/${n}` }, mistakenFor: wrong, shadeFallsAsTimeRuns: `${fall}/${Math.max(0, ks.length - 1)}` };
+  console.log(name.padEnd(15), dir.slice(0, 15), "capture", w, "identified", `${hit}/${n}`, "confirmed", `${sure}/${n}`, "wrongly confirmed as", stranger?.name, `${other}/${n}`, "shade falls", `${fall}/${Math.max(0, ks.length - 1)}`, JSON.stringify(wrong));
 }
 writeFileSync(D + "logs/icon-match-check.json", JSON.stringify(out, null, 1));

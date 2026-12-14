@@ -32,7 +32,7 @@ export function buildBank(assets) {
     if (!groups.has(key)) groups.set(key, { id: groups.size, names: [] }); const g = groups.get(key); g.names.push(pic.name);
     for (let k = -1; k < 16; k++) looks.push({ id: pic.id, name: pic.name, group: g.id, k, px: k === -1 ? base : renderLook(assets.plate, pic, assets.shades, k) });
   }
-  return { looks, groups: [...groups.values()] };
+  return { looks, groups: [...groups.values()], groupOf: new Map(looks.map((l) => [l.id, l.group])) };
 }
 
 
@@ -68,4 +68,16 @@ export function identifyTracked(patch, bank, exclude = null, prev = null, keep =
   const same = old && old.group !== best.group && old.err - best.err < keep && old.k <= prev.k + 1;
   const pick = same ? old : best, second = ranked.find((r) => r.group !== pick.group);
   return { ...pick, margin: second ? second.err - pick.err : Infinity, names: bank.groups[pick.group].names, kept: !!same };
+}
+
+/**
+ * Is this patch the buff with this id? Yes when that buff fits the patch about as well as the best buff of all (slack: how much worse it may fit, in mean
+ * colour difference; noise moves every buff's fit together, so the gap stays) and fits it at all (maxErr). A neighbour that slid into the slot, a look-alike or an
+ * empty slot is not it.
+ * Used by Buff Watch to confirm an icon it thinks it found, and to notice when it is gone.
+ */
+export function isThisBuff(patch, bank, id, exclude = null, slack = 2.5, maxErr = 80) {
+  const group = bank.groupOf.get(id); if (group == null) return true;                 // not a buff the game knows: no second opinion
+  const ranked = matchIcon(patch, bank, exclude), own = ranked.find((r) => r.group === group);
+  return !!own && own.err <= ranked[0].err + slack && own.err < maxErr;
 }

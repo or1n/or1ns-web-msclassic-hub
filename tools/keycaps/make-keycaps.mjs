@@ -55,7 +55,6 @@ function encode(w, h, rgba) {
 // ---- colours: the keyboard window's tiles are the game's own (UI/KeyBindings/backgrnd_keyboard.png); labels are recoloured ----
 const FILL = { red: [255, 34, 34], blue: [0, 153, 221] };
 const SPRITE_FILL = { red: [221, 85, 0], blue: [119, 204, 238] };   // the colours the label sprites are stored in
-const PANEL = [178, 186, 193];                                       // the window colour around the tiles (becomes transparent)
 const BG = join(HUB, "data/sprites/ui/KeyBindings/backgrnd_keyboard.png");
 // the keyboard window, row by row (top y of each row of keys, and the key on each tile from left to right)
 const alpha = (a, b) => [...Array(b.charCodeAt(0) - a.charCodeAt(0) + 1)].map((_, i) => String.fromCharCode(a.charCodeAt(0) + i));
@@ -128,10 +127,17 @@ const M = { l: 4, r: 4, t: 3, b: 6 };
 function cutTile(f) {
   const W = f.w + M.l + M.r, Ht = f.h + M.t + M.b, px = new Uint8Array(W * Ht * 4);
   for (let y = 0; y < Ht; y++) for (let x = 0; x < W; x++) {
-    const si = ((f.y - M.t + y) * bg.w + (f.x - M.l + x)) * 4, di = (y * W + x) * 4, p = bg.rgba.subarray(si, si + 3);
-    if (p[0] === PANEL[0] && p[1] === PANEL[1] && p[2] === PANEL[2]) continue;   // outside the key: transparent
-    px.set([p[0], p[1], p[2], 255], di);
+    const si = ((f.y - M.t + y) * bg.w + (f.x - M.l + x)) * 4, di = (y * W + x) * 4;
+    px.set([bg.rgba[si], bg.rgba[si + 1], bg.rgba[si + 2], 255], di);
   }
+  // the key's real silhouette: what the dark rim closes in. Everything outside it (the window colour, the corners the rim cuts off, and the next key's rim) is flooded from the
+  // edge of the tile across anything that is not rim and made transparent, so the outline added later follows the rounded rim and the shadow band, not the tile's box.
+  const isRim = (x, y) => { const i = (y * W + x) * 4; return Math.abs(px[i] - 88) + Math.abs(px[i + 1] - 94) + Math.abs(px[i + 2] - 109) <= 24; };
+  const out = new Uint8Array(W * Ht), stack = [];
+  const seed = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < Ht && !out[y * W + x] && !isRim(x, y)) { out[y * W + x] = 1; stack.push(x, y); } };
+  for (let x = 0; x < W; x++) { seed(x, 0); seed(x, Ht - 1); } for (let y = 0; y < Ht; y++) { seed(0, y); seed(W - 1, y); }
+  while (stack.length) { const y = stack.pop(), x = stack.pop(); seed(x - 1, y); seed(x + 1, y); seed(x, y - 1); seed(x, y + 1); }
+  for (let k = 0; k < W * Ht; k++) if (out[k]) px[k * 4 + 3] = 0;
   return { W, H: Ht, px };
 }
 function paste1x(t, L, colour, ox, oy) {                             // the label on the tile, layer by layer, at 1x
@@ -162,11 +168,11 @@ function scaleLabel(L, S) {
   for (const k of ["fill", "white", "grey", "shadow"]) { out[k] = new Float32Array(out.w * out.h); for (let y = 0; y < out.h; y++) for (let x = 0; x < out.w; x++) out[k][y * out.w + x] = L[k][((y / S) | 0) * L.w + ((x / S) | 0)]; }
   return out;
 }
-/** One darker pixel all round the key's shape (the clipped corners stay round): the outline follows the sprite, not a box. */
+/** One darker pixel all round the key's real shape (rounded corners, shadow band included), diagonals too so the ring has no gaps: the outline follows the key, not a box. */
 function outline(t) {
   const W2 = t.W + 2, H2 = t.H + 2, px = new Uint8Array(W2 * H2 * 4), at = (x, y) => (x < 0 || y < 0 || x >= t.W || y >= t.H ? 0 : t.px[(y * t.W + x) * 4 + 3]);
   for (let y = 0; y < t.H; y++) for (let x = 0; x < t.W; x++) px.set(t.px.subarray((y * t.W + x) * 4, (y * t.W + x) * 4 + 4), ((y + 1) * W2 + x + 1) * 4);
-  for (let y = -1; y <= t.H; y++) for (let x = -1; x <= t.W; x++) if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1))) px.set([...OUTLINE, 255], ((y + 1) * W2 + x + 1) * 4);
+  for (let y = -1; y <= t.H; y++) for (let x = -1; x <= t.W; x++) if (!at(x, y) && (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) || at(x - 1, y - 1) || at(x + 1, y - 1) || at(x - 1, y + 1) || at(x + 1, y + 1))) px.set([...OUTLINE, 255], ((y + 1) * W2 + x + 1) * 4);
   return { W: W2, H: H2, px };
 }
 

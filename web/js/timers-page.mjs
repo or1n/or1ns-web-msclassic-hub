@@ -3,8 +3,9 @@ import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
-import { prepare as prepareCountdown, readCountdown } from "/formulas/countdown.mjs";
-import { gameLooks, entryOf, templatesOf } from "/hub/js/game-looks.mjs";
+import { prepare as prepareCountdown, readCountdown, cellsFromRgb, digitCells } from "/formulas/countdown.mjs";
+import { gameLooks, entryOf, templatesOf, gameBank } from "/hub/js/game-looks.mjs";
+import { isThisBuff } from "/formulas/buff-icons.mjs";
 import { capUrl, capsReady } from "/hub/overlay-render.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
@@ -757,6 +758,7 @@ function checkBuff(b, i) {
       if ((!hit || hit.s < MATCH) && !near) { const r = rowSearch(tpls, i); if (r && r.s >= MATCH) hit = r; }
       if (!hit || hit.s < MATCH) { if (Date.now() - (lastSearch[i] || 0) >= 200 || !near) { lastSearch[i] = Date.now(); const r = rowSearch(tpls, i); hit = r && r.s >= MATCH ? r : searchTpl(tpls); } }
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
+      if (hit && hit.s >= MATCH && !iconIsBuff(b, hit.x, hit.y, b.tplW)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };   // another icon, not this buff
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
         pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (hit.s >= .9) learn(tpls[hit.k], hit.x, hit.y); if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
@@ -764,7 +766,7 @@ function checkBuff(b, i) {
         const left = tpls[hit.k].left, rd = digRead(b, hit.x, hit.y, b.tplW);
         const t = rd || (left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) });
         if (t.secs != null && b.countAt && t.secs <= b.countAt && t.secs !== lastSec[i]) { lastSec[i] = t.secs; countdownStep(b, t.secs); }
-        setStatus(i, "on", (t.secs != null ? `${t.secs} s` : `${t.mins} min`) + ` · ${Math.round(hit.s * 100)}%`);
+        setStatus(i, "on", (t.secs != null ? `~${t.secs} s` : `~${t.mins} min`) + ` · ${Math.round(hit.s * 100)}%`);   // the time is an indication only: up or gone is decided by the icon
         was[i] = true;
         followSure(b, i, hit, tpls);
       } else if (followOn(b, i)) {
@@ -852,6 +854,21 @@ function digRead(b, x, y, w) {
   if (c && now - c.at < 500 && c.x === x && c.y === y) return c.r;
   const r = digRead0(b, x, y, w); DIGC[b.name] = { at: now, x, y, r }; return r;
 }
+// Is the icon at this spot really this buff? Checked against the game's own pictures (frame, picture, shade), once a second per buff, with the
+// countdown digits left out: a look-alike, a neighbour that slid into the freed slot or an empty slot is not it. Only for icons at the game's
+// normal size (32 to 36 px); anything else, or a buff the game does not list, is not second-guessed. The digits never decide this.
+let GL = null, BANK = null;
+gameLooks().then(async (G) => { if (G) { BANK = await gameBank(G); GL = G; } }).catch(() => {});
+const VER = {};
+function iconIsBuff(b, x, y, w) {
+  if (!GL || !BANK || w < 32 || w > 36 || !NG) return true;
+  const c = VER[b.name], now = performance.now(); if (c && c.x === x && c.y === y && now - c.at < 1000) return c.ok;
+  const e = entryOf(GL, b); if (!e) return true;
+  const g = livePatch(x, y, w).g, off = (w - 32) >> 1, patch = new Float32Array(32 * 32 * 3);
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const q = ((j + off) * w + i + off) * 3, o = (j * 32 + i) * 3; patch[o] = g[q]; patch[o + 1] = g[q + 1]; patch[o + 2] = g[q + 2]; }
+  const ex = CDT ? digitCells(readCountdown(cellsFromRgb(patch), CDT), CDT) : null, ok = isThisBuff(patch, BANK, e.id, ex);
+  VER[b.name] = { x, y, at: now, ok }; if (!ok) perf.rejected = (perf.rejected || 0) + 1; return ok;
+}
 // The game's own countdown digits (data/game/countdown-digits.json, made from the recordings by tools/countdown): no recording by the player.
 // They are read first; the glyphs learned on this PC below stay as the second way. Icons of 32 to 36 px (the game at its normal size).
 let CDT = null;
@@ -920,13 +937,13 @@ function followOn(b, i) {
   }
   // the spot followed must still look like this buff (its icon without the numbers): following only its own last picture kept an
   // emptied spot "up" for a long time after the buff was gone or the watched area changed
-  const raw = TPL[b.name], tp = raw && b.tplW ? atSize(b.name, raw, w) : null, idOk = !tp || (best.s >= .85 && idAt(tp[Math.min(tp.length - 1, lastK[i] || 0)], best.x, best.y, tp[0]) >= MATCH * .85);
+  const raw = TPL[b.name], tp = raw && b.tplW ? atSize(b.name, raw, w) : null, idOk = (!tp || (best.s >= .85 && idAt(tp[Math.min(tp.length - 1, lastK[i] || 0)], best.x, best.y, tp[0]) >= MATCH * .85)) && iconIsBuff(b, best.x, best.y, w);
   if (best.s >= .85 && idOk && !Object.entries(pos).some(([j, p]) => +j !== i && p && Math.abs(p.x - best.x) < w / 2 && Math.abs(p.y - best.y) < w / 2)) {
     trkUpdate(t, best.x, best.y); pos[i] = { x: best.x, y: best.y }; seenAt[i] = now; if (!was[i]) upSince[i] = now; was[i] = true; window.__lastSeen = now; endAlert(i);
     const dur = b.liveDur || b.duration || 0, left = t.fresh && dur ? dur - (now - t.firstAt) / 1000 : t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null;
     const rd = digRead(b, best.x, best.y, w);
-    if (rd) { setStatus(i, "on", (rd.secs != null ? `${rd.secs} s` : `${rd.mins} min`) + " · following"); return true; }
-    setStatus(i, "on", (left == null ? "up" : left < 60 ? `${Math.max(1, Math.round(left))} s` : `${Math.floor(left / 60)} min`) + " · following");
+    if (rd) { setStatus(i, "on", (rd.secs != null ? `~${rd.secs} s` : `~${rd.mins} min`) + " · following"); return true; }
+    setStatus(i, "on", (left == null ? "up" : left < 60 ? `~${Math.max(1, Math.round(left))} s` : `~${Math.floor(left / 60)} min`) + " · following");
     return true;
   }
   /* a fade over it: a map change, keep it as if seen. Otherwise gone at once after two looks in a row with other content there

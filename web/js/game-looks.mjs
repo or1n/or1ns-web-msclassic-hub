@@ -1,7 +1,7 @@
 // Buff looks from the game's own pictures, for Buff Watch: every buff of the beginner and the 1st and 2nd jobs, and the buff items, is
 // known without a recording. The hub lists them (/api/buffs/catalog: skill id, name, job, durations, picture); each is drawn the way the game
 // draws it (frame, picture, shade 0..15, see formulas/buff-icons.mjs) and handed to the watcher as templates, like a recorded frame.
-import { renderLook, N } from "/formulas/buff-icons.mjs";
+import { renderLook, buildBank, N } from "/formulas/buff-icons.mjs";
 
 let loading = null;
 const rgbaOf = (url) => new Promise((res) => {
@@ -36,4 +36,13 @@ export async function templatesOf(G, e, duration) {
     out.push({ f: `game-${k}`, t: out.length, left: k < 0 ? dur : dur * (k + 1) / 16, w: N, g: px, m, src: null, game: true });
   }
   return out;
+}
+
+/** Every buff of the catalog at every shade, to tell which buff an icon is (formulas/buff-icons.mjs). Built once. */
+export function gameBank(G) {
+  G.bank ??= (async () => {
+    const pics = []; for (const e of [...G.cat.skills, ...G.cat.items]) { let p = G.pics.get(e.id); if (!p) { const im = await rgbaOf(e.icon); if (!im) continue; G.pics.set(e.id, p = { im, ox: e.placeX, oy: e.placeY }); } pics.push({ id: e.id, name: e.name, im: p.im, ox: p.ox, oy: p.oy }); }
+    return buildBank({ plate: G.plate, shades: G.shades, pics });
+  })();
+  return G.bank;
 }

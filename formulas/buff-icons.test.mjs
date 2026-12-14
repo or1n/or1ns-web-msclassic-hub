@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { decode } from "../tools/png.mjs";
-import { buildBank, identify, identifyTracked, renderLook, N } from "./buff-icons.mjs";
+import { buildBank, identify, identifyTracked, isThisBuff, renderLook, N } from "./buff-icons.mjs";
 import { prepare, readCountdown, cellsFromRgb, digitCells } from "./countdown.mjs";
 
 const D = fileURLToPath(new URL("../data/", import.meta.url));
@@ -54,4 +54,14 @@ test("an icon stays the same buff over a run: a near tie does not switch it, a c
   for (let i = 0; i < mix.length; i++) mix[i] = mix[i] * 0.46 + sp[i] * 0.54;
   assert.equal(identifyTracked(mix, bank, null, prev, 30).name, "Warrior Potion");
   assert.equal(identifyTracked(renderLook(bank.plate, b, bank.shades, 7), bank, null, prev).name, "Speed Potion");
+});
+
+test("a patch is the buff it shows, not a look-alike, a neighbour or an empty slot", { skip: !have }, () => {
+  const by = (n) => pics.find((x) => x.name === n), haste = by("Haste"), claw = by("Claw Booster"), warrior = by("Warrior Potion"), speed = by("Speed Potion");
+  assert.equal(isThisBuff(renderLook(bank.plate, haste, bank.shades, 6), bank, haste.id), true);
+  assert.equal(isThisBuff(renderLook(bank.plate, claw, bank.shades, 6), bank, haste.id), false);          // a neighbour slid into the slot
+  assert.equal(isThisBuff(renderLook(bank.plate, speed, bank.shades, 3), bank, warrior.id), false);        // the other potion: same bottle, another colour
+  assert.equal(isThisBuff(renderLook(bank.plate, warrior, bank.shades, 3), bank, warrior.id), true);
+  const empty = new Float32Array(N * N * 3).fill(40);                                                       // a dark empty slot
+  assert.equal(isThisBuff(empty, bank, haste.id), false);
 });
