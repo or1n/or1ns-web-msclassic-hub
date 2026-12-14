@@ -2,6 +2,7 @@ import { initShell } from "/shared/js/shell.mjs";
 import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
+import { workerUrl } from "/shared/js/worker-url.mjs";
 enableCollapse();
 import { ALL_JOBS } from "/formulas/jobs.mjs";
 initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
@@ -1101,7 +1102,14 @@ function pushState() {
 // Chrome slows timers in background tabs to about once a minute, which stalled watching and the BWatcher heartbeat.
 // A worker's timer is not slowed, so it drives both.
 const bgTimer = (() => {
-  const w = new Worker("/hub/tick-worker.js");
+  let w;
+  try { w = new Worker(workerUrl("/hub/tick-worker.js")); }
+  catch (e) {
+    // no worker (blocked or unsupported): fall back to plain timers so the rest of the page still starts
+    console.error("Background timer worker not started:", e);
+    const t = {};
+    return { every(fn, ms) { const id = setInterval(fn, ms); t[id] = 1; return id; }, stop(id) { clearInterval(id); delete t[id]; } };
+  }
   const fns = {}; let n = 0; w.onmessage = (e) => fns[e.data]?.();
   return { every(fn, ms) { const id = ++n; fns[id] = fn; w.postMessage({ id, ms }); return id; }, stop(id) { if (id) { w.postMessage({ id, stop: true }); delete fns[id]; } } };
 })();
