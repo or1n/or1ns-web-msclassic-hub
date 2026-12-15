@@ -29,7 +29,7 @@ import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
 import { routeMarket } from "./routes-market.mjs";
-import { snapshot, snapshotDue } from "./lib/backup.mjs";
+import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof } from "./lib/backup.mjs";
 import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
@@ -62,7 +62,9 @@ const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 const db = openDb(join(DATA, "msclassic.db"));
 { // B5: a full snapshot once a day (2 minutes after start, then daily); the newest 7 are kept in data/backups
   const BACKUPS = join(DATA, "backups");
-  const take = () => { try { if (snapshotDue(BACKUPS)) console.log(`[db] snapshot ${snapshot(db, BACKUPS)}`); } catch (e) { console.error("[db] snapshot failed:", e.message); } };
+  const PROOF = join(DATA, "logs", "restore-check.json");
+  const prove = () => { try { const s = autoSnapshots(BACKUPS)[0]; if (s) { const r = recordRestoreCheck(s.file, PROOF); console.log(`[db] restore check ${r.ok ? "ok" : "FAILED"} (${s.file.split(/[\\/]/).pop()})`); } } catch (e) { console.error("[db] restore check failed:", e.message); } };
+  const take = () => { try { if (snapshotDue(BACKUPS)) { console.log(`[db] snapshot ${snapshot(db, BACKUPS)}`); prove(); } else if (!restoreProof(PROOF).ok) prove(); } catch (e) { console.error("[db] snapshot failed:", e.message); } };
   setTimeout(take, 120e3).unref();
   setInterval(take, 3600e3).unref();   // checks hourly, snapshots when the newest is a day old
 }
