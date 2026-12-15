@@ -1,0 +1,143 @@
+import { initShell } from "/shared/js/shell.mjs";
+import { html, svg, nothing, draw, ref } from "/shared/js/view.mjs";
+import { workerUrl } from "/shared/js/worker-url.mjs";
+import { createTracker, short, duration } from "/formulas/exp.mjs";
+import { createCapture, ticker } from "/hub/js/capture.mjs";
+
+initShell({ appId: "vitals", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads HP, MP and EXP from the status bar of the window you share. Nothing is sent to the game; the numbers stay on this computer." } });
+
+const KEY = "msclassic.vitals.v1", WINDOWS = [[60_000, "1 min"], [300_000, "5 min"], [900_000, "15 min"], [3_600_000, "1 hour"]];
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const saved = load();
+const S = { sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: saved.windowMs || 300_000, sprites: saved.sprites !== false, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
+const tracker = createTracker({ windowMs: S.windowMs }); tracker.restore(saved.tracker);
+const cap = createCapture();
+let fonts = null, worker = null, busy = false, id = 0, lastScan = 0, lastGrab = null, lastPost = 0;
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ windowMs: S.windowMs, sprites: S.sprites, tracker: tracker.snapshot() })); } catch { /* storage full: the session just is not kept */ } };
+
+// ---- reading
+async function boot() {
+  try {
+    const r = await fetch("/data/game/vitals-fonts.json"); if (!r.ok) throw new Error("fonts " + r.status); fonts = await r.json();
+    worker = new Worker(workerUrl("/hub/vitals-worker.js"), { type: "module" });
+    worker.onmessage = onWorker; worker.onerror = (e) => { S.error = "Reader failed: " + (e.message || "unknown"); busy = false; render(); };
+    worker.postMessage({ type: "init", fonts });
+    await Promise.all(Object.values(fonts.fonts).map((f) => new Promise((res) => { const im = new Image(); im.onload = () => { f.img = im; res(); }; im.onerror = res; im.src = f.atlas; })));
+  } catch (e) { S.error = "Could not load the game fonts: " + e.message; }
+  render();
+}
+function onWorker(e) {
+  const m = e.data;
+  if (m.type === "ready") { S.ready = true; return render(); }
+  busy = false;
+  if (m.type === "scan") {
+    S.scanMs = m.ms; S.lines = m.lines;
+    if (m.vitals.hp || m.vitals.mp || m.vitals.exp) { S.boxes = m.boxes; S.tol = m.tolerance; S.misses = 0; apply(m.vitals); S.status = "Reading"; } else S.status = "Looking for the status bar…";
+  } else if (m.type === "read") {
+    S.readMs = m.ms; const any = m.vitals.hp || m.vitals.mp || m.vitals.exp;
+    if (any) { S.misses = 0; apply(m.vitals); } else if (++S.misses >= 12) { S.boxes = null; S.status = "Lost the bar, looking again…"; }
+  }
+  render();
+}
+function apply(v) {
+  const now = Date.now(); S.lastSeen = now;
+  if (v.hp && v.hp.max > 0 && v.hp.cur <= v.hp.max) S.hp = v.hp;
+  if (v.mp && v.mp.max > 0 && v.mp.cur <= v.mp.max) S.mp = v.mp;
+  if (v.exp) { S.exp = v.exp; tracker.push({ t: now, exp: v.exp.cur, pct: v.exp.pct }); }
+}
+function step() {
+  if (!cap.active || !worker || !S.ready || busy) return;
+  const now = performance.now();
+  if (!S.boxes && now - lastScan < 1500) return;
+  const g = cap.grab(0.4); if (!g) return; lastGrab = g; busy = true; id++;
+  if (!S.boxes) { lastScan = now; worker.postMessage({ type: "scan", id, rgba: g.rgba, w: g.w, h: g.h }, [g.rgba]); }
+  else worker.postMessage({ type: "read", id, rgba: g.rgba, w: g.w, h: g.h, boxes: S.boxes }, [g.rgba]);
+}
+function everySecond() {
+  S.stats = tracker.stats(Date.now()); S.series = tracker.series(160);
+  if (S.exp && Date.now() - S.lastSeen > 5000 && cap.active) S.status = "No reading for 5 s (is the status bar visible?)";
+  if (Date.now() - lastPost > 900) { lastPost = Date.now(); post(); }
+  persist(); render();
+}
+function post() {
+  fetch("/api/vitals/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sharing: cap.active, hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) }).catch(() => {});
+}
+
+// ---- actions
+async function share() {
+  S.error = "";
+  try { const sz = await cap.start(() => { S.sharing = false; S.status = "Sharing stopped"; S.boxes = null; render(); }); S.sharing = true; S.status = "Looking for the status bar…"; S.boxes = null; S.misses = 0; lastScan = 0; S.size = sz; }
+  catch (e) { S.error = e.name === "NotAllowedError" ? "Sharing was cancelled." : "Could not share: " + e.message; }
+  render();
+}
+function stop() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
+function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
+function findAgain() { S.boxes = null; S.misses = 0; lastScan = 0; S.status = "Looking for the status bar…"; render(); }
+function csv() {
+  const rows = ["seconds,gained_exp"].concat(tracker.snapshot().samples.map((p, i, a) => `${Math.round((p.t - a[0].t) / 1000)},${p.g}`));
+  const url = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })), a = document.createElement("a"); a.href = url; a.download = "exp-session.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---- drawing
+/** A number in the game's own pixel font, whole-number scale, no smoothing. */
+function sprite(text, fontName, scale) {
+  const f = fonts?.fonts?.[fontName];
+  const paint = (cv) => {
+    if (!cv || !f?.img) return; const by = new Map(f.glyphs.map((g) => [g.ch, g])); let w = 0; for (const c of text) w += by.get(c)?.w || 0;
+    cv.width = Math.max(1, w * scale); cv.height = f.height * scale; const cx = cv.getContext("2d"); cx.imageSmoothingEnabled = false; cx.clearRect(0, 0, cv.width, cv.height);
+    /* a glyph's picture sits at the top of its cell in the atlas; oy is where the game puts it */ let x = 0; for (const c of text) { const g = by.get(c); if (!g) continue; cx.drawImage(f.img, g.atlasX, 0, g.w, g.h, x * scale, (g.oy || 0) * scale, g.w * scale, g.h * scale); x += g.w; }
+  };
+  return html`<canvas class="sprite" role="img" aria-label=${text} ${ref(paint)}></canvas>`;
+}
+const num = (n) => (n == null ? "—" : Math.round(n).toLocaleString("en-US"));
+function bar(kind, name, cur, max, pct, font) {
+  const p = pct ?? (max ? (cur / max) * 100 : 0), text = max != null ? `${cur}/${max}` : `${cur}`;
+  return html`<div class="bar bar--${kind}"><div class="bar__top"><span class="bar__name">${name}</span>
+    ${S.sprites && fonts ? sprite(text, font, 2) : html`<span class="num">${max != null ? `${num(cur)} / ${num(max)}` : num(cur)}</span>`}
+    <span class="num">${p.toFixed(max != null ? 0 : 2)}%</span></div>
+    <div class="bar__track" role="progressbar" aria-label=${name} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(p)}><div class="bar__fill" style="width:100%;transform:scaleX(${Math.min(1, p / 100)})"></div></div></div>`;
+}
+function spark() {
+  const a = S.series; if (a.length < 2) return html`<p class="note">The chart starts once EXP has changed.</p>`;
+  const t0 = a[0].t, tn = a[a.length - 1].t - t0 || 1, gm = a[a.length - 1].g || 1;
+  const d = a.map((p, i) => `${i ? "L" : "M"}${(((p.t - t0) / tn) * 300).toFixed(1)} ${(58 - (p.g / gm) * 54).toFixed(1)}`).join("");
+  return html`<svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="EXP gained over the session">${svg`<path d=${d}></path>`}</svg>`;
+}
+function preview() {
+  const paint = (cv) => { if (!cv || !lastGrab) return; const c = cap.canvas; cv.width = c.width; cv.height = c.height; const cx = cv.getContext("2d"); cx.imageSmoothingEnabled = false; cx.drawImage(c, 0, 0);
+    cx.lineWidth = 1; for (const [k, col] of [["hp", "#e5484d"], ["mp", "#3b82f6"], ["exp", "#e8b930"]]) { const b = S.boxes?.[k]?.box; if (b) { cx.strokeStyle = col; cx.strokeRect(b.x - 1.5, b.y - 1.5, b.w + 3, b.h + 3); } } };
+  return html`<div class="prev"><canvas aria-label="The part of the screen being read" ${ref(paint)}></canvas><p class="note">Coloured boxes show where HP, MP and EXP were found.</p></div>`;
+}
+function view() {
+  const st = S.stats, live = cap.active;
+  const top = html`<section class="card"><div class="row"><div><span class="dot ${S.boxes ? "on" : live ? "warn" : ""}"></span><span role="status">${S.status}</span>
+      ${S.size ? html`<span class="note"> · ${S.size.w}×${S.size.h}${S.scanMs != null ? ` · scan ${S.scanMs.toFixed(0)} ms` : ""}${S.readMs != null ? ` · read ${S.readMs.toFixed(0)} ms` : ""}</span>` : nothing}</div>
+    <div class="row">${live ? html`<button @click=${findAgain}>Find again</button><button @click=${stop}>Stop</button>` : html`<button class="primary" @click=${share} ?disabled=${!S.ready}>Share the game window</button>`}</div></div>
+    ${S.error ? html`<p class="err" role="alert">${S.error}</p>` : nothing}</section>`;
+  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="card empty"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>`;
+  return html`${top}
+  <section class="card" aria-label="HP, MP and EXP">
+    ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}
+    ${S.mp ? bar("mp", "MP", S.mp.cur, S.mp.max, null, "mainbar-gauge") : nothing}
+    ${S.exp ? bar("xp", "EXP", S.exp.cur, null, S.exp.pct, "mainbar-exp") : html`<p class="note">EXP not found yet.</p>`}
+    <label class="opt"><input type="checkbox" .checked=${S.sprites} @change=${(e) => { S.sprites = e.target.checked; persist(); render(); }}> Show numbers in the game's font</label>
+  </section>
+  <section class="card" aria-label="EXP rate"><div class="row"><h2>EXP rate</h2><div class="row">
+      <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +e.target.value; tracker.setWindow(S.windowMs); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
+      <button @click=${resetSession}>Reset session</button><button @click=${csv} ?disabled=${!st || !st.gained}>Export CSV</button></div></div>
+    <dl class="stats" aria-live="polite">
+      <div><dt>Per hour</dt><dd>${short(st?.perHour)}<br><small>session ${short(st?.perHourSession)}</small></dd></div>
+      <div><dt>Time to level</dt><dd>${duration(st?.etaMs)}<br><small>${st?.etaAt ? "at " + new Date(st.etaAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "needs a minute of data"}</small></dd></div>
+      <div><dt>Gained</dt><dd>${num(st?.gained)}<br><small>in ${duration(st?.elapsedMs)}</small></dd></div>
+      <div><dt>Left in level</dt><dd>${num(st?.remaining)}<br><small>of ${num(st?.levelSize)}</small></dd></div>
+      <div><dt>Level-ups</dt><dd>${st?.levelUps ?? 0}</dd></div>
+      <div><dt>Lost (deaths)</dt><dd>${num(st?.lost)}</dd></div>
+    </dl>${spark()}</section>
+  ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>` : nothing}`;
+}
+const app = document.getElementById("app");
+function render() { draw(view(), app); }
+
+window.addEventListener("error", (e) => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ app: "vitals", msg: String(e.message) }) }).catch(() => {}));
+boot(); render();
+ticker(step, 250); ticker(everySecond, 1000);

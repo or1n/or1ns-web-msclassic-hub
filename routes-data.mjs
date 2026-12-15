@@ -18,6 +18,7 @@ let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
 let buffState = { at: 0, seq: 0 }, buffCmd = { id: 0, cmd: "", i: null, at: 0 };
 const buffClients = new Set();
 let lastSavedList = "";
+let vitalsState = { at: 0, sharing: false, hp: null, mp: null, exp: null, stats: {} };
 const stateOut = () => ({ ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
 function broadcast(who, event, data) {
   const line = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -144,6 +145,18 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
     return send(req, res, 200, { ok: true });
+  }
+  // HP, MP and EXP as the Vitals page reads them from the game window: the newest reading and the EXP numbers, kept for an overlay or another app to read.
+  if (p === "/api/vitals/state") {
+    if (req.method === "GET") return send(req, res, 200, { ...vitalsState, age: vitalsState.at ? Date.now() - vitalsState.at : null });
+    if (req.method === "POST") {
+      const body = parseJsonSafe(await readBody(req, 20_000)), n = (v, hi = 1e15) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Math.max(0, Math.min(hi, Number(v))) : null);
+      const bar = (b) => (b && n(b.max) ? { cur: n(b.cur), max: n(b.max), pct: Math.round((Math.min(b.cur, b.max) / b.max) * 1000) / 10 } : null);
+      const e = body?.exp, st = body?.stats || {};
+      vitalsState = { at: Date.now(), sharing: !!body?.sharing, hp: bar(body?.hp), mp: bar(body?.mp), exp: e && n(e.cur) != null ? { cur: n(e.cur), pct: n(e.pct, 100) } : null,
+        stats: { gained: n(st.gained), lost: n(st.lost), perHour: n(st.perHour), perHourSession: n(st.perHourSession), remaining: n(st.remaining), etaMs: n(st.etaMs, 1e12), levelSize: n(st.levelSize), levelUps: n(st.levelUps, 1e4), elapsedMs: n(st.elapsedMs, 1e12) } };
+      return send(req, res, 200, { ok: true });
+    }
   }
   // A trace of every up / not up / gone flip: the watched-area picture at that moment and what the page thought, so a wrong flip can be looked at afterwards.
   if (req.method === "POST" && p === "/api/buffwatch/trace") {
