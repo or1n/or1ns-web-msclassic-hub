@@ -86,8 +86,9 @@ const PORT = Number(process.env.PORT) || suitePort("msclassic");
 const HOST = suiteHost();
 // Browser pages that may call the hub from this PC: the three suites only (from shared/apps.json), not any local port.
 const SUITE_ORIGINS = new Set(["msclassic", "personal", "monoframe"].flatMap(suiteOrigins));
-// MSC_EXTENSION_IDS (comma list) pins the extension; unset, any extension is allowed (an unpacked extension's id depends on its folder).
-const EXTENSION_IDS = new Set((process.env.MSC_EXTENSION_IDS || "").split(",").map((s) => s.trim()).filter(Boolean));
+// Only these extensions may call the hub (G4). The built-in id is MSClassic Market Export loaded unpacked from
+// msclassic/apps/chrome-extensions/msclassic-market (an unpacked id follows the folder path: if the id changes, add it in MSC_EXTENSION_IDS, comma list).
+const EXTENSION_IDS = new Set(["fnpfhjijmfndeijgpllfjjjoihepbcoi", ...(process.env.MSC_EXTENSION_IDS || "").split(",").map((s) => s.trim()).filter(Boolean)]);
 const MAX_BODY = 16 * 1024 * 1024;
 
 const TYPES = {
@@ -101,7 +102,7 @@ const TYPES = {
 function allowedOrigin(origin) {
   if (!origin) return null;
   if (["https://cozy.markets", "https://meso.watch", "https://meowdb.com", "https://cdn.meowdb.com", "https://kerning.gg", "https://msclassicfashion.com", "https://henesys.gg", "https://www.g2g.com"].includes(origin)) return origin;
-  if (origin.startsWith("chrome-extension://")) return !EXTENSION_IDS.size || EXTENSION_IDS.has(origin.slice(19)) ? origin : null;
+  if (origin.startsWith("chrome-extension://")) return EXTENSION_IDS.has(origin.slice(19)) ? origin : null;
   return SUITE_ORIGINS.has(origin) ? origin : null;
 }
 
