@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
 import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
+import { readFileSync } from "node:fs";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +39,7 @@ import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
+import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
@@ -64,19 +66,27 @@ const db = openDb(join(DATA, "msclassic.db"));
   setTimeout(take, 120e3).unref();
   setInterval(take, 3600e3).unref();   // checks hourly, snapshots when the newest is a day old
 }
-try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`items moved to their cozy.markets id: ${rl.moved}, merged: ${rl.merged}`); } catch (e) { console.error("relink to cozy ids failed:", e.message); }
+// G11: the heavy passes below run at start only when due (new hub version, an hour since the last run, or MSC_BOOT_JOBS=force); the tray restarts the hub on any file change
+const BOOT_FILE = join(DATA, "boot-jobs.json"), BOOT_VERSION = readFileSync(join(HERE, "VERSION"), "utf8").trim();
+const bootDue = (/** @type {string} */ name) => bootJobDue(BOOT_FILE, name, { version: BOOT_VERSION });
+if (bootDue("relink-cozy")) {
+  try { const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) console.log(`items moved to their cozy.markets id: ${rl.moved}, merged: ${rl.merged}`); bootJobDone(BOOT_FILE, "relink-cozy", { version: BOOT_VERSION }); } catch (e) { console.error("relink to cozy ids failed:", e.message); }
+}
 // The real Classic item id for every item (meowdb icon id, else kerning.gg by name) and each site's id for it (item_ids)
 // The game client's own data (data/game, from tools/wz): imported when the files are newer than the last import; then every hub item
 // is linked to its game item (duplicates merged, missing items made, item_stats linked, one item per game id)
+let gameImported = false;
 try {
   const c = importGameIfNewer(db, join(DATA, "game"), { iconDir: join(DATA, "icons", "game") });
+  if (c) gameImported = true;
   if (c) console.log(`[game] imported: ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}`);
 } catch (e) { console.error("[game] import failed:", e.message); }
-try {
+if (gameImported || bootDue("link-game")) try {
   const r = linkGame(db, { fixGameIds }), g = r.fix;
   if (g && g.changed + g.cleared + g.moved + g.dropped + g.icons) console.log(`[db] game ids: ${g.set} set, ${g.changed} corrected, ${g.cleared} cleared; meso.watch rows moved ${g.moved}, dropped ${g.dropped}; icons reset ${g.icons}`);
   if (r.merged.merged.length + r.created.created) console.log(`[game] duplicates merged ${r.merged.merged.length}; hub items made for game items ${r.created.created}`);
   if (r.merged.ambiguous.length || !r.guards.unique) console.warn(`[game] needs a look: ${r.merged.ambiguous.length} ambiguous game ids${r.guards.unique ? "" : "; " + r.guards.why}`);
+  bootJobDone(BOOT_FILE, "link-game", { version: BOOT_VERSION });
 } catch (e) { console.error("[db] game id fix failed:", e.message); }
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (/** @type {string} */ m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });

@@ -52,3 +52,5 @@ data/feedback-queue/
 /data/game/
 /data/icons/game/
 /data/sprites/
+/data/boot-jobs.json
+/data/boot-jobs.json.tmp
