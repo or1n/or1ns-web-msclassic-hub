@@ -29,5 +29,6 @@ table rate_limits(id INTEGER PK1, host TEXT NOT NULL, path TEXT, wait_ms INTEGER
 table rules(id TEXT PK1, json TEXT NOT NULL, enabled INTEGER NOT NULL, updated_at TEXT NOT NULL)
 table sales(id INTEGER PK1, item_id INTEGER NOT NULL, sold_at TEXT NOT NULL, price INTEGER NOT NULL, qty INTEGER, shop TEXT, shop_title TEXT, channel INTEGER, room INTEGER, map_name TEXT, stats_json TEXT, captured_at TEXT NOT NULL, sig TEXT NOT NULL)
 table scans(id INTEGER PK1, item_id INTEGER NOT NULL, window_label TEXT NOT NULL, window_seconds INTEGER, captured_at TEXT NOT NULL, source TEXT, raw_file TEXT, listing_count INTEGER NOT NULL, filter_json TEXT)
+table schema_migrations(name TEXT PK1, applied_at TEXT NOT NULL)
 table sold_points(id INTEGER PK1, item_id INTEGER NOT NULL, source TEXT NOT NULL, day TEXT NOT NULL, price_avg REAL, price_min INTEGER, price_max INTEGER, sold_count INTEGER, captured_at TEXT NOT NULL)
 table sources(id TEXT PK1, name TEXT NOT NULL, url TEXT NOT NULL, robots TEXT, terms TEXT, access TEXT, notes TEXT, checked_at TEXT)
