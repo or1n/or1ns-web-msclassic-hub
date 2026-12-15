@@ -122,10 +122,10 @@ function view() {
     ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}
     ${S.mp ? bar("mp", "MP", S.mp.cur, S.mp.max, null, "mainbar-gauge") : nothing}
     ${S.exp ? bar("xp", "EXP", S.exp.cur, null, S.exp.pct, "mainbar-exp") : html`<p class="note">EXP not found yet.</p>`}
-    <label class="opt"><input type="checkbox" .checked=${S.sprites} @change=${(e) => { S.sprites = e.target.checked; persist(); render(); }}> Show numbers in the game's font</label>
+    <label class="opt"><input type="checkbox" .checked=${S.sprites} @change=${(e) => { S.sprites = /** @type {any} */ (e.target).checked; persist(); render(); }}> Show numbers in the game's font</label>
   </section>
   <section class="card" aria-label="EXP rate"><div class="row"><h2>EXP rate</h2><div class="row">
-      <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +e.target.value; tracker.setWindow(S.windowMs); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
+      <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +/** @type {any} */ (e.target).value; tracker.setWindow(S.windowMs); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
       <button @click=${popOut} title="A small always-readable window with HP, MP, EXP and the rate. Keep this page open: it feeds the overlay.">Open overlay</button><button @click=${resetSession}>Reset session</button><button @click=${csv} ?disabled=${!st || !st.gained}>Export CSV</button></div></div>
     <dl class="stats" aria-live="polite">
       <div><dt>Per hour</dt><dd>${short(st?.perHour)}<br><small>session ${short(st?.perHourSession)}</small></dd></div>

@@ -7,6 +7,7 @@ import { tileView } from "/shared/js/parts.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { html, render, fresh, nothing } from "/shared/js/view.mjs";
 
+/** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
 const yes = (v) => (v ? "yes" : "");
 const num = (v) => (v == null ? "" : Number(v).toLocaleString());
@@ -57,8 +58,8 @@ async function showTable(part) {
     try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, detailView(d), { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" }); }
     catch (e) { render(html`<p class="empty">Could not load: ${e.message}</p>`, box); }
   };
-  $("#g-table").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) open(tr.dataset.id); };
-  $("#g-table").onkeydown = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr && e.key === "Enter") open(tr.dataset.id); };
+  $("#g-table").onclick = (e) => { const tr = /** @type {any} */ (e.target).closest("tr[data-id]"); if (tr) open(tr.dataset.id); };
+  $("#g-table").onkeydown = (e) => { const tr = /** @type {any} */ (e.target).closest("tr[data-id]"); if (tr && e.key === "Enter") open(tr.dataset.id); };
 }
 
 async function showShowcase() {
@@ -95,7 +96,7 @@ async function pick(part) {
 }
 
 async function main() {
-  window.__appLoading = true;
+  /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: {
     about: "Monsters, NPCs, quests, skills, maps and scrolls as the game client holds them.",
     sources: [{ name: "MapleStory Classic client (Nexon, originally Wizet)", url: "/hub/game.html#credit", used: GAME_CREDIT }] } });

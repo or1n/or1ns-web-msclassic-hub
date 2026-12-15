@@ -5,6 +5,7 @@ const EMBED = new URLSearchParams(location.search).has("embed");
 if (EMBED) { document.documentElement.classList.add("embed"); try { const t = parent.document.documentElement; for (const a of ["data-theme", "data-shape"]) if (t.getAttribute(a)) document.documentElement.setAttribute(a, t.getAttribute(a)); } catch {} }
 else initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert BWatcher draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
 
+/** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
 const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "effectColor", "effectW", "x", "y", "anim", "speed", "show", "layout", "textDx", "textDy"];
 const TOK = [...["buff", "key"].flatMap((p) => ["mode", "color", "weight", "scale", "italic", "dx", "dy"].map((f) => [p, f])), ["icon", "scale"], ["icon", "dx"], ["icon", "dy"]];
@@ -137,7 +138,7 @@ stage.addEventListener("keydown", (e) => {
   if (d) { e.preventDefault(); const s = e.shiftKey ? 2.5 : 0.5; D.x = Math.min(100, Math.max(0, D.x + d[0] * s)); D.y = Math.min(100, Math.max(0, D.y + d[1] * s)); toForm(); commit(); hud(`${D.x}% · ${D.y}%`); }
 });
 addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.target.matches("input[type=text], input:not([type])")) return;
+  if (!(e.ctrlKey || e.metaKey) || /** @type {any} */ (e.target).matches("input[type=text], input:not([type])")) return;
   if (e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); $("undo").click(); }
   if (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey)) { e.preventDefault(); $("redo").click(); }
 });

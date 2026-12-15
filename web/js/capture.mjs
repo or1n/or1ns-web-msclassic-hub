@@ -55,6 +55,6 @@ export function createCapture() {
 /** Timers that keep their pace in a background tab (Chrome slows ordinary page timers to once a minute there). */
 export function ticker(fn, ms) {
   let w = null, id = 1, timer = 0;
-  try { w = new Worker(workerUrl("/hub/tick-worker.js")); w.onmessage = () => fn(); w.postMessage({ id, ms }); } catch { timer = setInterval(fn, ms); }
+  try { w = new Worker(workerUrl("/hub/tick-worker.js")); w.onmessage = () => fn(); w.postMessage({ id, ms }); } catch { timer = /** @type {any} */ (setInterval)(fn, ms); }
   return () => { if (w) { w.postMessage({ id, stop: true }); w.terminate(); } else clearInterval(timer); };
 }

@@ -17,7 +17,7 @@ const ANCHOR_TIP = (a) => a.replace("-", " ");
 export function createDesigner({ onChange, getReading, toast }) {
   let L = normalize({}), fonts = null, timer = 0, open = true, saving = "";
   const set = (fn) => { fn(L); L = normalize(L); view.changed(); schedule(); };
-  const schedule = () => { clearTimeout(timer); saving = "Saving…"; timer = setTimeout(save, 400); };
+  const schedule = () => { clearTimeout(timer); saving = "Saving…"; timer = /** @type {any} */ (setTimeout)(save, 400); };
   async function save() {
     try { const r = await fetch("/api/vitals/layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(L) }); const j = await r.json(); if (j.layout) L.rev = j.layout.rev; saving = "Saved"; }
     catch { saving = "Could not save"; toast?.("Could not save the overlay design"); }
@@ -26,9 +26,9 @@ export function createDesigner({ onChange, getReading, toast }) {
   const view = { changed: onChange };
   async function init() { try { const j = await (await fetch("/api/vitals/layout")).json(); L = normalize(j.layout); } catch { /* defaults */ } fonts = await loadFonts(); onChange(); }
 
-  const num = (label, get, apply, min, max, step = 1, unit = "") => html`<label class="fld">${label}<span class="rng"><input type="range" min=${min} max=${max} step=${step} .value=${String(get())} @input=${(e) => set(() => apply(Number(e.target.value)))} aria-label=${label}><output>${get()}${unit}</output></span></label>`;
-  const chk = (label, get, apply) => html`<label class="opt"><input type="checkbox" .checked=${get()} @change=${(e) => set(() => apply(e.target.checked))}> ${label}</label>`;
-  const sel = (label, get, apply, options) => html`<label class="fld">${label}<select @change=${(e) => set(() => apply(e.target.value))}>${options.map(([v, n]) => html`<option value=${v} ?selected=${v === get()}>${n}</option>`)}</select></label>`;
+  const num = (label, get, apply, min, max, step = 1, unit = "") => html`<label class="fld">${label}<span class="rng"><input type="range" min=${min} max=${max} step=${step} .value=${String(get())} @input=${(e) => set(() => apply(Number(/** @type {any} */ (e.target).value)))} aria-label=${label}><output>${get()}${unit}</output></span></label>`;
+  const chk = (label, get, apply) => html`<label class="opt"><input type="checkbox" .checked=${get()} @change=${(e) => set(() => apply(/** @type {any} */ (e.target).checked))}> ${label}</label>`;
+  const sel = (label, get, apply, options) => html`<label class="fld">${label}<select @change=${(e) => set(() => apply(/** @type {any} */ (e.target).value))}>${options.map(([v, n]) => html`<option value=${v} ?selected=${v === get()}>${n}</option>`)}</select></label>`;
   const grid = (label, get, apply) => html`<fieldset class="anch"><legend>${label}</legend><div class="a9" role="radiogroup" aria-label=${label}>${ANCHORS.map((a) => html`<button type="button" role="radio" aria-checked=${a === get()} class=${a === get() ? "on" : ""} title=${ANCHOR_TIP(a)} aria-label=${ANCHOR_TIP(a)} @click=${() => set(() => apply(a))}></button>`)}</div></fieldset>`;
 
   function barBlock(id, name) {

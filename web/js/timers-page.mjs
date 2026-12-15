@@ -28,7 +28,7 @@ function setArea(a) {
   const c = (v) => Math.min(1, Math.max(0, v));
   AREA = { x: c(a.x), y: c(a.y), w: Math.max(.02, Math.min(1 - c(a.x), a.w)), h: Math.max(.02, Math.min(1 - c(a.y), a.h)) };
   try { localStorage.setItem(AREA_KEY, JSON.stringify(AREA)); } catch {}
-  for (const k of ["areaX", "areaY", "areaW", "areaH"]) { const el = document.getElementById(k); if (el) el.value = Math.round(AREA[{ areaX: "x", areaY: "y", areaW: "w", areaH: "h" }[k]] * 1000) / 10; }
+  for (const k of ["areaX", "areaY", "areaW", "areaH"]) { const el = document.getElementById(k); if (el) /** @type {any} */ (el).value = Math.round(AREA[{ areaX: "x", areaY: "y", areaW: "w", areaH: "h" }[k]] * 1000) / 10; }
   if (typeof pos !== "undefined") { pos = {}; }   // icons are searched again inside the new area
   drawFull();
 }
@@ -36,16 +36,17 @@ function setArea(a) {
 let dragFrom = null;
 function drawFull() {
   const c = document.getElementById("full"); if (!c || typeof video === "undefined" || !SW() || !c.closest("details")?.open) return;
-  const vw = SW(), vh = SH(); c.height = 140; c.width = Math.round(140 * vw / vh);
-  const cx = c.getContext("2d"); cx.drawImage(SRC(), 0, 0, c.width, c.height);
+  const vw = SW(), vh = SH(); /** @type {any} */ (c).height = 140; /** @type {any} */ (c).width = Math.round(140 * vw / vh);
+  const cx = /** @type {any} */ (c).getContext("2d"); cx.drawImage(SRC(), 0, 0, /** @type {any} */ (c).width, /** @type {any} */ (c).height);
   const a = dragFrom?.now || AREA;
   cx.strokeStyle = "#f0952e"; cx.lineWidth = 2; cx.setLineDash(dragFrom ? [5, 4] : []);
-  cx.strokeRect(a.x * c.width, a.y * c.height, a.w * c.width, a.h * c.height);
+  cx.strokeRect(a.x * /** @type {any} */ (c).width, a.y * /** @type {any} */ (c).height, a.w * /** @type {any} */ (c).width, a.h * /** @type {any} */ (c).height);
 }
 const ICON = 24;          // a buff icon is matched as a 24x24 picture
 const COUNT_CHOICES = [0, 10, 5, 4, 3, 2, 1];   // 0 = no countdown
 const COUNT_DEFAULT = 5;
 
+/** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
 
 // ---- saved presets (per browser) ----
@@ -59,7 +60,7 @@ function load() {
 let state = load();
 // Settings are kept in this browser and also on the hub (small fields only): a browser that forgets its storage gets its hotkeys and buffs back.
 let hubPrefT = 0;
-const saveHub = () => { clearTimeout(hubPrefT); hubPrefT = setTimeout(() => { try { postJson("/api/buffwatch/prefs", { presets: state.presets.map((p) => ({ name: p.name, buffs: p.buffs.map((b) => ({ name: b.name, hotkey: b.hotkey || "", off: !!b.off, duration: b.duration, countAt: b.countAt, src: b.src, gameId: b.gameId, lvl: b.lvl, durKey: b.durKey })) })) }); } catch { /* hub off */ } }, 2500); };
+const saveHub = () => { clearTimeout(hubPrefT); hubPrefT = /** @type {any} */ (setTimeout)(() => { try { postJson("/api/buffwatch/prefs", { presets: state.presets.map((p) => ({ name: p.name, buffs: p.buffs.map((b) => ({ name: b.name, hotkey: b.hotkey || "", off: !!b.off, duration: b.duration, countAt: b.countAt, src: b.src, gameId: b.gameId, lvl: b.lvl, durKey: b.durKey })) })) }); } catch { /* hub off */ } }, 2500); };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} saveHub(); };
 const preset = () => state.presets.find((p) => p.id === state.active) || state.presets[0];
 state.active = preset().id;
@@ -117,7 +118,7 @@ const ICONPX_KEY = "msc.buffWatch.iconPx.v1";
 let ICON_PX = Number(localStorage.getItem(ICONPX_KEY)) || ICON;
 function setIconPx(px) {
   ICON_PX = Math.max(12, Math.min(96, Math.round(px))); try { localStorage.setItem(ICONPX_KEY, String(ICON_PX)); } catch {}
-  const el = document.getElementById("iconPx"); if (el) el.value = ICON_PX;
+  const el = document.getElementById("iconPx"); if (el) /** @type {any} */ (el).value = ICON_PX;
   if (typeof pos !== "undefined") { pos = {}; }
 }
 // The game can run at any resolution (800x600 up to 3840x2160, windowed or full screen), so icon size is never assumed:
@@ -235,7 +236,7 @@ function armRecording(i) {
 }
 function disarm() { armPoll = null; postJson("/api/buffwatch/arm", { key: "", armed: false }); }
 document.addEventListener("keydown", (e) => {
-  if (!rec?.armed || !rec.cfg.key || e.target.closest?.("input, select, textarea")) return;
+  if (!rec?.armed || !rec.cfg.key || /** @type {any} */ (e.target).closest?.("input, select, textarea")) return;
   if (e.key.toUpperCase() === rec.cfg.key.toUpperCase() || e.code === rec.cfg.key) beginRecording();
 });
 function beginRecording() {
@@ -469,7 +470,7 @@ async function sessionOf(b) {
   const hit = SESSIONS.filter((x) => x.endsWith("_" + slug) || x.endsWith("_" + slug + "-live")).sort().pop() || b.session;
   if (hit && hit !== b.session) { b.session = hit; save(); } return hit || null;
 }
-window.__holdReload = () => !$("stop").disabled;   // while sharing, a hub update waits instead of ending the share
+/** @type {any} */ (window).__holdReload = () => !$("stop").disabled;   // while sharing, a hub update waits instead of ending the share
 const TPL = {};   // per buff name: [{ t, left, w, g, m, src }]
 // a buff with no recording is recognised from the game's own looks (frame, picture, shade 0..15); one with a recording keeps using it
 async function gameTemplates(b) {
@@ -671,7 +672,7 @@ function takenByBetter(i, hit) {
   return false;
 }
 const MATCH = .8;
-if (new URLSearchParams(location.search).has("debug")) window.__bw = { setColorMin: (v) => { COLOR_MIN = v; }, idAt, get NG() { return NG; }, get cd() { return lastColorDiff; }, nccAt, searchTpl, atSize, findSize, rowSearch, TPL, pos, known, best, get NW() { return NW; }, get NH() { return NH; }, preset: () => preset() };   // the countdown numbers look alike on every icon; the sprite behind them must match too
+if (new URLSearchParams(location.search).has("debug")) /** @type {any} */ (window).__bw = { setColorMin: (v) => { COLOR_MIN = v; }, idAt, get NG() { return NG; }, get cd() { return lastColorDiff; }, nccAt, searchTpl, atSize, findSize, rowSearch, TPL, pos, known, best, get NW() { return NW; }, get NH() { return NH; }, preset: () => preset() };   // the countdown numbers look alike on every icon; the sprite behind them must match too
 // The game may run at another size than when it was recorded (windowed vs full screen): the frames are resampled to the size
 // the icon has now. That size is found by trying every size and kept per buff (b.tplW).
 const SCALED = {};
@@ -773,7 +774,7 @@ function checkBuff(b, i) {
       if (hit && hit.s >= MATCH && takenByBetter(i, hit)) hit = { ...hit, s: Math.min(hit.s, MATCH - .01) };
       if (hit) best[i] = hit.s;
       if (hit && hit.s >= MATCH) {
-        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (hit.s >= .9) learn(tpls[hit.k], hit.x, hit.y); if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); window.__lastSeen = Date.now();
+        pos[i] = known[i] = { x: hit.x, y: hit.y }; lastK[i] = hit.k; if (hit.s >= .9) learn(tpls[hit.k], hit.x, hit.y); if (b.tplW) rememberSize(b); seenAt[i] = Date.now(); if (!was[i]) upSince[i] = Date.now(); /** @type {any} */ (window).__lastSeen = Date.now();
         endAlert(i);
         const left = tpls[hit.k].left, rd = digRead(b, hit.x, hit.y, b.tplW);
         const t = rd || (left < 60 ? { secs: Math.max(1, Math.round(left)) } : { mins: Math.floor(left / 60) });
@@ -788,7 +789,7 @@ function checkBuff(b, i) {
         recast(b.name, i);
       } else if (!was[i]) setStatus(i, "grey", best[i] != null ? `not up · match ${Math.round(best[i] * 100)}%` : "not up");
       // long unseen at this size: the game size may have changed, look again
-      if (!was[i] && b.tplW && !b.castW && !SIZES[sizeKey()] && Date.now() - (window.__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
+      if (!was[i] && b.tplW && !b.castW && !SIZES[sizeKey()] && Date.now() - (/** @type {any} */ (window).__lastSeen || 0) > 20000 && Date.now() - (lastSize[i] || 0) > 20000) { lastSize[i] = Date.now(); delete b.tplW; }
     }
   }
 }
@@ -830,7 +831,7 @@ const TRK = {}, PEND = {};
 // buff). Each look reads them (best glyph, one pixel of play each way), so the time comes from the numbers on the icon.
 const DIG_KEY = "msc.buffWatch.digits.v1", DIGMEM = {};
 let DIG = (() => { try { return JSON.parse(localStorage.getItem(DIG_KEY)) || {}; } catch { return {}; } })();
-let digSaveT = 0; const saveDig = () => { clearTimeout(digSaveT); digSaveT = setTimeout(() => { try { localStorage.setItem(DIG_KEY, JSON.stringify(DIG)); } catch {} }, 3000); };
+let digSaveT = 0; const saveDig = () => { clearTimeout(digSaveT); digSaveT = /** @type {any} */ (setTimeout)(() => { try { localStorage.setItem(DIG_KEY, JSON.stringify(DIG)); } catch {} }, 3000); };
 const MINBOX = (w) => ({ x0: 1, y0: Math.round(w * .55), x1: Math.round(w * .5), y1: w - 1 });
 const SECBOX = (w) => ({ x0: Math.round(w * .18), y0: Math.round(w * .22), x1: Math.round(w * .82), y1: Math.round(w * .78) });
 function lumaBox(g, w, bx, dx = 0, dy = 0) {
@@ -984,7 +985,7 @@ function followOn(b, i) {
   // emptied spot "up" for a long time after the buff was gone or the watched area changed
   const raw = TPL[b.name], tp = raw && b.tplW ? atSize(b.name, raw, w) : null, idOk = (!tp || (best.s >= .85 && idAt(tp[Math.min(tp.length - 1, lastK[i] || 0)], best.x, best.y, tp[0]) >= MATCH * .85)) && iconIsBuff(b, best.x, best.y, w);
   if (best.s >= .85 && idOk && !Object.entries(pos).some(([j, p]) => +j !== i && p && Math.abs(p.x - best.x) < w / 2 && Math.abs(p.y - best.y) < w / 2)) {
-    trkUpdate(t, best.x, best.y); pos[i] = { x: best.x, y: best.y }; seenAt[i] = now; if (!was[i]) upSince[i] = now; was[i] = true; window.__lastSeen = now; endAlert(i);
+    trkUpdate(t, best.x, best.y); pos[i] = { x: best.x, y: best.y }; seenAt[i] = now; if (!was[i]) upSince[i] = now; was[i] = true; /** @type {any} */ (window).__lastSeen = now; endAlert(i);
     const dur = b.liveDur || b.duration || 0, left = t.fresh && dur ? dur - (now - t.firstAt) / 1000 : t.sureAt ? t.sureLeft - (now - t.sureAt) / 1000 : null;
     const rd = digRead(b, best.x, best.y, w);
     if (rd) { setStatus(i, "on", (rd.secs != null ? `~${rd.secs} s` : `~${rd.mins} min`) + " · following"); return true; }
@@ -1010,7 +1011,7 @@ async function finishCycle(b, i, t) {
   if (PEND[i] === t) delete PEND[i];
   if (t.dropped || t.shots.length < 10) return;
   // a screen change: the screen went dark, or other buffs that were up vanished at the same moment (a buff alone ending is just its end)
-  if (Math.abs(lastDarkAt - t.endAt) < 1500 || (t.others > 0 && (window.__lastSeen || 0) < t.endAt + 1500)) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
+  if (Math.abs(lastDarkAt - t.endAt) < 1500 || (t.others > 0 && (/** @type {any} */ (window).__lastSeen || 0) < t.endAt + 1500)) { perf.dropped = (perf.dropped || 0) + 1; return; }   // every buff vanished at once: a screen change, not an end
   const end = Math.max(t.endAt, ...t.shots.map((sh) => sh.at)) + 500, seen = Math.round((end - t.firstAt) / 1000);
   let dur = b.liveDur || 0;
   if (!t.fresh && !dur) dur = b.duration || 0;   // not seen from the cast: the length known from its recording
@@ -1228,7 +1229,7 @@ const bwSeen = { ok: null, at: 0, err: "" };
 async function checkBWatcher() {
   try { const j = await (await fetch("/api/buffwatch/state", { cache: "no-store" })).json(); bwSeen.ok = (j.apps || 0) > 0; bwSeen.err = ""; }
   catch (e) { bwSeen.ok = null; bwSeen.err = String(e?.message || e); }
-  bwSeen.at = Date.now(); window.__bwatcher = bwSeen;
+  bwSeen.at = Date.now(); /** @type {any} */ (window).__bwatcher = bwSeen;
   const el = $("bwStat"), btn = $("bwOpen"); if (!el) return;
   el.textContent = bwSeen.ok ? "BWatcher: connected" : bwSeen.ok === false ? "BWatcher: not running" : "BWatcher: hub not reachable (" + bwSeen.err + ")";
   el.className = "note " + (bwSeen.ok ? "on" : "gone");
@@ -1287,7 +1288,7 @@ function clearAlert(buff) { fetch("/api/overlay/alert", { method: "POST", header
 let voiceMs = 1500;
 try { voiceMs = Number(localStorage.getItem("msc.buffWatch.voiceMs")) || 1500; } catch {}
 $("voiceMs").value = voiceMs;
-$("voiceMs").addEventListener("change", (e) => { voiceMs = Math.max(0, Number(e.target.value) || 0); try { localStorage.setItem("msc.buffWatch.voiceMs", String(voiceMs)); } catch {} });
+$("voiceMs").addEventListener("change", (e) => { voiceMs = Math.max(0, Number(/** @type {any} */ (e.target).value) || 0); try { localStorage.setItem("msc.buffWatch.voiceMs", String(voiceMs)); } catch {} });
 
 // ---- repeat delay: slider and millisecond box, kept in this browser ----
 let repeatMs = 2500;
@@ -1299,8 +1300,8 @@ function setRepeat(ms) {
   for (const k of Object.keys(nags)) { clearInterval(nags[k]); nags[k] = setInterval(nagFn[k] || playChosen, repeatMs); }
 }
 try { setRepeat(localStorage.getItem(REPEAT_KEY) || 2500); } catch { setRepeat(2500); }
-$("rangeMs").addEventListener("input", (e) => setRepeat(e.target.value));
-$("repeatMs").addEventListener("change", (e) => setRepeat(e.target.value));
+$("rangeMs").addEventListener("input", (e) => setRepeat(/** @type {any} */ (e.target).value));
+$("repeatMs").addEventListener("change", (e) => setRepeat(/** @type {any} */ (e.target).value));
 
 // ---- the buff list of the active preset ----
 const openSet = new Set();   // buffs whose settings row is open
@@ -1325,9 +1326,9 @@ function lvlPart(b, i) {
   return html`<label class="lvl" title="Your skill level sets how long it lasts">Lv <select data-lvl=${i}>${t.map((d, k) => html`<option value=${k + 1} ?selected=${Number(b.lvl) === k + 1}>${k + 1} · ${fmtDur(d)}</option>`)}</select></label>`;
 }
 $("slots").addEventListener("click", (e) => {
-  const b = e.target.closest?.("[data-setsk]"); if (!b) return;
+  const b = /** @type {any} */ (e.target).closest?.("[data-setsk]"); if (!b) return;
   openSection($("cPreset")); openSection($("pskWrap"));
-  const card = [...document.querySelectorAll("#pskills .skill-card")].find((c) => c.dataset.skill === b.dataset.setsk);
+  const card = [...document.querySelectorAll("#pskills .skill-card")].find((c) => /** @type {any} */ (c).dataset.skill === b.dataset.setsk);
   if (card) { card.scrollIntoView({ behavior: "smooth", block: "center" }); card.classList.add("is-flash"); card.querySelector("input")?.focus(); setTimeout(() => card.classList.remove("is-flash"), 2000); }
 });
 function drawBuffs() {
@@ -1374,7 +1375,7 @@ function drawPresets() {
 function drawAll() { drawPresets(); drawBuffs(); drawCands(); }
 function resetWatch() { was = {}; lastSec = {}; upSince = {}; pos = {}; clearInterval(recTimer); if (armPoll) disarm(); rec = null; stopNags(); $("count").textContent = ""; }
 
-$("preset").addEventListener("change", (e) => { state.active = e.target.value; resetWatch(); save(); drawAll(); });
+$("preset").addEventListener("change", (e) => { state.active = /** @type {any} */ (e.target).value; resetWatch(); save(); drawAll(); });
 $("pnew").addEventListener("click", () => {
   const p = { id: "p" + Date.now(), name: "Preset " + (state.presets.length + 1), level: "", job: "", buffs: [] };
   state.presets.push(p); state.active = p.id; resetWatch(); save(); drawAll(); $("pname").focus();
@@ -1383,9 +1384,9 @@ $("pdel").addEventListener("click", () => {
   if (state.presets.length < 2) return;
   state.presets = state.presets.filter((p) => p.id !== state.active); state.active = state.presets[0].id; resetWatch(); save(); drawAll();
 });
-$("pname").addEventListener("change", (e) => { preset().name = e.target.value.trim() || preset().name; save(); drawPresets(); });
-$("plevel").addEventListener("change", (e) => { preset().level = e.target.value; save(); drawSkills(); });
-$("pjob").addEventListener("change", (e) => { preset().job = e.target.value; save(); $("pjobf").dataset.kind = ""; drawSkills(); });
+$("pname").addEventListener("change", (e) => { preset().name = /** @type {any} */ (e.target).value.trim() || preset().name; save(); drawPresets(); });
+$("plevel").addEventListener("change", (e) => { preset().level = /** @type {any} */ (e.target).value; save(); drawSkills(); });
+$("pjob").addEventListener("change", (e) => { preset().job = /** @type {any} */ (e.target).value; save(); $("pjobf").dataset.kind = ""; drawSkills(); });
 fresh(html`<option value="">Pick the job…</option>${ALL_JOBS.map((j) => html`<option>${j}</option>`)}`, $("pjob"));
 // The character's skills: the same table as the Sin Builder (shared/js/skill-build.mjs, hub /api/skill-build).
 let SKB = null, skbBound = null;
@@ -1408,36 +1409,36 @@ function syncBuffLevels() {
 
 let pendingLearn = null;
 $("slots").addEventListener("change", (e) => {
-  const on = e.target.dataset.on;
-  if (on != null) { const b = preset().buffs[on]; b.off = !e.target.checked; save(); endAlert(on); was[on] = false; pos[on] = null; drawBuffs(); return; }
-  const f = e.target.dataset.f;
-  if (f) { const b = preset().buffs[e.target.dataset.i]; b[f] = e.target.type === "range" || f === "alertStop" ? Number(e.target.value) : e.target.value; save(); drawBuffs(); return; }
-  const lv = e.target.dataset.lvl;
-  if (lv != null) { const b = preset().buffs[lv], t = durTable(b); b.lvl = Number(e.target.value); if (t) { b.duration = t[b.lvl - 1]; b.liveDur = b.duration; } if (SKB) { const p = preset(); p.skills = { ...(p.skills || {}), [b.name]: b.lvl }; } save(); resetWatch(); drawBuffs(); if (SKB) drawSkills(); return; }
-  const i = e.target.dataset.count; if (i == null) return;
-  preset().buffs[i].countAt = Number(e.target.value); save();
+  const on = /** @type {any} */ (e.target).dataset.on;
+  if (on != null) { const b = preset().buffs[on]; b.off = !/** @type {any} */ (e.target).checked; save(); endAlert(on); was[on] = false; pos[on] = null; drawBuffs(); return; }
+  const f = /** @type {any} */ (e.target).dataset.f;
+  if (f) { const b = preset().buffs[/** @type {any} */ (e.target).dataset.i]; b[f] = /** @type {any} */ (e.target).type === "range" || f === "alertStop" ? Number(/** @type {any} */ (e.target).value) : /** @type {any} */ (e.target).value; save(); drawBuffs(); return; }
+  const lv = /** @type {any} */ (e.target).dataset.lvl;
+  if (lv != null) { const b = preset().buffs[lv], t = durTable(b); b.lvl = Number(/** @type {any} */ (e.target).value); if (t) { b.duration = t[b.lvl - 1]; b.liveDur = b.duration; } if (SKB) { const p = preset(); p.skills = { ...(p.skills || {}), [b.name]: b.lvl }; } save(); resetWatch(); drawBuffs(); if (SKB) drawSkills(); return; }
+  const i = /** @type {any} */ (e.target).dataset.count; if (i == null) return;
+  preset().buffs[i].countAt = Number(/** @type {any} */ (e.target).value); save();
 });
 $("slots").addEventListener("input", (e) => {
-  if (e.target.dataset.f === "alertStop") { const v = Number(e.target.value); e.target.nextElementSibling.textContent = v ? v + " s" : "off (until it is back)"; }
+  if (/** @type {any} */ (e.target).dataset.f === "alertStop") { const v = Number(/** @type {any} */ (e.target).value); e.target.nextElementSibling.textContent = v ? v + " s" : "off (until it is back)"; }
 });
 $("slots").addEventListener("keydown", (e) => {
-  const i = e.target.dataset.hk; if (i == null || e.key === "Tab") return;
+  const i = /** @type {any} */ (e.target).dataset.hk; if (i == null || e.key === "Tab") return;
   e.preventDefault(); const b = preset().buffs[i];
   b.hotkey = e.key === "Escape" || e.key === "Backspace" ? "" : e.key.length === 1 ? e.key.toUpperCase() : e.key;
-  save(); drawBuffs(); document.querySelector(`[data-hk="${i}"]`)?.focus();
+  save(); drawBuffs(); /** @type {any} */ (document).querySelector(`[data-hk="${i}"]`)?.focus();
 });
 $("slots").addEventListener("click", (e) => {
-  const t = e.target.closest("[data-tg]");
+  const t = /** @type {any} */ (e.target).closest("[data-tg]");
   if (t) { const b = preset().buffs[t.dataset.i], k = t.dataset.tg; b[k] = !(cfgOf(b)[{ soundOn: "sound", voiceOn: "voice", visualOn: "visual" }[k]]); save(); drawBuffs(); return; }
-  const g = e.target.closest("[data-set]");
+  const g = /** @type {any} */ (e.target).closest("[data-set]");
   if (g) { const i = Number(g.dataset.set); openSet.has(i) ? openSet.delete(i) : openSet.add(i); drawBuffs(); return; }
-  const fo = e.target.closest("[data-folder]");
+  const fo = /** @type {any} */ (e.target).closest("[data-folder]");
   if (fo) { sessionOf(preset().buffs[fo.dataset.folder]).then((ses) => postJson("/api/buffwatch/open", { session: ses || "" })); return; }
-  const ca = e.target.closest("[data-cast]"); if (ca) { castPick(Number(ca.dataset.cast)); return; }
-  const te = e.target.closest("[data-test]"); if (te) { testIcon(Number(te.dataset.test)); return; }
-  const tr = e.target.closest("[data-try]");
+  const ca = /** @type {any} */ (e.target).closest("[data-cast]"); if (ca) { castPick(Number(ca.dataset.cast)); return; }
+  const te = /** @type {any} */ (e.target).closest("[data-test]"); if (te) { testIcon(Number(te.dataset.test)); return; }
+  const tr = /** @type {any} */ (e.target).closest("[data-try]");
   if (tr) { const i = Number(tr.dataset.try), b = preset().buffs[i]; recast(b.name, i); setTimeout(() => endAlert(i), 4000); return; }
-  const r = e.target.closest("[data-rec]");
+  const r = /** @type {any} */ (e.target).closest("[data-rec]");
   if (r) {
     if (rec && rec.i === Number(r.dataset.rec)) { stopRecording(); return; }
     if (rec) { banner(`Already recording ${preset().buffs[rec.i].name}: one buff at a time`); return; }
@@ -1445,8 +1446,8 @@ $("slots").addEventListener("click", (e) => {
     review = null; drawReview();
     openRecDlg(Number(r.dataset.rec)); return;
   }
-  const d = e.target.closest("[data-del]"); if (d) { preset().buffs.splice(Number(d.dataset.del), 1); resetWatch(); save(); drawBuffs(); return; }
-  const b = e.target.closest("[data-learn]"); if (!b) return;
+  const d = /** @type {any} */ (e.target).closest("[data-del]"); if (d) { preset().buffs.splice(Number(d.dataset.del), 1); resetWatch(); save(); drawBuffs(); return; }
+  const b = /** @type {any} */ (e.target).closest("[data-learn]"); if (!b) return;
   if (!stream) { banner("Share the MapleStory window first"); return; }
   pendingLearn = Number(b.dataset.learn); banner(`Now click the ${preset().buffs[pendingLearn].name} icon in the preview`);
 });
@@ -1479,7 +1480,7 @@ $("slots").addEventListener("click", (e) => {
   setArea(AREA);
 }
 // review of a recording: tick/untick frames, then save or discard
-$("reviewGrid").addEventListener("change", (e) => { const k = e.target.dataset.rv; if (k == null || !review) return; review.frames[k].keep = e.target.checked; drawReview(); });
+$("reviewGrid").addEventListener("change", (e) => { const k = /** @type {any} */ (e.target).dataset.rv; if (k == null || !review) return; review.frames[k].keep = /** @type {any} */ (e.target).checked; drawReview(); });
 $("rvAll").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = true); drawReview(); });
 $("rvMatch").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = f.match); drawReview(); });
 $("rvSave").addEventListener("click", () => { if (review) saveReview(); });
@@ -1509,7 +1510,7 @@ $("tplDlg").addEventListener("close", () => {
   if ($("tplDlg").returnValue !== "save") return;
   const b = preset().buffs[$("tplDlg").dataset.i], tp = TPL[b.name]; if (!tp) return;
   b.frameLeft = b.frameLeft || {};
-  document.querySelectorAll("[data-tpl]").forEach((el) => { const t = tp[el.dataset.tpl]; const v = Number(el.value); if (Math.round(t.left) !== v) { b.frameLeft[t.f] = v; t.left = v; } });
+  document.querySelectorAll("[data-tpl]").forEach((el) => { const t = tp[/** @type {any} */ (el).dataset.tpl]; const v = Number(/** @type {any} */ (el).value); if (Math.round(t.left) !== v) { b.frameLeft[t.f] = v; t.left = v; } });
   save(); banner(`${b.name}: frame times saved`);
 });
 $("rvDrop").addEventListener("click", () => { review = null; drawReview(); });
@@ -1638,7 +1639,7 @@ $("pq").addEventListener("input", drawCands);
 $("addSel").addEventListener("click", () => {
   const p = preset(); let added = 0;
   document.querySelectorAll("[data-cand]:checked").forEach((el) => {
-    const c = CANDS[Number(el.dataset.cand)]; if (!c || p.buffs.some((b) => b.name === c.name)) return;
+    const c = CANDS[Number(/** @type {any} */ (el).dataset.cand)]; if (!c || p.buffs.some((b) => b.name === c.name)) return;
     const t = c.durKey ? SKILLDUR[c.durKey] : null, lv = c.lvl || (t ? t.length : null);
     p.buffs.push({ name: c.name, icon: c.icon, ref: null, src: $("pkind").value === "item" ? "item" : "skill", countAt: COUNT_DEFAULT, durKey: c.durKey || null, lvl: lv, known: c.known || null, duration: c.known || c.skillSec || (t && lv ? t[lv - 1] : 0) }); added++; refFromIcon(p.buffs[p.buffs.length - 1]);
   });
@@ -1679,7 +1680,7 @@ $("stop").addEventListener("click", endShare);
 // ---- tabs: Alert design opens inside this page, so the screen share keeps running ----
 function showTab(which) {
   const design = which === "design", main = document.querySelector("main"), fr = $("designFrame");
-  for (const el of main.children) if (el.tagName !== "NAV" && el !== fr && el.id !== "banner") el.hidden = design ? (el.dataset.wasHidden = String(el.hidden), true) : el.dataset.wasHidden === "true";
+  for (const el of main.children) if (el.tagName !== "NAV" && el !== fr && el.id !== "banner") /** @type {any} */ (el).hidden = design ? (/** @type {any} */ (el).dataset.wasHidden = String(/** @type {any} */ (el).hidden), true) : /** @type {any} */ (el).dataset.wasHidden === "true";
   if (design && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
   fr.hidden = !design;
   main.style.width = design ? "100%" : "";   // with the Watch cards hidden, main would shrink to the frame's minimum width

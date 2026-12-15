@@ -12,6 +12,7 @@ import { listingInfoView } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 
+/** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
 const HUB = "";   // the Wiki is served by the hub itself
 const get = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r.json(); };
@@ -49,19 +50,19 @@ function renderItems() {
       <div id="item-detail"></div>
     </div></div>`, host);
   drawTable(); enhanceInputs(host);
-  $("#tree").addEventListener("click", async (e) => { const t = e.target.closest("[data-top]"); if (!t) return; const top = t.dataset.top; if (t.dataset.sub !== undefined) { S.top = top; S.sub = t.dataset.sub || null; } else if (S.top === top && !S.sub) { S.open.has(top) ? S.open.delete(top) : S.open.add(top); renderItems(); return; } else { S.top = top; S.sub = null; S.open.add(top); } await loadItems(); renderItems(); });
+  $("#tree").addEventListener("click", async (e) => { const t = /** @type {any} */ (e.target).closest("[data-top]"); if (!t) return; const top = t.dataset.top; if (t.dataset.sub !== undefined) { S.top = top; S.sub = t.dataset.sub || null; } else if (S.top === top && !S.sub) { S.open.has(top) ? S.open.delete(top) : S.open.add(top); renderItems(); return; } else { S.top = top; S.sub = null; S.open.add(top); } await loadItems(); renderItems(); });
   const apply = async () => { S.q = $("#f-q").value; S.job = $("#f-job").value; S.lvmin = $("#f-lv1").value; S.lvmax = $("#f-lv2").value; S.only = $("#f-only").value; await loadItems(); drawTable(); $("#items-match").textContent = `${fmt(S.total)} items match`; };
   let t = null; host.querySelector(".filters").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 250); }); host.querySelector(".filters").addEventListener("change", apply);
   // the table: sorted by the hub (every page of results), not in the page; a row opens the item (click or Enter)
   const box = $("#items-table");
   box.dataset.sortBound = "1";
   box.addEventListener("click", async (e) => {
-    const b = e.target.closest("th .tt-sort");
+    const b = /** @type {any} */ (e.target).closest("th .tt-sort");
     if (b) { const k = b.dataset.sort; S.dir = S.sort === k && S.dir === "asc" ? "desc" : "asc"; S.sort = k; await loadItems(); drawTable(); return; }
-    const tr = e.target.closest("tr.row-click"); if (tr) openItem(Number(tr.dataset.id));
+    const tr = /** @type {any} */ (e.target).closest("tr.row-click"); if (tr) openItem(Number(tr.dataset.id));
   });
-  box.addEventListener("keydown", (e) => { if (e.key === "Enter") { const tr = e.target.closest("tr.row-click"); if (tr) openItem(Number(tr.dataset.id)); } });
-  $("#more").addEventListener("click", async (e) => { if (!e.target.closest("#more-btn")) return; await loadItems(true); drawTable(); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter") { const tr = /** @type {any} */ (e.target).closest("tr.row-click"); if (tr) openItem(Number(tr.dataset.id)); } });
+  $("#more").addEventListener("click", async (e) => { if (!/** @type {any} */ (e.target).closest("#more-btn")) return; await loadItems(true); drawTable(); });
 }
 // Which parameters an item can hold, by category and sub-category. A parameter that does not hold is not a column and never counts as missing.
 const PARAM_RULES = {
@@ -120,23 +121,23 @@ function gapBar(scope) {
 async function fillGapButtons() {
   const label = { icon: "Get icons", price: "Get price", history: "Get price history", card: "Get parameters" };
   for (const bar of document.querySelectorAll("[data-gaps]")) {
-    try { bar._gaps = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: bar.dataset.scope }).then((x) => x.json()); } catch { continue; }
+    try { /** @type {any} */ (bar)._gaps = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: /** @type {any} */ (bar).dataset.scope }).then((x) => x.json()); } catch { continue; }
     // parameter chips of the same panel: the real count of items that have it, of the items that can have it
     bar.closest(".scan-panel")?.querySelectorAll("[data-field]").forEach((c) => {
-      const f = bar._gaps.fields?.[c.dataset.field]; if (!f) return;
-      if (!f.total) { c.hidden = true; return; }
+      const f = /** @type {any} */ (bar)._gaps.fields?.[/** @type {any} */ (c).dataset.field]; if (!f) return;
+      if (!f.total) { /** @type {any} */ (c).hidden = true; return; }
       const pct = Math.round((100 * f.have) / f.total);
       c.querySelector("b").textContent = pct + "%"; c.querySelector("i").style.width = pct + "%";
       c.querySelector("small:last-child").textContent = `${fmt(f.have)} of ${fmt(f.total)}`;
-      c.title = `${fmt(f.have)} of the ${fmt(f.total)} items that can have it`;
+      /** @type {any} */ (c).title = `${fmt(f.have)} of the ${fmt(f.total)} items that can have it`;
     });
     bar.querySelectorAll("[data-gap]").forEach((b) => {
-      const g = bar._gaps[b.dataset.gap]; if (!g) return;
+      const g = /** @type {any} */ (bar)._gaps[/** @type {any} */ (b).dataset.gap]; if (!g) return;
       const pct = g.total ? Math.round((100 * g.have) / g.total) : 100;
-      b.textContent = `${label[b.dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
-      b.title = `${fmt(g.have)} of ${fmt(g.total)} items have it${g.ids.length ? `; ${fmt(g.ids.length)} to fetch` : ""}${g.skip ? `; ${fmt(g.skip)} cannot have it (not sold or no source)` : ""}`;
-      b.disabled = !g.ids.length;
-      if (g.no_id) b.title += ` · ${g.no_id} of the missing items have no meowdb id yet`;
+      b.textContent = `${label[/** @type {any} */ (b).dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
+      /** @type {any} */ (b).title = `${fmt(g.have)} of ${fmt(g.total)} items have it${g.ids.length ? `; ${fmt(g.ids.length)} to fetch` : ""}${g.skip ? `; ${fmt(g.skip)} cannot have it (not sold or no source)` : ""}`;
+      /** @type {any} */ (b).disabled = !g.ids.length;
+      if (g.no_id) /** @type {any} */ (b).title += ` · ${g.no_id} of the missing items have no meowdb id yet`;
     });
   }
 }
@@ -172,7 +173,7 @@ async function runGap(kind, say, GAPS) {
   if (v === "items") { await loadItems(); drawTable(); } else if (v) switchView(v);
 }
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-gap]"); if (!b) return;
+  const b = /** @type {any} */ (e.target).closest("[data-gap]"); if (!b) return;
   const bar = b.closest("[data-gaps]"), msg = bar?.querySelector("[data-gap-msg]");
   const say = (t) => { if (msg) msg.textContent = t; };
   b.disabled = true;
@@ -353,7 +354,7 @@ async function renderCrafting() {
   const drawD = () => draw(html`${discs.map((x) => html`<button type="button" class=${`chip-btn${x === disc ? " is-on" : ""}`} data-disc=${x} aria-pressed=${String(x === disc)}>${x || "All"}</button>`)}`, $("#cf-disc"));
   fresh(tile("Crafting recipes", html`<div class="chips-row" id="cf-disc"></div><div id="cf-table"></div>`, { sub: `${d.recipes.length} recipes (level 10 is not open yet). Source: meowdb.` }), host);
   drawD(); drawT(); bindSort($("#cf-table"), st, drawT);
-  $("#cf-disc").addEventListener("click", (e) => { const b = e.target.closest("[data-disc]"); if (!b) return; disc = b.dataset.disc; drawD(); drawT(); });
+  $("#cf-disc").addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest("[data-disc]"); if (!b) return; disc = b.dataset.disc; drawD(); drawT(); });
 }
 
 // ---------- NPC shops ----------
@@ -376,8 +377,8 @@ async function renderShops() {
     $("#sh-count").textContent = `${shown.length} items shown`;
   };
   fresh(tile("NPC shops", html`<div class="filters" id="sh-filters"><span class="seg" role="group" aria-label="Kind of shop" id="sh-kinds"></span><label class="field"><span class="field__label">Area (town)</span><select id="sh-area"><option value="all">All areas</option>${towns.map((t) => html`<option value=${t}>${t}</option>`)}</select></label><span id="sh-count" class="small muted"></span></div><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` }), host);
-  $("#sh-filters").addEventListener("click", (e) => { const b = e.target.closest("[data-kind]"); if (!b) return; kind = b.dataset.kind; drawT(); });
-  $("#sh-area").addEventListener("change", (e) => { area = e.target.value; drawT(); });
+  $("#sh-filters").addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest("[data-kind]"); if (!b) return; kind = b.dataset.kind; drawT(); });
+  $("#sh-area").addEventListener("change", (e) => { area = /** @type {any} */ (e.target).value; drawT(); });
   drawT(); bindSort($("#sh-table"), st, drawT);
 }
 
@@ -388,7 +389,7 @@ async function renderReference() {
   const host = $("#view-reference");
   fresh(html`${tile("Reference pages", tableView({ columns: REF_COLS, rows: pages }), { sub: "Pages captured from other sites with the Chrome extension: readable text, headings, and every script and stylesheet." })}<div id="ref-view"></div>`, host);
   if (host.dataset.bound) return; host.dataset.bound = "1";   // the view is drawn again each time it opens: one listener
-  host.addEventListener("click", async (e) => { const a = e.target.closest("[data-ref]"); if (!a) return; e.preventDefault(); const [site, slug] = a.dataset.ref.split("/"); const j = await get(`/api/reference/${site}/${slug}`); draw(tile(j.title || slug, html`<p class="small"><a href=${j.url} target="_blank" rel="noopener">${j.url}</a> · captured ${ago(j.captured_at)} · ${j.sources.length} scripts / styles saved in <code>${j.capture_dir}</code></p><pre class="ref-text">${j.text}</pre>`), $("#ref-view")); $("#ref-view").scrollIntoView({ behavior: "smooth" }); });
+  host.addEventListener("click", async (e) => { const a = /** @type {any} */ (e.target).closest("[data-ref]"); if (!a) return; e.preventDefault(); const [site, slug] = a.dataset.ref.split("/"); const j = await get(`/api/reference/${site}/${slug}`); draw(tile(j.title || slug, html`<p class="small"><a href=${j.url} target="_blank" rel="noopener">${j.url}</a> · captured ${ago(j.captured_at)} · ${j.sources.length} scripts / styles saved in <code>${j.capture_dir}</code></p><pre class="ref-text">${j.text}</pre>`), $("#ref-view")); $("#ref-view").scrollIntoView({ behavior: "smooth" }); });
 }
 
 // ---------- data health ----------
@@ -409,7 +410,7 @@ async function renderHealth() {
   $("#h-ext").addEventListener("click", () => scan(""));
   $("#h-ing").addEventListener("click", async () => { const d = await get("/api/crafting/ingredients"), ids = d.ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id); if (!ids.length) return msg(`${d.priced} of ${d.total} ingredients have a price already.`); msg(`The extension reads ${ids.length} ingredients…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the ingredient prices are in the hub."); } catch (e) { msg(e.message); } });
   if (host.dataset.bound) return; host.dataset.bound = "1";   // the view is drawn again each time it opens: one listener
-  host.addEventListener("click", async (e) => { const i = e.target.closest("[data-fix-icons]"), p = e.target.closest("[data-fix-prices]"); if (i) { msg("Fetching icons…"); await loopIcons().catch((x) => msg(x.message)); } else if (p) scan(p.dataset.fixPrices); });
+  host.addEventListener("click", async (e) => { const i = /** @type {any} */ (e.target).closest("[data-fix-icons]"), p = /** @type {any} */ (e.target).closest("[data-fix-prices]"); if (i) { msg("Fetching icons…"); await loopIcons().catch((x) => msg(x.message)); } else if (p) scan(p.dataset.fixPrices); });
 }
 
 // ---------- plumbing ----------
@@ -421,7 +422,7 @@ function switchView(v) {
 }
 // "Get missing data" on a scan panel: fetches what that panel is missing, or says where it comes from.
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-missing]"); if (!b) return;
+  const b = /** @type {any} */ (e.target).closest("[data-missing]"); if (!b) return;
   const kind = b.dataset.missing, head = b.closest(".scan-panel__head");
   const say = (t) => { const x = head?.querySelector(".muted"); if (x) x.textContent = t; };
   b.disabled = true;
@@ -475,8 +476,8 @@ async function renderSkills() {
   fresh(tile("Skills", html`<div class="filters"><label class="field"><span class="field__label">Search</span><input id="sk-q" type="search" placeholder="name…"></label>
     <label class="field"><span class="field__label">Job</span><select id="sk-job">${jobs.map((j) => html`<option value=${j}>${j || "All jobs"}</option>`)}</select></label>
     <label class="check"><input type="checkbox" id="sk-buff"> Buffs and timed skills only</label></div><div id="sk-table"></div>`, { sub: `${skills.length} skills from meowdb (${d.updated_at ? "saved " + ago(d.updated_at) : ""})` }), host);
-  $("#sk-q").addEventListener("input", (e) => { q = e.target.value; drawT(); });
-  $("#sk-job").addEventListener("change", (e) => { job = e.target.value; drawT(); });
-  $("#sk-buff").addEventListener("change", (e) => { buffsOnly = e.target.checked; drawT(); });
+  $("#sk-q").addEventListener("input", (e) => { q = /** @type {any} */ (e.target).value; drawT(); });
+  $("#sk-job").addEventListener("change", (e) => { job = /** @type {any} */ (e.target).value; drawT(); });
+  $("#sk-buff").addEventListener("change", (e) => { buffsOnly = /** @type {any} */ (e.target).checked; drawT(); });
   drawT(); bindSort($("#sk-table"), st, drawT); enhanceInputs(host);
 }

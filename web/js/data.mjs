@@ -11,6 +11,7 @@ import { mountScanBuilder } from "/shared/js/scan-builder.mjs";
 import { mountDatasets } from "./datasets.mjs";
 import { enableCollapse } from "/shared/js/collapse.mjs";
 
+/** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
 const HOURS = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 3600e3 : null);
 const ageText = (iso) => { const h = HOURS(iso); if (h == null || !Number.isFinite(h)) return html`<span class="age--stale">never</span>`; const t = h < 1 ? Math.max(1, Math.round(h * 60)) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " d ago"; return html`<span class=${`age--${h <= 6 ? "fresh" : h <= 48 ? "aging" : "stale"}`}>${t}</span>`; };
@@ -51,7 +52,7 @@ function draw() {
 }
 
 async function main() {
-  window.__appLoading = true;
+  /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "wiki", arrange: ["#page"], defaultNav: "left", defaultShape: "soft", footer: { about: "What the hub holds for every item, from where, and how fresh it is." } });
   // 1. what is missing (click a cell to get exactly that), 2. a custom scan, 3. where the data comes from
   paint(html`${tile("1 · What is missing", html`<div id="gap-msg" class="small muted" role="status"></div><div id="coverage"></div>`, { sub: html`Each cell is the share of that kind of item that has that data. <b>Click a cell that is not 100%</b> to get exactly what is missing there, from the right source: icons from maplestory.io, cards, class, level and type from meowdb cards, long history from meowdb, listings from cozy.markets, prices from meso.watch.` })}
@@ -62,7 +63,7 @@ async function main() {
   draw(); bindSort($("#coverage"), sort, draw);
   // one cell: the items of that kind missing that field, fetched from the source that has it
   $("#coverage").addEventListener("click", async (e) => {
-    const c = e.target.closest("[data-gap]"); if (!c) return;
+    const c = /** @type {any} */ (e.target).closest("[data-gap]"); if (!c) return;
     const field = c.dataset.gap, grp = c.dataset.grp, msg = $("#gap-msg"), say = (t) => { msg.textContent = `${grp} · ${field.replace(/^has_/, "").replace(/_/g, " ")}: ${t}`; };
     c.disabled = true;
     try {
@@ -80,7 +81,7 @@ async function main() {
     } catch (err) { say(err.message); } finally { c.disabled = false; }
   });
   $("#coverage").addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-fill]"); if (!b) return; const grp = b.dataset.fill, st = $("#status");
+    const b = /** @type {any} */ (e.target).closest("[data-fill]"); if (!b) return; const grp = b.dataset.fill, st = $("#status");
     const label = (t, busy = true) => { FILL.set(grp, { label: t, busy }); draw(); };
     label("Working…");
     try {

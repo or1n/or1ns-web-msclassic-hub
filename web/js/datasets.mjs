@@ -94,7 +94,7 @@ function view(rows, total) {
 export function mountDatasets(host) {
   render(DATASETS.map(([grp, list]) => html`<div data-collapse=${"ds-" + grp}><h3>${grp}</h3>${list.map(([url, what, param]) => html`<details class="ds"><summary><code>${url.split("?")[0]}</code> ${what}</summary>${param ? html`<label class="small">${param} <input data-ds-param size="18"></label> ` : nothing}<button type="button" class="btn btn--sm" data-ds=${url}>Show</button><div data-ds-out></div></details>`)}</div>`), host);
   host.addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-ds]"); if (!b) return;
+    const b = /** @type {any} */ (e.target).closest("[data-ds]"); if (!b) return;
     const box = b.closest("details"), out = box.querySelector("[data-ds-out]"), p = box.querySelector("[data-ds-param]");
     const url = b.dataset.ds + (p ? encodeURIComponent(p.value.trim()) : "");
     render(html`<p class="small muted">Loading ${url}…</p>`, out);
