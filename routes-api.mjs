@@ -2,6 +2,8 @@ import { cols, pickCols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { resolveItem } from "./lib/game-link.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
+import { pageParams, cursorAt } from "../../../shared/node/paging.mjs";
+import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
 const STARTED = new Date().toISOString();
@@ -28,18 +30,19 @@ export const apiRoutes = createRouteTable()
 
 /** The two item routes, as route-table entries (G12, batch 1). */
 apiRoutes
-  .add({ method: "GET", path: "/api/items", summary: "Items: ?q= name or id, ?category=, ?site_category=, ?sort=name|id, ?fields=a,b, ?limit= (up to 20000).", handler: (req, res, c) => {
+  .add({ method: "GET", path: "/api/items", summary: "Items: ?q= name or id, ?category=, ?site_category=, ?sort=name|id, ?fields=a,b, ?limit= (up to 20000 on this PC, 100 elsewhere) and ?cursor= (the answer has total and next_cursor).", handler: (req, res, c) => {
     const { db, send, url } = c;
       const q = (url.searchParams.get("q") || "").trim();
       const category = url.searchParams.get("category");
-      const limit = Math.max(1, Math.min(Math.trunc(Number(url.searchParams.get("limit"))) || 200, 20000)), siteCat = url.searchParams.get("site_category");   // the NX reader needs every Cash item (2700+)
+      const { limit, offset } = pageParams(url, { loopback: isHost(clientAddress(req)), defaultLimit: 200, maxLoopback: 20000 }), siteCat = url.searchParams.get("site_category");   // the NX reader needs every Cash item (2700+)
       const where = [], args = [];
       if (category) { where.push("category = ?"); args.push(category); }
       if (siteCat) { where.push("site_category = ?"); args.push(siteCat); }
       if (q) { where.push("(name LIKE ? OR CAST(id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
       const order = url.searchParams.get("sort") === "id" ? "id" : "name";
-      const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`).all(...args);
-      return send(req, res, 200, { items: rows });
+      const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`).all(...args);
+    const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""}`).get(...args).n);
+      return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
     } })
   .add({ method: "GET", path: "/api/items/:id(\\d+|by)", summary: "One item with its whole record: by hub id, ?game=<game id>, or ?site=&site_id=.", handler: (req, res, c) => {
     const { db, send, url } = c;
