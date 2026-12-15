@@ -79,7 +79,7 @@ try {
   if (r.merged.ambiguous.length || !r.guards.unique) console.warn(`[game] needs a look: ${r.merged.ambiguous.length} ambiguous game ids${r.guards.unique ? "" : "; " + r.guards.why}`);
 } catch (e) { console.error("[db] game id fix failed:", e.message); }
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
-import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
+import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (/** @type {string} */ m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
 const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
 const PORT = Number(process.env.PORT) || suitePort("msclassic");
@@ -196,7 +196,7 @@ const hubHandler = async (req, res) => {
       try { const raw = await readBody(req); parsed = parseJsonSafe(raw && raw.trim() ? raw : "{}"); }
       catch (e) { return send(req, res, /** @type {any} */ (e)?.status === 413 ? 413 : 400, { error: /** @type {any} */ (e)?.status === 413 ? "body too large" : "bad JSON" }); }
       const shape = checkBody(p, parsed);
-      if (!shape.ok) return send(req, res, 400, { error: shape.error });
+      if (shape.ok !== true) return send(req, res, 400, { error: /** @type {any} */ (shape).error });
     }
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });   // alive
     if (req.method === "GET" && p === "/ready") {   // B4: ready = the database answers and its migrations ran; details only for this PC

@@ -159,6 +159,7 @@ export function optimizeBuild(kb, state, { budget = Infinity, canWear = null, be
   const cap = Number.isFinite(budget) ? budget : current.cost.total * 5 + 5e7;
   // stars: the ones you throw now, or any set the market lists
   const cur = state.stars;
+  /** @type {Array<{ none?: boolean, keep?: boolean, cost: number, vec: any, varStat: any, pick: any }>} */
   const starCands = [{ none: true, cost: 0, vec: ZERO(), varStat: {}, pick: { slot: "stars", none: true } }];
   for (const s of kb.stars) {
     if (s.watk == null || s.price_per_set == null) continue;

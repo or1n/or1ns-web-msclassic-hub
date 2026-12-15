@@ -59,7 +59,11 @@ function bestGlyph(W, ww, hh, font, x, y, play = 1, set = font.glyphs, P = STRIC
 }
 
 /** How sure a glyph has to be. Strict for a clean picture; loose for one that was scaled (the strokes are blurred and sit between pixels). */
-export const STRICT = { seed: 0.78, seedPlay: 0, glyph: 0.6, lo: 170, hi: 240 }, LOOSE = { ncc: true, seed: 0.72, seedPlay: 0, glyph: 0.62, lo: 0, hi: 255 };
+/** @typedef {{ ncc?: boolean, seed: number, seedPlay: number, glyph: number, lo: number, hi: number }} Pass */
+/** @type {Pass} */
+export const STRICT = { seed: 0.78, seedPlay: 0, glyph: 0.6, lo: 170, hi: 240 };
+/** @type {Pass} */
+export const LOOSE = { ncc: true, seed: 0.72, seedPlay: 0, glyph: 0.62, lo: 0, hi: 255 };
 
 /** Follows a line of text to the right from a cell at (x, y) (the first glyph is given), until no glyph fits. */
 function chainRight(W, ww, hh, font, first, y, P = STRICT) {
@@ -165,7 +169,7 @@ export function scanFrame(rgba, w, h, fonts, opts = {}) {
   const colourAt = (x, y) => (x >= 0 && y >= 0 && x < w && y < h ? [rgba[(y * w + x) * 4], rgba[(y * w + x) * 4 + 1], rgba[(y * w + x) * 4 + 2]] : null);
   const vitals = { hp: null, mp: null, exp: null }, how = {}, lines = []; let W = null, loose = false;
   // a clean picture is read the strict way; whatever it did not give (a scaled picture has blurred strokes) is read again the loose way
-  for (const [name, P] of [["strict", STRICT], ["loose", LOOSE]]) {
+  for (const [name, P] of /** @type {Array<[string, Pass]>} */ ([["strict", STRICT], ["loose", LOOSE]])) {
     if (vitals.hp && vitals.mp && vitals.exp) break;
     const Wp = whiteness(rgba, w, h, P.lo, P.hi), ls = findLines(Wp, w, h, fonts, region, P), v = parseVitals(ls, colourAt); lines.push(...ls);
     for (const k of ["hp", "mp", "exp"]) if (!vitals[k] && v[k]) { vitals[k] = v[k]; how[k] = name; }

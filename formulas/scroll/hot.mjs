@@ -100,7 +100,6 @@ export function hotWays(sets, { fee = 0, sellQ = 0.25, low = 0.5, high = 3, capi
     }
   }
   const order = mode === "outliers" ? (a, b) => b.roi - a.roi : mode === "steady" ? (a, b) => (b.robust ?? 0) * b.stats.pProfit * (b.pAvail ?? 1) - (a.robust ?? 0) * a.stats.pProfit * (a.pAvail ?? 1) : (a, b) => b.profit - a.profit;
-  const result = out.sort(order).slice(0, top);
-  result.funnel = funnel;
+  const result = Object.assign(out.sort(order).slice(0, top), { funnel });
   return result;
 }
