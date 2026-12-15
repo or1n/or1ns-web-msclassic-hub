@@ -1,0 +1,14 @@
+/* The overlay is a compact, see-through HUD for a pop-out window or a capture source. Options come from the address: ?show=hp,mp,exp,rate &scale=1..4 &bg=clear|dark &sprites=0 */
+:root { --hp:#e5484d; --mp:#3b82f6; --xp:#e8b930; --fg:#f2efe9; --muted:#b4bac4; --line:rgba(255,255,255,.18); }
+html, body { margin:0; background:transparent; color:var(--fg); font:600 calc(13px * var(--s, 1))/1.25 system-ui,"Segoe UI",sans-serif; overflow:hidden; }
+body.dark { background:rgba(12,14,16,.82); }
+#ov { display:grid; gap:calc(5px * var(--s, 1)); padding:calc(8px * var(--s, 1)); width:calc(290px * var(--s, 1)); box-sizing:border-box; }
+.bar { position:relative; height:calc(18px * var(--s, 1)); background:rgba(0,0,0,.55); border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+.bar i { position:absolute; inset:0; transform-origin:left; transition:transform .25s; }
+.hp i { background:var(--hp); } .mp i { background:var(--mp); } .xp i { background:var(--xp); }
+.bar > span { position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; padding:0 calc(6px * var(--s, 1)); font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #000, 0 0 3px #000; }
+.bar canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
+.rate { display:grid; grid-template-columns:1fr 1fr; gap:calc(2px * var(--s, 1)) calc(8px * var(--s, 1)); font-variant-numeric:tabular-nums; text-shadow:0 1px 2px #000; }
+.rate b { white-space:nowrap; color:var(--xp); } .rate small { color:var(--muted); font-weight:500; }
+.stale { opacity:.45; }
+.wait { text-shadow:0 1px 2px #000; color:var(--muted); }

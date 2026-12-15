@@ -73,6 +73,7 @@ async function share() {
 function stop() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
 function findAgain() { S.boxes = null; S.misses = 0; lastScan = 0; S.status = "Looking for the status bar…"; render(); }
+function popOut() { const w = window.open("/hub/vitals-overlay.html?bg=dark&scale=2", "vitals-overlay", "popup,width=520,height=330"); if (!w) { S.error = "The pop-up was blocked. Allow pop-ups for this page."; render(); } }
 function csv() {
   const rows = ["seconds,gained_exp"].concat(tracker.snapshot().samples.map((p, i, a) => `${Math.round((p.t - a[0].t) / 1000)},${p.g}`));
   const url = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })), a = document.createElement("a"); a.href = url; a.download = "exp-session.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -124,7 +125,7 @@ function view() {
   </section>
   <section class="card" aria-label="EXP rate"><div class="row"><h2>EXP rate</h2><div class="row">
       <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +e.target.value; tracker.setWindow(S.windowMs); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
-      <button @click=${resetSession}>Reset session</button><button @click=${csv} ?disabled=${!st || !st.gained}>Export CSV</button></div></div>
+      <button @click=${popOut} title="A small always-readable window with HP, MP, EXP and the rate. Keep this page open: it feeds the overlay.">Open overlay</button><button @click=${resetSession}>Reset session</button><button @click=${csv} ?disabled=${!st || !st.gained}>Export CSV</button></div></div>
     <dl class="stats" aria-live="polite">
       <div><dt>Per hour</dt><dd>${short(st?.perHour)}<br><small>session ${short(st?.perHourSession)}</small></dd></div>
       <div><dt>Time to level</dt><dd>${duration(st?.etaMs)}<br><small>${st?.etaAt ? "at " + new Date(st.etaAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "needs a minute of data"}</small></dd></div>
