@@ -41,3 +41,14 @@ test("everything grows with the window and the scale, and stays inside the windo
   assert.ok(big.parts[0].w > small.parts[0].w * 3);
   for (const A of [small, big]) for (const p of A.parts) assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= A.win.w && p.y + p.h <= A.win.h);
 });
+
+test("crisp scaling uses whole numbers, so parts never overlap through rounding; smooth keeps the fraction", () => {
+  for (const h of [200, 480, 768, 1080, 1440, 2160]) {
+    const A = arrange(normalize({}), { w: Math.round(h * 16 / 9), h });
+    assert.equal(A.scale, Math.max(1, Math.round(h / 1080)), "whole number at " + h);
+    assert.ok(Number.isInteger(A.scale));
+    const rs = A.parts; for (let i = 1; i < rs.length; i++) assert.ok(rs[i].y >= rs[i - 1].y + rs[i - 1].h || rs[i].x >= rs[i - 1].x + rs[i - 1].w, "no overlap at " + h);
+  }
+  assert.equal(arrange(normalize({ crisp: false }), { w: 1366, h: 768 }).scale, 768 / 1080);
+  assert.equal(normalize({}).crisp, true);
+});

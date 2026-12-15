@@ -10,7 +10,7 @@ export const TEXT_MODES = ["both", "value", "percent", "none"];
 const PARTS = ["hp", "mp", "exp", "stats"], BARS = ["hp", "mp", "exp"];
 
 export const DEFAULT_LAYOUT = {
-  v: 1, rev: 0, style: "maple", scale: 100, opacity: 100, mode: "together",
+  v: 1, rev: 0, style: "maple", scale: 100, opacity: 100, crisp: true, mode: "together",
   together: { anchor: "top-center", dx: 0, dy: 1.5, orientation: "vertical", gap: 4, panel: true, order: ["hp", "mp", "exp", "stats"] },
   bars: {
     hp: { show: true, w: 300, h: 22, text: "both", anchor: "bottom-center", dx: -18, dy: -9 },
@@ -30,7 +30,7 @@ export function normalize(input) {
   const order = Array.isArray(t.order) ? t.order.filter((p, n, a) => PARTS.includes(p) && a.indexOf(p) === n) : [];
   for (const p of D.together.order) if (!order.includes(p)) order.push(p);
   const out = {
-    v: 1, rev: clamp(i.rev, 0, 1e9, 0), style: pick(i.style, ["maple", "plain"], D.style), scale: clamp(i.scale, 40, 300, D.scale), opacity: clamp(i.opacity, 20, 100, D.opacity), mode: pick(i.mode, ["together", "separate"], D.mode),
+    v: 1, rev: clamp(i.rev, 0, 1e9, 0), style: pick(i.style, ["maple", "plain"], D.style), scale: clamp(i.scale, 40, 300, D.scale), opacity: clamp(i.opacity, 20, 100, D.opacity), crisp: bool(i.crisp, D.crisp), mode: pick(i.mode, ["together", "separate"], D.mode),
     together: { anchor: pick(t.anchor, ANCHORS, D.together.anchor), dx: clamp(t.dx, -50, 50, D.together.dx), dy: clamp(t.dy, -50, 50, D.together.dy), orientation: pick(t.orientation, ["vertical", "horizontal"], D.together.orientation), gap: clamp(t.gap, 0, 40, D.together.gap), panel: bool(t.panel, D.together.panel), order },
     bars: {}, stats: { show: bool(st.show, D.stats.show), orientation: pick(st.orientation, ["grid", "row", "column"], D.stats.orientation), cellW: clamp(st.cellW, 90, 260, D.stats.cellW), cellH: clamp(st.cellH, 12, 40, D.stats.cellH), items: {}, anchor: pick(st.anchor, ANCHORS, D.stats.anchor), dx: clamp(st.dx, -50, 50, D.stats.dx), dy: clamp(st.dy, -50, 50, D.stats.dy) },
   };
@@ -61,7 +61,9 @@ function place(win, bw, bh, anchor, dx, dy) {
 
 /** Real pixel rectangles for every shown part of the layout in a window of win.w x win.h. */
 export function arrange(L, win) {
-  const k = (win.h / 1080) * (L.scale / 100), px = (v) => Math.max(1, Math.round(v * k)), list = sizes(L);
+  // crisp (default): the scale is a WHOLE number (1x, 2x, 3x ...), so every pixel of the game's art is drawn as an exact block and no two parts overlap through rounding;
+  // smooth keeps the exact fraction (any size, blurrier edges)
+  const exact = (win.h / 1080) * (L.scale / 100), k = L.crisp === false ? exact : Math.max(1, Math.round(exact)), px = (v) => Math.max(1, Math.round(v * k)), list = sizes(L);
   const parts = [], mk = (p, x, y) => {
     const r = { id: p.id, x, y, w: px(p.w), h: px(p.h) };
     if (p.id === "stats") { const cw = px(L.stats.cellW), ch = px(L.stats.cellH); r.w = cw * p.cols; r.h = ch * p.rows; r.cells = STAT_ITEMS.filter(([key]) => L.stats.items[key]).map(([key, label], n) => ({ id: key, label, x: x + (n % p.cols) * cw, y: y + Math.floor(n / p.cols) * ch, w: cw, h: ch })); }
