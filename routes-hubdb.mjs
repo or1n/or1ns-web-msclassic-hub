@@ -1,5 +1,6 @@
 import { cols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
+import { readBody } from "../../../shared/node/http.mjs";
 // The central item database: one place that joins everything the hub knows about an item (the market item, its stats from every source,
 // its meowdb card, its listings, sales and history) and groups items the way the game does:
 //   Equip (clothing, weapons) · Use (potion, buff, scroll, throwing star ...) · Set-up · Etc · Cash (coupon, pet equip, store permit ...)
@@ -76,7 +77,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
   if (p === "/api/hub/gaps") {
     const q = url.searchParams;
     let body = {};
-    if (req.method === "POST") { let s = ""; for await (const c of req) s += c; try { body = JSON.parse(s || "{}"); } catch { body = {}; } }
+    if (req.method === "POST") { try { body = JSON.parse((await readBody(req, 1024 * 1024)) || "{}"); } catch { body = {}; } }
     const top = body.top ?? q.get("top"), sub = body.sub ?? q.get("sub");
     const ids = Array.isArray(body.ids) ? new Set(body.ids.map(Number)) : null;
     const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
