@@ -63,6 +63,7 @@ function iconGeometry(ims, pic, ks = [-1, 0, 1]) {
   for (let s = best.s - base * 0.03; s <= best.s + base * 0.03; s += base * 0.005) for (let ox = best.ox - 3; ox <= best.ox + 3; ox++) for (let oy = best.oy - 3; oy <= best.oy + 3; oy++) { const e = total(s, ox, oy, 2); if (e < best.e) best = { e, s, ox, oy }; }
   return { fx: best.s / base, fy: best.s / base, ox: best.ox, oy: best.oy, fit: +best.e.toFixed(1) };
 }
+/** @returns {Array<{ f: string, t: number, im?: any, p?: any }>} */
 const frames = (d) => readdirSync(join(REC, d)).filter((f) => /^f\d+_[\d.]+s\.png$/.test(f)).sort().map((f) => ({ f, t: Number(f.match(/_([\d.]+)s/)[1]) }));
 const zone = (z, fn) => { const out = []; for (let y = z.y[0]; y <= z.y[1]; y++) for (let x = z.x[0]; x <= z.x[1]; x++) if (fn(y * N + x)) out.push(y * N + x); return out; };
 
@@ -210,7 +211,7 @@ const up = (px, S) => { const w = N * S, out = new Uint8Array(w * w * 4); for (l
 const OUT = join(HUB, "data/sprites/countdown/"), BLACK = [0, 0, 0];
 for (const [kind, T, rgb] of [["seconds", secT, fill], ["minutes", minT, [255, 255, 255]]]) for (const [v, mask] of Object.entries(T)) {
   const px = sprite(mask, rgb, BLACK);
-  for (const S of SCALES) { const dir = join(OUT, kind, "x" + S); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, v + ".png"), encode(N * S, N * S, S === 1 ? px : up(px, S))); }
+  for (const S of SCALES) { const dir = join(OUT, String(kind), "x" + S); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, String(v) + ".png"), encode(N * S, N * S, S === 1 ? px : up(px, S))); }
 }
 mkdirSync(join(HUB, "data/logs"), { recursive: true });
 writeFileSync(join(HUB, "data/game/countdown-digits.json"), JSON.stringify({ note: "pixel index = y * 32 + x on the game's 32 x 32 buff icon. Seconds are drawn 59..5 (yellow, middle); whole minutes 1..9 (white, bottom left). The outline is the one-pixel ring around each digit.", icon: N, secondsFill: fill, seconds: secT, minutes: minT }));

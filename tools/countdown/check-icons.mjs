@@ -18,6 +18,7 @@ const bank = buildBank({ plate, shades, pics }), P = prepare(JSON.parse(readFile
 const sample = (im, ox, oy, scale) => { const s = scale ?? im.w / N, px = new Float32Array(N * N * 3); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const cx = Math.min(im.w - 1, Math.max(0, Math.floor(ox + (x + 0.5) * s))), cy = Math.min(im.h - 1, Math.max(0, Math.floor(oy + (y + 0.5) * s))), i = (cy * im.w + cx) * 4; for (let c = 0; c < 3; c++) px[(y * N + x) * 3 + c] = im.rgba[i + c]; } return px; };
 // Pumpkin Pie: its box is 232 px for the first 31 frames and then grows to 252 and 264 px, so only those 31 frames are checked, with the
 // scale and offset found by laying the icon over the frame.
+/** @type {Array<[string, string, { frames: number, scale: number, ox: number, oy: number }?]>} */
 const tests = [["20261207-155630_Claw-Booster", "Claw Booster"], ["20261207-171435_Haste", "Haste"], ["20261207-174331_Warrior-Potion", "Warrior Potion"], ["20261207-171806_Speed-Potion", "Speed Potion"], ["20261207-172942_Pumpkin-Pie", "Pumpkin Pie", { frames: 31, scale: 7.975, ox: -24, oy: -8 }], ["20261211-220208_Haste-live", "Haste"], ["20261211-220249_Claw-Booster-live", "Claw Booster"]];
 const out = { note: "identified = frames where the matcher named the right picture; the potions differ by colour (Warrior purple, Magic blue, Sniper pink, Dexterity orange, Speed red)", recordings: {} };
 for (const [dir, name, fixed] of tests) {

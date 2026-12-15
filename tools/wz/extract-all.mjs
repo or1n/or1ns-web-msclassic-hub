@@ -41,7 +41,7 @@ function wz(rel) {
   if (!wzCache.has(rel)) {
     const w = new WzFile(join(DATA, rel));
     versionUsed = w.detectVersion();
-    w.index = new Map(w.listImages().map(i => [i.path, i.offset]));
+    /** @type {any} */ (w).index = new Map(w.listImages().map(i => [i.path, i.offset]));
     wzCache.set(rel, w);
     filesRead.add(rel);
   }

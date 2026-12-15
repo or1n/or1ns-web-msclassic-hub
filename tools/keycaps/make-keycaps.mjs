@@ -58,6 +58,7 @@ const SPRITE_FILL = { red: [221, 85, 0], blue: [119, 204, 238] };   // the colou
 const BG = join(HUB, "data/sprites/ui/KeyBindings/backgrnd_keyboard.png");
 // the keyboard window, row by row (top y of each row of keys, and the key on each tile from left to right)
 const alpha = (a, b) => [...Array(b.charCodeAt(0) - a.charCodeAt(0) + 1)].map((_, i) => String.fromCharCode(a.charCodeAt(0) + i));
+/** @type {Array<[number, string[]]>} */
 const ROWS = [
   [30, ["Esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Psc", "Slk", "Brk"]],
   [69, ["Backtick", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Minus", "Equals", "Bksp", "Ins", "Hm", "Pup"]],

@@ -30,7 +30,7 @@ for (const id of ids) {
     const rec = JSON.parse(await readFile(join(itemsRoot, id, f), "utf8"));
     const item = rec.item || {};
     upsertItems(db, [{ id: Number(id), name: item.item_name, category: item.category, last_scanned: rec.captured_at, listings: (item.listings || []).length, source: rec.source }]);
-    insertScan(db, { itemId: Number(id), windowLabel: rec.window || "24 hours", windowSeconds: 86400, capturedAt: rec.captured_at, source: rec.source, rawFile: rel, listings: item.listings || [] });
+    insertScan(db, /** @type {any} */ ({ itemId: Number(id), windowLabel: rec.window || "24 hours", windowSeconds: 86400, capturedAt: rec.captured_at, source: rec.source, rawFile: rel, listings: item.listings || [] }));
     scans++;
   }
 }

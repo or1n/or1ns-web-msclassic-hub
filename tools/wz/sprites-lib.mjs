@@ -23,7 +23,7 @@ export class GameFiles {
     if (!this.wzCache.has(rel)) {
       const w = new WzFile(join(this.data, rel));
       this.version = w.detectVersion();
-      w.index = new Map(w.listImages().map(i => [i.path, i.offset]));
+      /** @type {any} */ (w).index = new Map(w.listImages().map(i => [i.path, i.offset]));
       this.wzCache.set(rel, w);
       this.filesRead.add(rel);
     }
