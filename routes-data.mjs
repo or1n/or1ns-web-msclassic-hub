@@ -1,5 +1,6 @@
 // Hub routes for rules, alerts, data gaps and meowdb item cards.
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
+import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
 import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
@@ -145,6 +146,19 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
     return send(req, res, 200, { ok: true });
+  }
+  // How the overlays are laid out (shared by the web overlay and BWatcher). GET gives the layout, and with ?w=&h= the real rectangles for a window of that size.
+  if (p === "/api/vitals/layout") {
+    const file = join(DATA, "vitals-layout.json");
+    if (req.method === "GET") {
+      const L = normalizeLayout(await json(file, {})), w = Math.round(Number(new URL(req.url, "http://x").searchParams.get("w"))), h = Math.round(Number(new URL(req.url, "http://x").searchParams.get("h")));
+      return send(req, res, 200, { layout: L, arranged: w >= 200 && h >= 150 && w <= 16000 && h <= 9000 ? arrangeLayout(L, { w, h }) : null });
+    }
+    if (req.method === "POST") {
+      const body = parseJsonSafe(await readBody(req, 20_000)); if (!body || typeof body !== "object") return send(req, res, 400, { error: "a layout object is required" });
+      const prev = normalizeLayout(await json(file, {})), L = normalizeLayout({ ...body, rev: prev.rev + 1 });
+      await writeJson(file, L); return send(req, res, 200, { ok: true, layout: L });
+    }
   }
   // HP, MP and EXP as the Vitals page reads them from the game window: the newest reading and the EXP numbers, kept for an overlay or another app to read.
   if (p === "/api/vitals/state") {

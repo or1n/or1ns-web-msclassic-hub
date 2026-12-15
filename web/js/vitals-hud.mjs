@@ -1,0 +1,44 @@
+// The HP / MP / EXP overlay drawn as a page: one function from (layout, reading, window size) to a lit-html template. Used by the pop-out overlay and by the live preview in the designer.
+// "maple" style re-creates the look of the classic MapleStory interface (cream and navy panel, grooved gauges with banded fills, the game's own pixel font for numbers).
+import { html, nothing, ref } from "/shared/js/view.mjs";
+import { arrange } from "/formulas/vitals-layout.mjs";
+import { short, duration } from "/formulas/exp.mjs";
+
+const BAR = { hp: ["HP", "hp"], mp: ["MP", "mp"], exp: ["EXP", "xp"] };
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+
+/** Numbers in the game's pixel font, whole-number scale. */
+function sprite(text, name, k, fonts) {
+  const f = fonts?.[name], s = Math.max(1, Math.floor(k));
+  const paint = (cv) => { if (!cv || !f?.img) return; const by = new Map(f.glyphs.map((g) => [g.ch, g])); let w = 0; for (const c of text) w += by.get(c)?.w || 0;
+    cv.width = Math.max(1, w * s); cv.height = f.height * s; const cx = cv.getContext("2d"); cx.imageSmoothingEnabled = false; let x = 0;
+    for (const c of text) { const g = by.get(c); if (!g) continue; cx.drawImage(f.img, g.atlasX, 0, g.w, g.h, x * s, (g.oy || 0) * s, g.w * s, g.h * s); x += g.w; } };
+  return html`<canvas role="img" aria-label=${text} ${ref(paint)}></canvas>`;
+}
+
+function barView(r, L, rd, fonts, k, sprites) {
+  const o = L.bars[r.id], d = rd[r.id], [label, cls] = BAR[r.id];
+  if (!d) return nothing;
+  const pct = Math.min(100, Math.max(0, r.id === "exp" ? d.pct ?? 0 : d.pct ?? (d.max ? (d.cur / d.max) * 100 : 0)));
+  const val = r.id === "exp" ? fmt(d.cur) : `${fmt(d.cur)} / ${fmt(d.max)}`, raw = r.id === "exp" ? `${d.cur}` : `${d.cur}/${d.max}`, pctText = `${pct.toFixed(r.id === "exp" ? 2 : 0)}%`;
+  const font = r.id === "exp" ? "mainbar-exp" : "mainbar-gauge", showVal = o.text === "both" || o.text === "value", showPct = o.text === "both" || o.text === "percent";
+  return html`<div class="bar ${cls}" role="progressbar" aria-label=${label} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(pct)} style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">
+    <div class="groove"><i style="transform:scaleX(${pct / 100})"></i></div>
+    <b class="tag" style="font-size:${Math.max(8, r.h * 0.5)}px">${label}</b>
+    <span class="txt" style="font-size:${Math.max(8, r.h * 0.5)}px">${showVal ? (sprites && fonts ? sprite(raw, font, Math.max(1, r.h / 12), fonts) : html`<em>${val}</em>`) : html`<em></em>`}${showPct ? html`<em>${pctText}</em>` : nothing}</span></div>`;
+}
+function statsView(r, L, rd, k) {
+  const s = rd.stats || {}, val = { perHour: short(s.perHour ?? s.perHourSession), toLevel: duration(s.etaMs), gained: short(s.gained), left: short(s.remaining), levelUps: String(s.levelUps ?? 0), session: duration(s.elapsedMs) };
+  return html`${r.cells.map((c) => html`<div class="cell" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;font-size:${Math.max(8, c.h * 0.62)}px"><small>${c.label}</small><b>${val[c.id] ?? "—"}</b></div>`)}`;
+}
+
+/** The overlay for a window of size win. reading = { hp, mp, exp, stats } as the hub keeps it; fonts = the glyph fonts with .img loaded (optional). */
+export function hudView(L, reading, win, { fonts = null, sprites = true } = {}) {
+  const A = arrange(L, win), rd = { hp: reading?.hp, mp: reading?.mp, exp: reading?.exp, stats: reading?.stats };
+  return html`<div class="hud ${L.style}" style="--k:${A.scale};opacity:${L.opacity / 100};width:${win.w}px;height:${win.h}px">
+    ${A.panel ? html`<div class="panel" style="left:${A.panel.x}px;top:${A.panel.y}px;width:${A.panel.w}px;height:${A.panel.h}px"></div>` : nothing}
+    ${A.parts.map((r) => (r.id === "stats" ? statsView(r, L, rd, A.scale) : barView(r, L, rd, fonts, A.scale, sprites)))}</div>`;
+}
+
+export const imgOf = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+export async function loadFonts() { try { const j = await (await fetch("/data/game/vitals-fonts.json")).json(); await Promise.all(Object.values(j.fonts).map(async (f) => { f.img = await imgOf(f.atlas); })); return j.fonts; } catch { return null; } }

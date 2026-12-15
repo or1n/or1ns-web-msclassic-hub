@@ -3,6 +3,7 @@ import { html, svg, nothing, draw, ref } from "/shared/js/view.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
 import { createTracker, short, duration } from "/formulas/exp.mjs";
 import { createCapture, ticker } from "/hub/js/capture.mjs";
+import { createDesigner } from "/hub/js/vitals-designer.mjs";
 
 initShell({ appId: "vitals", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads HP, MP and EXP from the status bar of the window you share. Nothing is sent to the game; the numbers stay on this computer." } });
 
@@ -73,7 +74,7 @@ async function share() {
 function stop() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
 function findAgain() { S.boxes = null; S.misses = 0; lastScan = 0; S.status = "Looking for the status bar…"; render(); }
-function popOut() { const w = window.open("/hub/vitals-overlay.html?bg=dark&scale=2", "vitals-overlay", "popup,width=520,height=330"); if (!w) { S.error = "The pop-up was blocked. Allow pop-ups for this page."; render(); } }
+function popOut() { const w = window.open("/hub/vitals-overlay.html", "vitals-overlay", "popup,width=960,height=540"); if (!w) { S.error = "The pop-up was blocked. Allow pop-ups for this page."; render(); } }
 function csv() {
   const rows = ["seconds,gained_exp"].concat(tracker.snapshot().samples.map((p, i, a) => `${Math.round((p.t - a[0].t) / 1000)},${p.g}`));
   const url = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" })), a = document.createElement("a"); a.href = url; a.download = "exp-session.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -115,7 +116,7 @@ function view() {
       ${S.size ? html`<span class="note"> · ${S.size.w}×${S.size.h}${S.scanMs != null ? ` · scan ${S.scanMs.toFixed(0)} ms` : ""}${S.readMs != null ? ` · read ${S.readMs.toFixed(0)} ms` : ""}</span>` : nothing}</div>
     <div class="row">${live ? html`<button @click=${findAgain}>Find again</button><button @click=${stop}>Stop</button>` : html`<button class="primary" @click=${share} ?disabled=${!S.ready}>Share the game window</button>`}</div></div>
     ${S.error ? html`<p class="err" role="alert">${S.error}</p>` : nothing}</section>`;
-  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="card empty"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>`;
+  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="card empty"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>${designer.card()}`;
   return html`${top}
   <section class="card" aria-label="HP, MP and EXP">
     ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}
@@ -134,11 +135,12 @@ function view() {
       <div><dt>Level-ups</dt><dd>${st?.levelUps ?? 0}</dd></div>
       <div><dt>Lost (deaths)</dt><dd>${num(st?.lost)}</dd></div>
     </dl>${spark()}</section>
-  ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>` : nothing}`;
+  ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>` : nothing}${designer.card()}`;
 }
+const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
 const app = document.getElementById("app");
 function render() { draw(view(), app); }
 
 window.addEventListener("error", (e) => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ app: "vitals", msg: String(e.message) }) }).catch(() => {}));
-boot(); render();
+boot(); designer.init(); render();
 ticker(step, 250); ticker(everySecond, 1000);

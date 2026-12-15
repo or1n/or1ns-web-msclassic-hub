@@ -30,3 +30,17 @@ canvas.sprite { image-rendering:pixelated; image-rendering:crisp-edges; display:
 label.opt { display:inline-flex; gap:.4rem; align-items:center; }
 .empty { text-align:center; padding:1.5rem .5rem; display:grid; gap:.6rem; justify-items:center; }
 .err { color:var(--hp); }
+
+.prevbox { position:relative; width:100%; aspect-ratio:16/9; background:#10131c; border:1px solid var(--line); border-radius:8px; overflow:hidden; container-type:inline-size; }
+.prevstage { position:absolute; left:0; top:0; transform-origin:0 0; --ps:.3; }
+@container (min-width:1px) { .prevstage { transform:scale(calc(100cqw / 1920px)); } }
+.dz { display:grid; gap:.7rem; } .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); gap:.5rem .9rem; align-items:end; }
+.fld { display:grid; gap:.2rem; font-size:.85rem; color:var(--muted); } .fld select, .fld input[type=range] { width:100%; }
+.fld select { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:.3rem; }
+.rng { display:grid; grid-template-columns:1fr 4.5rem; gap:.5rem; align-items:center; } .rng output { color:var(--fg); font-variant-numeric:tabular-nums; text-align:right; }
+.blk { border:1px solid var(--line); border-radius:8px; padding:.5rem .7rem; display:grid; gap:.5rem; } .blk summary { cursor:pointer; }
+.items { display:flex; flex-wrap:wrap; gap:.4rem 1rem; }
+.seg { display:flex; flex-wrap:wrap; gap:.3rem; }
+.anch { border:0; padding:0; margin:0; } .anch legend { font-size:.85rem; color:var(--muted); padding:0 0 .2rem; }
+.a9 { display:grid; grid-template-columns:repeat(3,1.6rem); gap:3px; width:max-content; }
+.a9 button { width:1.6rem; height:1.1rem; padding:0; border-radius:3px; } .a9 button.on { background:var(--accent); border-color:var(--accent); }

@@ -1,0 +1,22 @@
+/* The overlay's look. "maple" follows the classic MapleStory interface: cream frame, navy body, grooved gauges with banded (pixel-gradient) fills, Tahoma-style labels. */
+.hud { position:relative; overflow:hidden; font-family:Tahoma,"Segoe UI",Verdana,sans-serif; color:#f4ecd2; pointer-events:none; }
+.hud > * { position:absolute; box-sizing:border-box; }
+.hud .panel { border-radius:calc(4px * var(--k)); background:linear-gradient(#3a4a6b,#1f2a44 55%,#18203a); border:calc(2px * var(--k)) solid #0d1220;
+  box-shadow:inset 0 0 0 calc(1px * var(--k)) #d8c88f, inset 0 0 0 calc(2px * var(--k)) #6a5a34, inset 0 calc(3px * var(--k)) 0 rgba(255,255,255,.08), 0 calc(2px * var(--k)) 0 rgba(0,0,0,.5); }
+.hud.plain .panel { background:rgba(12,14,16,.78); border:1px solid rgba(255,255,255,.2); box-shadow:none; }
+.hud .bar { display:block; }
+.hud .groove { position:absolute; inset:0; background:#0a0d17; border:calc(1px * var(--k)) solid #000; border-radius:calc(2px * var(--k)); overflow:hidden;
+  box-shadow:0 0 0 calc(1px * var(--k)) #8f7e52, inset 0 calc(2px * var(--k)) 0 rgba(0,0,0,.6), inset 0 calc(-1px * var(--k)) 0 rgba(255,255,255,.08); }
+.hud .groove i { position:absolute; inset:0; transform-origin:left; transition:transform .25s steps(12); }
+.hud .groove::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0,0,0,.28) calc(10% - 1px) 10%); }
+/* the banded fills: a light top band, the body, a dark foot (a pixel gradient, not a smooth one) */
+.hud .hp i { background:linear-gradient(#ffb0a0 0 22%, #f0483c 22% 55%, #c22420 55% 82%, #7e1212 82%); }
+.hud .mp i { background:linear-gradient(#c4ecff 0 22%, #4aa6f0 22% 55%, #2a6ccc 55% 82%, #153d8a 82%); }
+.hud .xp i { background:linear-gradient(#fff8b8 0 22%, #f6cf30 22% 55%, #d19a12 55% 82%, #8c600a 82%); }
+.hud.plain .groove { box-shadow:none; border-radius:4px; }
+.hud.plain .hp i { background:#e5484d; } .hud.plain .mp i { background:#3b82f6; } .hud.plain .xp i { background:#e8b930; }
+.hud .tag { position:absolute; left:calc(5px * var(--k)); top:0; bottom:0; display:flex; align-items:center; color:#fff6d6; text-shadow:1px 1px 0 #000, -1px 0 #000, 0 -1px #000; font-weight:700; letter-spacing:.02em; }
+.hud .txt { position:absolute; left:calc(40px * var(--k)); right:calc(6px * var(--k)); top:0; bottom:0; display:flex; align-items:center; justify-content:space-between; gap:6px; font-style:normal; color:#fff; text-shadow:1px 1px 0 #000, -1px 0 #000, 0 -1px #000; font-weight:700; font-variant-numeric:tabular-nums; }
+.hud .txt em { font-style:normal; } .hud .txt canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
+.hud .cell { display:flex; align-items:center; justify-content:space-between; padding:0 calc(5px * var(--k)); border-bottom:1px dotted rgba(216,200,143,.35); }
+.hud .cell small { color:#d8c88f; font-size:1em; font-weight:400; white-space:nowrap; } .hud .cell b { color:#ffd84a; white-space:nowrap; text-shadow:1px 1px 0 #000; }
