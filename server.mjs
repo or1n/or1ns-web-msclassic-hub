@@ -268,7 +268,7 @@ const hubHandler = async (req, res) => {
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
     const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (game !== null) return;
-    const api = routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
+    const api = await routeApi(req, res, p, url, { db, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (hubdb !== null) return;

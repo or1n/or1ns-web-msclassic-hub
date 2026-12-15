@@ -1,6 +1,7 @@
 import { cols, pickCols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { resolveItem } from "./lib/game-link.mjs";
+import { createRouteTable } from "../../../shared/node/route-table.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
 const STARTED = new Date().toISOString();
@@ -12,18 +13,21 @@ function median(nums) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-export function routeApi(req, res, p, url, { db, send, shutdown }) {
-  if (req.method === "GET" && p === "/api/version") {
-    return send(req, res, 200, { name: "msclassic-hub", started_at: STARTED, pid: process.pid, node: process.version });
-  }
-  if (req.method === "POST" && p === "/api/shutdown") {
-    send(req, res, 200, { ok: true, stopping: true });
-    setTimeout(shutdown, 150);
-    return true;
-  }
-  if (req.method === "GET" && p === "/api/categories") {
-    return send(req, res, 200, { categories: db.prepare("SELECT category, COUNT(*) AS items, MAX(last_scanned) AS last_scanned FROM items GROUP BY category ORDER BY category").all() });
-  }
+/** The small read routes, as a route table (G12): scripts/gen-api.mjs documents them. */
+export const apiRoutes = createRouteTable()
+  .add({ method: "GET", path: "/api/version", summary: "Name, start time, pid and Node version of the hub.", handler: (req, res, c) => c.send(req, res, 200, { name: "msclassic-hub", started_at: STARTED, pid: process.pid, node: process.version }) })
+  .add({ method: "POST", path: "/api/shutdown", summary: "Stop the hub (needs the local write token when sent without an Origin).", limit: 1024, handler: (req, res, c) => { c.send(req, res, 200, { ok: true, stopping: true }); setTimeout(c.shutdown, 150); } })
+  .add({ method: "GET", path: "/api/categories", summary: "Item categories with item counts and the last scan time.", handler: (req, res, c) => c.send(req, res, 200, { categories: c.db.prepare("SELECT category, COUNT(*) AS items, MAX(last_scanned) AS last_scanned FROM items GROUP BY category ORDER BY category").all() }) })
+  .add({ method: "GET", path: "/api/prices", summary: "Usual and lowest price for up to 500 item ids (?ids=1,2,3).", handler: (req, res, c) => {
+    const ids = (c.url.searchParams.get("ids") || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+    if (!ids.length) return c.send(req, res, 400, { error: "ids=1,2,3 required" });
+    const rows = c.db.prepare(`SELECT id, name, usual, lowest, last_scanned FROM items WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids);
+    return c.send(req, res, 200, { prices: rows });
+  } })
+  .add({ method: "GET", path: "/api/sources", summary: "The data sources the hub knows.", handler: (req, res, c) => c.send(req, res, 200, { sources: c.db.prepare(`SELECT ${cols("sources")} FROM sources ORDER BY name`).all() }) });
+
+export async function routeApi(req, res, p, url, { db, send, shutdown }) {
+  if (await apiRoutes.dispatch(req, res, p, { db, send, shutdown, url })) return true;
   if (req.method === "GET" && p === "/api/items") {
     const q = (url.searchParams.get("q") || "").trim();
     const category = url.searchParams.get("category");
@@ -57,15 +61,6 @@ export function routeApi(req, res, p, url, { db, send, shutdown }) {
       summary = { scan_id: scan.id, captured_at: scan.captured_at, window: scan.window_label, listings: ls.length, lowest: ls[0]?.price ?? null, median: median(ls.map((l) => l.price)), clean: ls.filter((l) => l.max_slots && l.slots === l.max_slots).length };
     }
     return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
-  }
-  if (req.method === "GET" && p === "/api/prices") {
-    const ids = (url.searchParams.get("ids") || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
-    if (!ids.length) return send(req, res, 400, { error: "ids=1,2,3 required" });
-    const rows = db.prepare(`SELECT id, name, usual, lowest, last_scanned FROM items WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids);
-    return send(req, res, 200, { prices: rows });
-  }
-  if (req.method === "GET" && p === "/api/sources") {
-    return send(req, res, 200, { sources: db.prepare(`SELECT ${cols("sources")} FROM sources ORDER BY name`).all() });
   }
   return null;
 }
