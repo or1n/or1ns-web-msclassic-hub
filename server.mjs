@@ -41,6 +41,7 @@ import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
+import { createDebounced } from "./lib/debounced.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
@@ -204,6 +205,11 @@ async function latestScans(req, res, url) {
   return send(req, res, 200, { items, total: rows.length, next_cursor: i < rows.length ? cursorAt(i) : null });
 }
 
+// B10: the capture passes that scan every saved capture run once after a burst of captures, not once per capture (each took 15-40 s and blocked the whole hub)
+const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };
+const mesoPass = createDebounced(() => { const r = ingestMesoWatch(db, DATA); if (r.added) console.log(`[capture] meso.watch sold lists: ${r.added} new sales filed`); }, { onDone: passDone("meso.watch pass") });
+const referencePass = createDebounced(() => { buildReference(DATA); }, { onDone: passDone("readable reference pages") });
+
 // the hub's own routes; the shared suite server (shared/node/suite-server.mjs) runs the guard, shared files, logs and mounted apps first
 const hubHandler = async (req, res) => {
   if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
@@ -239,9 +245,9 @@ const hubHandler = async (req, res) => {
       try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       const dir = await saveCapture(body, DATA);
       const report = [`Saved ${Math.round((String(body.html || "").length) / 1024)} KB of HTML, ${Array.isArray(body.sources) ? body.sources.length : 0} script/style files and ${Math.round(String(body.text || "").length / 1024)} KB of text`];
-      try { if (db) { const r = ingestMesoWatch(db, DATA); if (r.added) report.push(`meso.watch sold lists: ${r.added} new sales filed`); } } catch { /* sales are re-read from the captures next time */ }
+      mesoPass.trigger();   // the sales are filed once, a little after the captures stop (a pass scans every saved capture)
       try { if (db && /item-db[/]all/.test(String(body.url))) { const rows = parseItemIndex(body.text || ""); report.push(`Item index: ${rows.length} items read, ${applyItemIndex(db, rows)} filed in the Wiki`); const links = parseItemLinks(body.html || ""); if (links.length) report.push(`${links.length} item page links read, ${applyItemLinks(db, links)} meowdb ids saved`); const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) report.push(`${rl.moved} items moved to their cozy.markets id, ${rl.merged} merged`); } } catch { /* optional */ }
-      try { const n = buildReference(DATA); report.push(`Readable reference pages rebuilt (${n.length})`); } catch { /* the capture itself is kept; the readable copy is rebuilt next time */ }
+      referencePass.trigger();   // the readable copy is rebuilt once after the burst, not once per capture
       try {
         if (/nexon[.]com[/]maplestory[/](news[/]sale|general-post)[/]/.test(String(body.url))) {
           const r = rebuildCrates(DATA);
