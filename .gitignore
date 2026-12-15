@@ -54,3 +54,4 @@ data/feedback-queue/
 /data/sprites/
 /data/boot-jobs.json
 /data/boot-jobs.json.tmp
+/data/vitals-layout.json
