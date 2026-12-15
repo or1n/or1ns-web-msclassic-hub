@@ -2,7 +2,6 @@ import { cols, pickCols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { resolveItem } from "./lib/game-link.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
-import { gearCategories, gearListings } from "./lib/gear.mjs";
 import { pageParams, cursorAt } from "../../../shared/node/paging.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
@@ -65,15 +64,6 @@ apiRoutes
       }
       return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
     } });
-
-/** Gear Scanner (D2): what the newest scan of each item says, filtered offline. */
-apiRoutes
-  .add({ method: "GET", path: "/api/gear/categories", summary: "Categories that have scans: items, listings and the newest scan time.", handler: (req, res, c) => c.send(req, res, 200, { categories: gearCategories(c.db) }) })
-  .add({ method: "GET", path: "/api/gear/listings", summary: "Listings from the newest scan of each item, cheapest first (?category=, ?max_level=, ?job=, ?max_price=, ?scanned_days=, ?listed_days=, ?limit=, ?cursor=).", handler: (req, res, c) => {
-    const q = c.url.searchParams, loopback = isHost(clientAddress(req)), { limit, offset } = pageParams(c.url, { loopback, defaultLimit: 500, maxLoopback: 2000 });
-    const { rows, total } = gearListings(c.db, { category: q.get("category"), maxLevel: q.get("max_level"), job: q.get("job"), maxPrice: q.get("max_price"), scannedDays: q.get("scanned_days"), listedDays: q.get("listed_days"), limit, offset });
-    return c.send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
-  } });
 
 export async function routeApi(req, res, p, url, { db, send, shutdown }) {
   if (await apiRoutes.dispatch(req, res, p, { db, send, shutdown, url })) return true;
