@@ -35,6 +35,7 @@ import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { createSuite } from "../../../shared/node/suite-server.mjs";
+import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
@@ -173,19 +174,34 @@ async function ingest(req, res) {
 }
 
 // Latest 24-hour scan of every item, for the pages that still read the raw archive.
-async function latestScans(req, res) {
+// B3: the newest scan file of every item, found once per 15 s (a directory walk of thousands of folders), then read page by page
+let latestIndexCache = { at: 0, rows: /** @type {Array<{ id: string, dir: string, file: string, scans: number }>} */ ([]) };
+async function latestIndex() {
+  if (Date.now() - latestIndexCache.at < 15000) return latestIndexCache.rows;
   const root = join(DATA, "cozy-markets", "items");
   let ids = [];
   try { ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name); } catch { /* no scans yet */ }
-  const items = [];
+  const rows = [];
   for (const id of ids) {
-    const dir = join(root, id);
-    const files = (await readdir(dir)).filter((f) => f.endsWith(".json")).sort();
-    if (!files.length) continue;
-    const latest = JSON.parse(await readFile(join(dir, files[files.length - 1]), "utf8"));
-    items.push({ item_id: Number(id), file: files[files.length - 1], scans: files.length, record: latest });
+    const dir = join(root, id), files = (await readdir(dir)).filter((x) => x.endsWith(".json")).sort();
+    if (files.length) rows.push({ id, dir, file: files[files.length - 1], scans: files.length });
   }
-  return send(req, res, 200, { items });
+  rows.sort((p, q) => Number(p.id) - Number(q.id) || p.id.localeCompare(q.id));
+  latestIndexCache = { at: Date.now(), rows };
+  return rows;
+}
+
+/** GET /api/market/latest?limit=&cursor=: { items, total, next_cursor }. Pages of up to 2000 items on this PC (default 200), 100 for anyone else, and a byte budget (4 MiB here, 256 KiB elsewhere). */
+async function latestScans(req, res, url) {
+  const loopback = isHost(clientAddress(req)), budget = loopback ? 4 * 1024 * 1024 : 256 * 1024;
+  const { limit, offset } = pageParams(url, { loopback, defaultLimit: 200, maxLoopback: 2000 });
+  const rows = await latestIndex(), items = []; let bytes = 2, i = offset;
+  for (; i < rows.length && items.length < limit; i++) {
+    const r = rows[i], record = JSON.parse(await readFile(join(r.dir, r.file), "utf8")), one = { item_id: Number(r.id), file: r.file, scans: r.scans, record }, n = JSON.stringify(one).length + 1;
+    if (items.length && bytes + n > budget) break;
+    items.push(one); bytes += n;
+  }
+  return send(req, res, 200, { items, total: rows.length, next_cursor: i < rows.length ? cursorAt(i) : null });
 }
 
 // the hub's own routes; the shared suite server (shared/node/suite-server.mjs) runs the guard, shared files, logs and mounted apps first
@@ -280,7 +296,7 @@ const hubHandler = async (req, res) => {
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody, db });
     if (handled !== null) return;
     if (req.method === "GET" && p === "/api/db/summary") return send(req, res, 200, itemsSummary(db));
-    if (req.method === "GET" && p === "/api/db/latest") return send(req, res, 200, { scans: dbLatest(db) });
+    if (req.method === "GET" && p === "/api/db/latest") { const rows = dbLatest(db), loopback = isHost(clientAddress(req)), pg = pageOf(rows, pageParams(url, { loopback, defaultLimit: 100, maxLoopback: 1000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 }); return send(req, res, 200, { scans: pg.items, total: pg.total, next_cursor: pg.next_cursor }); }
     if (req.method === "GET" && p === "/api/catalog") return send(req, res, 200, await readCatalog(DATA));
     if (req.method === "POST" && p === "/api/catalog") {
       let body;
@@ -290,7 +306,7 @@ const hubHandler = async (req, res) => {
       try { upsertItems(db, body.items); } catch (e) { console.error("db catalog", e.message); }
       return send(req, res, 200, { ok: true, count: cat.items.length });
     }
-    if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res);
+    if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res, url);
     if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
     if (req.method !== "GET") return send(req, res, 405, { error: "method not allowed" });
 
