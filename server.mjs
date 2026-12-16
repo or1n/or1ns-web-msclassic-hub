@@ -41,6 +41,7 @@ import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
+import { cleanupJunkItems, linkNamePairs } from "./lib/item-cleanup.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
@@ -220,6 +221,16 @@ const refreshCrates = () => {
 };
 // the crates announced on nexon.com are in the NX Portfolio catalog (checked at each new hub version and after every sale page capture)
 if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
+// junk items (numbers and menu words read as items) go and male/female pieces get their game ids; a full backup copy is taken first
+if (bootDue("item-cleanup")) {
+  try {
+    const junk = db.prepare("SELECT COUNT(*) AS n FROM items").get();   // (cheap touch: the job only runs when the hub version changed)
+    const before = Number(junk.n); const copy = snapshot(db, join(DATA, "backups")); console.log(`[cleanup] backup ${copy}`);
+    const l = linkNamePairs(db), c = cleanupJunkItems(db); console.log(`[cleanup] items ${before}: ${c.deleted} junk deleted, ${c.kept.length} kept (still referenced), ${l.linked} game ids linked`);
+    if (c.kept.length) console.warn(`[cleanup] kept: ${c.kept.map((k) => `${k.id} ${k.name}`).join("; ")}`);
+    bootJobDone(BOOT_FILE, "item-cleanup", { version: BOOT_VERSION });
+  } catch (e) { console.error("[cleanup] failed:", /** @type {any} */ (e).message); }
+}
 const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };
 const mesoPass = createDebounced(() => { const r = ingestMesoWatch(db, DATA); if (r.added) console.log(`[capture] meso.watch sold lists: ${r.added} new sales filed`); }, { onDone: passDone("meso.watch pass") });
 const referencePass = createDebounced(() => { buildReference(DATA); }, { onDone: passDone("readable reference pages") });
