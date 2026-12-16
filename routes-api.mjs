@@ -6,6 +6,7 @@ import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { s } from "../../../shared/node/schema.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
+import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
@@ -86,6 +87,10 @@ apiRoutes
       .sort((a, b) => Number(b.strong) - Number(a.strong) || a.top.localeCompare(b.top) || String(a.sub).localeCompare(String(b.sub)) || a.name.localeCompare(b.name));
     const loopback = isHost(clientAddress(req)), pg = pageOf(rows, pageParams(c.url, { loopback, defaultLimit: 300, maxLoopback: 2000 }));
     return c.send(req, res, 200, { summary: [...counts.values()].sort((a, b) => a.category.localeCompare(b.category) || String(a.sub).localeCompare(String(b.sub))), total: pg.total, items: pg.items, next_cursor: pg.next_cursor });
+  } })
+  .add({ method: "GET", path: "/api/crate-items", summary: "The hub item ids of one crate (?crate=holiday-12-16, the NX catalog crate id), for scanning a crate the sites do not filter by yet.", handler: (req, res, c) => {
+    const r = crateItemIds(c.db, c.DATA, String(c.url.searchParams.get("crate") || ""));
+    return r ? c.send(req, res, 200, r) : c.send(req, res, 404, { error: "unknown crate" });
   } })
   .add({ method: "POST", path: "/api/availability", summary: "Your correction for one item: { id, available: true | false | null } (null returns it to the rule).", limit: 2048, body: s.object({ id: s.int({ min: 1, max: 1e9 }), available: (v) => (v === true || v === false || v === null ? { ok: true, value: v } : { ok: false, error: "available must be true, false or null" }) }), handler: (req, res, c) => {
     setOverride(c.DATA, c.body.id, c.body.available);
