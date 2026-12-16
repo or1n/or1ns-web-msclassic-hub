@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { storeShared } from "./lib/blob-store.mjs";
 
 // Every file of the extension counts, so splitting the code into modules (src/...) still reloads it.
 async function walk(dir, base = "") {
@@ -52,7 +53,7 @@ export async function saveCapture(body, dataRoot) {
     for (const s of body.sources) {
       if (!s || typeof s.text !== "string") continue;
       const name = String(++i).padStart(2, "0") + "-" + String(s.url || "inline").replace("https://", "").replace("http://", "").replace(/[^a-z0-9.]+/gi, "-").slice(-80) + (s.kind === "style" ? ".css" : ".js");
-      await writeFile(join(sdir, name), s.text, "utf8");
+      await storeShared(join(dataRoot, "research", "blobs"), join(sdir, name), s.text, s.kind === "style" ? "css" : "js");   // identical files across captures are stored once
       index.push({ file: "sources/" + name, url: s.url || null, kind: s.kind, bytes: s.text.length });
     }
     await writeFile(join(dir, "sources.json"), JSON.stringify(index, null, 1), "utf8");
