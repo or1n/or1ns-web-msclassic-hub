@@ -41,7 +41,8 @@ import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
-import { cleanupJunkItems, linkNamePairs } from "./lib/item-cleanup.mjs";
+import { cleanupJunkItems, linkNamePairs, linkAltItems } from "./lib/item-cleanup.mjs";
+import { relinkItem } from "./lib/item-index.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
@@ -225,8 +226,9 @@ if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "cra
 if (bootDue("item-cleanup")) {
   try {
     const junk = db.prepare("SELECT COUNT(*) AS n FROM items").get();   // (cheap touch: the job only runs when the hub version changed)
-    const before = Number(junk.n); const copy = snapshot(db, join(DATA, "backups")); console.log(`[cleanup] backup ${copy}`);
-    const l = linkNamePairs(db), c = cleanupJunkItems(db); console.log(`[cleanup] items ${before}: ${c.deleted} junk deleted, ${c.kept.length} kept (still referenced), ${l.linked} game ids linked`);
+    const before = Number(junk.n); const copy = snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 }); console.log(`[cleanup] backup ${copy}`);
+    const l = linkNamePairs(db), c = cleanupJunkItems(db), a = linkAltItems(db, relinkItem);
+    console.log(`[cleanup] (Alt)/(Test): ${a.linked} given a game item, ${a.merged} merged into the item of that name, ${a.left.length} left`); console.log(`[cleanup] items ${before}: ${c.deleted} junk deleted, ${c.kept.length} kept (still referenced), ${l.linked} game ids linked`);
     if (c.kept.length) console.warn(`[cleanup] kept: ${c.kept.map((k) => `${k.id} ${k.name}`).join("; ")}`);
     bootJobDone(BOOT_FILE, "item-cleanup", { version: BOOT_VERSION });
   } catch (e) { console.error("[cleanup] failed:", /** @type {any} */ (e).message); }
