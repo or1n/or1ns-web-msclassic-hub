@@ -343,13 +343,12 @@ const hubHandler = async (req, res) => {
 };
 
 startMirror(USERSTORE);
-// One server for every MSClassic app: the hub's pages and API, the Potion Market under /potions/ and NX Portfolio under /nx-portfolio/ (no ports of their own).
+// One server for every MSClassic app: the hub's pages and API, NX Portfolio under /nx-portfolio/ (no ports of their own).
 process.env.SUITE_PORT = String(PORT);   // the mounted apps check the Host against this port
-const { handler: potionsHandler } = await import("../potion-market/server.mjs");
 const { handler: cashHandler } = await import("../nx-portfolio/server.mjs");
 const suite = createSuite({
   name: "msclassic", port: PORT, host: HOST, logDir: join(DATA, "logs"), allowOrigin: allowedOrigin,
-  apps: [{ prefix: "potions", handler: potionsHandler }, { prefix: "nx-portfolio", handler: cashHandler }],
+  apps: [{ prefix: "nx-portfolio", handler: cashHandler }],
   fallback: hubHandler,
 });
 await suite.listen();
