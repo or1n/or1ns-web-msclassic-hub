@@ -362,7 +362,7 @@ async function renderShops() {
   const host = $("#view-shops");
   let d; try { d = await get("/api/npc-shops"); } catch { fresh(tile("NPC shops", empty("No shop data yet: open meowdb.com/msclassic/npc-shops with the extension.")), host); return; }
   // the icon of each item: from the hub's item list by name (shop lines carry only the name)
-  const iconByName = {}; try { for (const it of (await get("/api/items?limit=20000&fields=name,icon_url")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
+  const iconByName = {}; try { for (const it of (await get("/api/items?limit=20000&all=1&fields=name,icon_url")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
   const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, icon_url: iconByName[String(it.name).toLowerCase()] || null, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
   const st = { key: "item", dir: 1 };
   const cols = [{ key: "item", label: "Item", cell: (r) => named(r, r.item) }, { key: "price", label: "Price", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
@@ -394,6 +394,39 @@ async function renderReference() {
 
 // ---------- data health ----------
 const HEALTH_COLS = [{ key: "name", label: "Category" }, { key: "count", label: "Items", num: true }, { key: "fix", label: "Fix", cell: (r) => html`<button class="btn btn--sm" data-fix-icons=${r.name} type="button">Icons</button> <button class="btn btn--sm" data-fix-prices=${r.name} type="button">Prices</button>` }];
+// Items that are in the game files but cannot be got: the apps hide them, the database and this Wiki keep them. You can overrule the rule per item.
+const UN = { category: "", sub: "", q: "", only: "" };
+async function renderUnavailable() {
+  const host = $("#view-unavailable");
+  const qs = new URLSearchParams({ limit: "2000" }); for (const [k, v] of Object.entries(UN)) if (v) qs.set(k, v);
+  let d; try { d = await get("/api/unavailable?" + qs); } catch (e) { fresh(empty("The hub did not answer: " + e.message), host); return; }
+  const cats = [...new Set(d.summary.map((x) => x.category))], total = d.summary.reduce((a, x) => a + x.count, 0), hidden = d.summary.reduce((a, x) => a + x.hidden, 0);
+  const subs = d.summary.filter((x) => x.category === UN.category && x.sub);
+  const chip = (label, on, kind, v) => html`<button type="button" class="chip-toggle btn--sm" aria-pressed=${String(on)} data-un-kind=${kind} data-un-v=${v}>${label}</button>`;
+  const cols = [
+    { key: "icon", label: "", value: () => "", cell: (r) => icon(r, "ico") },
+    { key: "name", label: "Item" }, { key: "top", label: "Category", value: (r) => r.top }, { key: "sub", label: "Sub-category", value: (r) => r.sub || "" },
+    { key: "level", label: "Level", num: true }, { key: "reason", label: "Why it is listed here" },
+    { key: "hidden", label: "In the apps", value: (r) => (r.hidden ? "hidden" : "shown"), cell: (r) => (r.hidden ? "hidden" : "shown (unverified)") },
+    { key: "act", label: "", value: () => "", cell: (r) => html`<button type="button" class="btn btn--sm btn--ghost" data-un-avail=${r.id} title="Show it in the apps again">It is available</button>` },
+  ];
+  draw(tile("Unavailable items", html`
+    <p class="small muted">${fmt(total)} items are in the game files but nothing on record says they can be got: no market data, no drop, shop, recipe or crate, and they are not cash shop items. ${fmt(hidden)} are hidden in the apps (unavailable equipment, GM and test items); the rest only show here. The rule can be wrong: press "It is available" and the item comes back.</p>
+    <div class="pool-filters__row">${chip("All categories", !UN.category, "cat", "")}${cats.map((c) => chip(`${c} (${fmt(d.summary.filter((x) => x.category === c).reduce((a, x) => a + x.count, 0))})`, UN.category === c, "cat", c))}</div>
+    ${subs.length ? html`<div class="pool-filters__row"><span class="field__label">Sub-category</span>${chip("All", !UN.sub, "sub", "")}${subs.map((x) => chip(`${x.sub} (${x.count})`, UN.sub === x.sub, "sub", x.sub))}</div>` : nothing}
+    <div class="pool-filters__row">${chip("Hidden in the apps", UN.only === "hidden", "only", "hidden")}${chip("Only shown here", UN.only === "unverified", "only", "unverified")}<input type="search" class="input" data-un-q placeholder="Find by name" aria-label="Find an unavailable item" .value=${live(UN.q)} style="inline-size:16rem"></div>
+    ${tableView({ columns: cols, rows: d.items, sort: null, filters: false, rowKey: (r) => r.id, empty: "Nothing matches." })}`, { sub: `${fmt(d.total)} shown` }), host);
+}
+document.addEventListener("click", async (e) => {
+  const t = /** @type {any} */ (e.target), b = t.closest("[data-un-kind],[data-un-avail]"); if (!b) return;
+  if (b.dataset.unAvail) { b.disabled = true; try { const r = await fetch("/api/availability", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: Number(b.dataset.unAvail), available: true }) }); if (!r.ok) throw new Error("HTTP " + r.status); } catch (err) { b.textContent = "Failed: " + err.message; b.disabled = false; return; } }
+  else if (b.dataset.unKind === "cat") { UN.category = b.dataset.unV; UN.sub = ""; }
+  else if (b.dataset.unKind === "sub") UN.sub = b.dataset.unV;
+  else if (b.dataset.unKind === "only") UN.only = UN.only === b.dataset.unV ? "" : b.dataset.unV;
+  renderUnavailable();
+});
+document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.matches?.("[data-un-q]")) { clearTimeout(/** @type {any} */ (window).__unT); /** @type {any} */ (window).__unT = setTimeout(() => { UN.q = t.value; renderUnavailable(); }, 250); } });
+
 async function renderHealth() {
   const host = $("#view-health");
   const counts = await Promise.all(["", "priced", "icon", "noicon", "card"].map((o) => get("/api/hub/items?limit=1&only=" + o)));
@@ -417,7 +450,7 @@ async function renderHealth() {
 function switchView(v) {
   drawWikiNav(document.querySelector(".hub-tabs"), v, switchView);
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
-  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "market") renderMarket(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth();
+  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "market") renderMarket(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth(); else if (v === "unavailable") renderUnavailable();
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 // "Get missing data" on a scan panel: fetches what that panel is missing, or says where it comes from.
@@ -446,7 +479,7 @@ async function main() {
   drawWikiNav(document.querySelector(".hub-tabs"), "items", switchView);
   status("Loading…");
   try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }
-  const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills"].includes(h)) switchView(h);
+  const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills", "unavailable"].includes(h)) switchView(h);
 }
 main().catch((e) => { console.error(e); status("Error: " + e.message); });
 

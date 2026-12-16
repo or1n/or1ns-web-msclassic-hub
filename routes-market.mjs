@@ -1,5 +1,7 @@
 import { cols } from "./lib/fields.mjs";
 import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
+import { hiddenIds } from "./lib/availability.mjs";
+import { placeOf } from "./routes-hubdb.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
@@ -121,8 +123,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   if (req.method === "GET" && p === "/api/prices/list") {
     const q = url.searchParams;
-    const all = latestPriceList(db, { source: q.get("source") || "cozy.markets", category: q.get("category"), crate: q.get("crate"), sub: q.get("sub") }), loopback = isHost(clientAddress(req));
-    const pg = pageOf(all.items, pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
+    const hideSet = new Set(q.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), all = latestPriceList(db, { source: q.get("source") || "cozy.markets", category: q.get("category"), crate: q.get("crate"), sub: q.get("sub") }), loopback = isHost(clientAddress(req));
+    const pg = pageOf(all.items.filter((r) => !hideSet.has(r.id)), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
     return send(req, res, 200, { ...all, items: pg.items, total: pg.total, next_cursor: pg.next_cursor });   // count stays the size of the whole list
   }
 
@@ -249,7 +251,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE (site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?)) AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all(category, category)
       : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all();   // cash equips cannot be scrolled
     const stats = itemStatsForRows(db, rows);
-    const loopback = isHost(clientAddress(req)), pg = pageOf(rows.map((r) => ({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
+    const hideSet = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), loopback = isHost(clientAddress(req)), pg = pageOf(rows.filter((r) => !hideSet.has(r.id)).map((r) => ({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
     return send(req, res, 200, { items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
   }
 

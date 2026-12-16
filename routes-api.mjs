@@ -2,7 +2,10 @@ import { cols, pickCols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { resolveItem } from "./lib/game-link.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
-import { pageParams, cursorAt } from "../../../shared/node/paging.mjs";
+import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
+import { s } from "../../../shared/node/schema.mjs";
+import { placeOf } from "./routes-hubdb.mjs";
+import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
@@ -39,6 +42,9 @@ apiRoutes
       if (category) { where.push("category = ?"); args.push(category); }
       if (siteCat) { where.push("site_category = ?"); args.push(siteCat); }
       if (q) { where.push("(name LIKE ? OR CAST(id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
+      // items that are in the game files but cannot be got are hidden here (all=1 shows them; the Wiki says why: /api/unavailable)
+      const hide = url.searchParams.get("all") === "1" ? [] : hiddenIds(db, c.DATA, placeOf);
+      if (hide.length) { where.push(`id NOT IN (${hide.map(() => "?").join(",")})`); args.push(...hide); }
       const order = url.searchParams.get("sort") === "id" ? "id" : "name";
       const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`).all(...args);
     const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""}`).get(...args).n);
@@ -65,7 +71,28 @@ apiRoutes
       return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
     } });
 
-export async function routeApi(req, res, p, url, { db, send, shutdown }) {
-  if (await apiRoutes.dispatch(req, res, p, { db, send, shutdown, url })) return true;
+/** Unavailable items: in the game files, but nothing on record says they can be got (lib/availability.mjs). The Wiki shows them in a tab; the apps hide the ones marked "hidden". */
+apiRoutes
+  .add({ method: "GET", path: "/api/unavailable", summary: "Unavailable items with the reason, per category and sub-category (?category=, ?sub=, ?q=, ?only=hidden|unverified, ?limit=, ?cursor=); the summary counts every category.", handler: (req, res, c) => {
+    const q = c.url.searchParams, idx = availability(c.db, c.DATA, placeOf), want = (q.get("q") || "").toLowerCase(), cat = q.get("category"), sub = q.get("sub"), only = q.get("only");
+    const all = [];
+    for (const r of c.db.prepare("SELECT id, name, category, site_category, site_sub, level, job, icon_url, game_id FROM items").all()) {
+      const v = idx.get(Number(r.id)); if (!v || v.available) continue;
+      const pl = placeOf(r); all.push({ id: r.id, name: r.name, top: pl.top, sub: pl.sub, level: r.level, job: r.job, icon_url: r.icon_url, game_id: r.game_id, reason: v.reason, hidden: v.hide, strong: v.strong, by: v.by });
+    }
+    const counts = new Map();
+    for (const r of all) { const k = r.top + "\u0000" + (r.sub || ""); const e = counts.get(k) || { category: r.top, sub: r.sub, count: 0, hidden: 0 }; e.count++; if (r.hidden) e.hidden++; counts.set(k, e); }
+    const rows = all.filter((r) => (!cat || r.top === cat) && (!sub || r.sub === sub) && (!want || r.name.toLowerCase().includes(want)) && (only !== "hidden" || r.hidden) && (only !== "unverified" || !r.hidden))
+      .sort((a, b) => Number(b.strong) - Number(a.strong) || a.top.localeCompare(b.top) || String(a.sub).localeCompare(String(b.sub)) || a.name.localeCompare(b.name));
+    const loopback = isHost(clientAddress(req)), pg = pageOf(rows, pageParams(c.url, { loopback, defaultLimit: 300, maxLoopback: 2000 }));
+    return c.send(req, res, 200, { summary: [...counts.values()].sort((a, b) => a.category.localeCompare(b.category) || String(a.sub).localeCompare(String(b.sub))), total: pg.total, items: pg.items, next_cursor: pg.next_cursor });
+  } })
+  .add({ method: "POST", path: "/api/availability", summary: "Your correction for one item: { id, available: true | false | null } (null returns it to the rule).", limit: 2048, body: s.object({ id: s.int({ min: 1, max: 1e9 }), available: (v) => (v === true || v === false || v === null ? { ok: true, value: v } : { ok: false, error: "available must be true, false or null" }) }), handler: (req, res, c) => {
+    setOverride(c.DATA, c.body.id, c.body.available);
+    return c.send(req, res, 200, { ok: true, id: c.body.id, available: c.body.available });
+  } });
+
+export async function routeApi(req, res, p, url, { db, DATA, send, shutdown }) {
+  if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url })) return true;
   return null;
 }

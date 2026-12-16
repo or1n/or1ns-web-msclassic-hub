@@ -5,7 +5,7 @@ import { html, draw as render } from "/shared/js/view.mjs";
 const GROUPS = [
   { id: "items", label: "Items", icon: "▤", parts: [
     { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
-    { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }] },
+    { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }, { id: "unavailable", label: "Unavailable" }] },
   { id: "game", label: "Game", icon: "◆", parts: [
     { id: "monsters", label: "Monsters", href: "/hub/game.html#monsters" }, { id: "npcs", label: "NPCs", href: "/hub/game.html#npcs" }, { id: "quests", label: "Quests", href: "/hub/game.html#quests" },
     { id: "game-skills", label: "Skills", href: "/hub/game.html#game-skills" }, { id: "maps", label: "Maps", href: "/hub/game.html#maps" }, { id: "scrolls", label: "Scrolls", href: "/hub/game.html#scrolls" },
