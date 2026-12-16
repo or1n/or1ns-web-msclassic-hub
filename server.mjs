@@ -329,10 +329,10 @@ const hubHandler = async (req, res) => {
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1), report });
     }
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
-    const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
-    if (game !== null) return;
     const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
+    const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
+    if (game !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (hubdb !== null) return;
     if (p.startsWith("/api/storage") && await storageRoutes(req, res, p, USERSTORE, { send: (r, st, b) => send(req, r, st, b), readJson: async (rq) => JSON.parse(await readBody(rq)) })) return;
