@@ -52,3 +52,7 @@ test("crisp scaling uses whole numbers, so parts never overlap through rounding;
   assert.equal(arrange(normalize({ crisp: false }), { w: 1366, h: 768 }).scale, 768 / 1080);
   assert.equal(normalize({}).crisp, true);
 });
+
+test("the default look is the game's own gauges, and an unknown look falls back to it", () => {
+  assert.equal(normalize({}).style, "game"); assert.equal(normalize({ style: "maple" }).style, "maple"); assert.equal(normalize({ style: "plain" }).style, "plain"); assert.equal(normalize({ style: "weird" }).style, "game");
+});

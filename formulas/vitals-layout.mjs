@@ -10,7 +10,7 @@ export const TEXT_MODES = ["both", "value", "percent", "none"];
 const PARTS = ["hp", "mp", "exp", "stats"], BARS = ["hp", "mp", "exp"];
 
 export const DEFAULT_LAYOUT = {
-  v: 1, rev: 0, style: "maple", scale: 100, opacity: 100, crisp: true, mode: "together",
+  v: 1, rev: 0, style: "game", scale: 100, opacity: 100, crisp: true, mode: "together",
   together: { anchor: "top-center", dx: 0, dy: 1.5, orientation: "vertical", gap: 4, panel: true, order: ["hp", "mp", "exp", "stats"] },
   bars: {
     hp: { show: true, w: 300, h: 22, text: "both", anchor: "bottom-center", dx: -18, dy: -9 },
@@ -30,7 +30,7 @@ export function normalize(input) {
   const order = Array.isArray(t.order) ? t.order.filter((p, n, a) => PARTS.includes(p) && a.indexOf(p) === n) : [];
   for (const p of D.together.order) if (!order.includes(p)) order.push(p);
   const out = {
-    v: 1, rev: clamp(i.rev, 0, 1e9, 0), style: pick(i.style, ["maple", "plain"], D.style), scale: clamp(i.scale, 40, 300, D.scale), opacity: clamp(i.opacity, 20, 100, D.opacity), crisp: bool(i.crisp, D.crisp), mode: pick(i.mode, ["together", "separate"], D.mode),
+    v: 1, rev: clamp(i.rev, 0, 1e9, 0), style: pick(i.style, ["game", "maple", "plain"], D.style), scale: clamp(i.scale, 40, 300, D.scale), opacity: clamp(i.opacity, 20, 100, D.opacity), crisp: bool(i.crisp, D.crisp), mode: pick(i.mode, ["together", "separate"], D.mode),
     together: { anchor: pick(t.anchor, ANCHORS, D.together.anchor), dx: clamp(t.dx, -50, 50, D.together.dx), dy: clamp(t.dy, -50, 50, D.together.dy), orientation: pick(t.orientation, ["vertical", "horizontal"], D.together.orientation), gap: clamp(t.gap, 0, 40, D.together.gap), panel: bool(t.panel, D.together.panel), order },
     bars: {}, stats: { show: bool(st.show, D.stats.show), orientation: pick(st.orientation, ["grid", "row", "column"], D.stats.orientation), cellW: clamp(st.cellW, 90, 260, D.stats.cellW), cellH: clamp(st.cellH, 12, 40, D.stats.cellH), items: {}, anchor: pick(st.anchor, ANCHORS, D.stats.anchor), dx: clamp(st.dx, -50, 50, D.stats.dx), dy: clamp(st.dy, -50, 50, D.stats.dy) },
   };

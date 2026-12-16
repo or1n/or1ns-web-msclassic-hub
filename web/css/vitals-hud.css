@@ -20,3 +20,11 @@
 .hud .txt em { font-style:normal; } .hud .txt canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
 .hud .cell { display:flex; align-items:center; justify-content:space-between; padding:0 calc(5px * var(--k)); border-bottom:1px dotted rgba(216,200,143,.35); }
 .hud .cell small { color:#d8c88f; font-size:1em; font-weight:400; white-space:nowrap; } .hud .cell b { color:#ffd84a; white-space:nowrap; text-shadow:1px 1px 0 #000; }
+
+/* "game": the real HP, MP and EXP gauge pictures from the status bar (data/sprites/hud/gauge, cut by tools/hud/make-gauge-sprites.mjs): a 16 px tall frame with 4 px caps
+   that stretches in between, over a 14 px fill that is cut at the percentage. --gs is the whole-number scale. */
+.hud.game .panel { background:rgba(8,10,18,.55); border:calc(1px * var(--k)) solid #000; border-radius:calc(3px * var(--k)); box-shadow:none; }
+.hud .gauge { position:absolute; left:0; right:0; top:50%; height:calc(16px * var(--gs)); transform:translateY(-50%); image-rendering:pixelated; }
+.hud .gauge i { position:absolute; left:calc(1px * var(--gs)); right:calc(1px * var(--gs)); top:calc(1px * var(--gs)); height:calc(14px * var(--gs)); background:var(--fill) 0 0 / 100% 100%;
+  image-rendering:pixelated; clip-path:inset(0 var(--rest) 0 0); transition:clip-path .25s steps(12); }
+.hud .gauge b { position:absolute; inset:0; box-sizing:border-box; border-style:solid; border-width:0 calc(4px * var(--gs)); border-image:var(--frame) 0 4 0 4 fill / 0 calc(4px * var(--gs)) 0 calc(4px * var(--gs)) stretch; image-rendering:pixelated; }

@@ -16,6 +16,13 @@ function sprite(text, name, k, fonts) {
   return html`<canvas role="img" aria-label=${text} ${ref(paint)}></canvas>`;
 }
 
+const SPRITES = "/data/sprites/hud/gauge/";
+/** The game's own gauge: the real frame (3 slices, so it fits any width) over the real fill, whole-number scale so every pixel is a block. */
+function gameGauge(kind, pct, h) {
+  const s = Math.max(1, Math.round(h / 16));
+  return html`<div class="gauge" style="--gs:${s};--fill:url(${SPRITES}fill-${kind}.png);--frame:url(${SPRITES}frame-${kind}.png);--rest:${(100 - pct).toFixed(2)}%"><i></i><b></b></div>`;
+}
+
 function barView(r, L, rd, fonts, k, sprites) {
   const o = L.bars[r.id], d = rd[r.id], [label, cls] = BAR[r.id];
   if (!d) return nothing;
@@ -23,7 +30,7 @@ function barView(r, L, rd, fonts, k, sprites) {
   const val = r.id === "exp" ? fmt(d.cur) : `${fmt(d.cur)} / ${fmt(d.max)}`, raw = r.id === "exp" ? `${d.cur}` : `${d.cur}/${d.max}`, pctText = `${pct.toFixed(r.id === "exp" ? 2 : 0)}%`;
   const font = r.id === "exp" ? "mainbar-exp" : "mainbar-gauge", showVal = o.text === "both" || o.text === "value", showPct = o.text === "both" || o.text === "percent";
   return html`<div class="bar ${cls}" role="progressbar" aria-label=${label} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(pct)} style="left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px">
-    <div class="groove"><i style="transform:scaleX(${pct / 100})"></i></div>
+    ${L.style === "game" ? gameGauge(r.id, pct, r.h) : html`<div class="groove"><i style="transform:scaleX(${pct / 100})"></i></div>`}
     <b class="tag" style="font-size:${Math.max(8, r.h * 0.5)}px">${label}</b>
     <span class="txt" style="font-size:${Math.max(8, r.h * 0.5)}px">${showVal ? (sprites && fonts ? sprite(raw, font, Math.max(1, r.h / 12), fonts) : html`<em>${val}</em>`) : html`<em></em>`}${showPct ? html`<em>${pctText}</em>` : nothing}</span></div>`;
 }

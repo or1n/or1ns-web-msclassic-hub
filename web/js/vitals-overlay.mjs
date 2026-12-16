@@ -18,6 +18,7 @@ async function poll() {
   try { const r = await fetch("/api/vitals/state", { cache: "no-store" }); if (r.ok) { state = await r.json(); fails = 0; } else fails++; } catch { fails++; }
   if (fails > 3) state = null; render();
 }
-async function pollLayout() { try { const j = await (await fetch("/api/vitals/layout", { cache: "no-store" })).json(); if (j.layout.rev !== rev) { rev = j.layout.rev; layout = j.layout; render(); } } catch { /* keeps the last design */ } }
+// ?look=game|maple|plain in the address previews a look without saving it
+async function pollLayout() { try { const j = await (await fetch("/api/vitals/layout", { cache: "no-store" })).json(); if (j.layout.rev !== rev) { rev = j.layout.rev; layout = j.layout; const look = new URLSearchParams(location.search).get("look"); if (look) layout = normalize({ ...layout, style: look }); render(); } } catch { /* keeps the last design */ } }
 addEventListener("resize", render);
 loadFonts().then((f) => { fonts = f; render(); }); render(); setInterval(poll, 500); setInterval(pollLayout, 2000); poll(); pollLayout();
