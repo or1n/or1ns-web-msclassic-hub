@@ -55,3 +55,4 @@ data/feedback-queue/
 /data/boot-jobs.json
 /data/boot-jobs.json.tmp
 /data/vitals-layout.json
+data/archive/
