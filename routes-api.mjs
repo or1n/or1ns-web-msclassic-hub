@@ -5,6 +5,7 @@ import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { s } from "../../../shared/node/schema.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
+import { canonicalId } from "./lib/db.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
@@ -54,7 +55,7 @@ apiRoutes
   .add({ method: "GET", path: "/api/items/:id(\\d+|by)", summary: "One item with its whole record: by hub id, ?game=<game id>, or ?site=&site_id=.", handler: (req, res, c) => {
     const { db, send, url } = c;
       const game = url.searchParams.get("game"), site = url.searchParams.get("site"), siteId = url.searchParams.get("site_id");
-      const id = game != null || site ? resolveItem(db, game != null ? { game } : { site, id: siteId }) : Number(c.params.id);
+      const id = game != null || site ? resolveItem(db, game != null ? { game } : { site, id: siteId }) : canonicalId(db, Number(c.params.id));   // an id that was merged into another item answers with that item
       if (id == null || !Number.isFinite(id)) {
         const rec = game != null ? itemRecord(db, { game }) : null;
         return rec ? send(req, res, 200, { item: null, record: rec }) : send(req, res, 404, { error: "unknown item" });
