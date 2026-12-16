@@ -50,3 +50,15 @@ export async function mergeCatalog(dataRoot, incoming) {
   await rename(file + ".tmp", file);
   return out;
 }
+
+/** Drops the catalogue entries whose item the hub does not have (removed as not in the game files, or merged into another). Returns how many went. */
+export async function pruneCatalog(dataRoot, keepIds) {
+  const cur = await readCatalog(dataRoot);
+  const kept = cur.items.filter((x) => keepIds.has(Number(x.id)));
+  const gone = cur.items.length - kept.length;
+  if (!gone) return 0;
+  const file = join(dataRoot, "catalog", "items.json");
+  await writeFile(file + ".tmp", JSON.stringify({ format: "msclassic-catalog-v1", updated_at: new Date().toISOString(), items: kept }, null, 1) + "\n", "utf8");
+  await rename(file + ".tmp", file);
+  return gone;
+}

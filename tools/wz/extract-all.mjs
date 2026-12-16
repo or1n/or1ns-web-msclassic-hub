@@ -8,6 +8,7 @@ import { WzFile, parseImgBuffer } from './wz-reader.mjs';
 import { MsFile } from './ms-file.mjs';
 import { canvasToPng } from './image.mjs';
 import { statRange, scrollTarget, parseElemAttr, clean, scalars } from './game-rules.mjs';
+import { fingerprint } from '../../lib/game-watch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -428,6 +429,8 @@ const verification = Object.entries(check).map(([id, expect]) => {
   const it = byId.get(Number(id));
   return { id: Number(id), expect, found: it?.name ?? null, ok: it?.name === expect, icon: existsSync(join(ICON_DIR, `${id}.png`)) };
 });
+// what the game folder looked like at this extract: the hub compares it later to tell that the game was updated
+try { const fp = fingerprint(DATA); if (fp) write('source-fingerprint.json', { ...fp, at: new Date().toISOString() }); } catch { /* the hub falls back to file times */ }
 write('summary.json', {
   generated: new Date().toISOString(), version: versionUsed, iv: 'zero (masks only)',
   counts, itemKinds, itemsWithoutName: byKindMissing,

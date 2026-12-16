@@ -6,6 +6,8 @@ import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { s } from "../../../shared/node/schema.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { canonicalId } from "./lib/db.mjs";
+import { gameNameSet } from "./lib/item-cleanup.mjs";
+import { clearRefused } from "./lib/game-watch.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
@@ -98,7 +100,12 @@ apiRoutes
     return c.send(req, res, 200, { ok: true, id: c.body.id, available: c.body.available });
   } });
 
-export async function routeApi(req, res, p, url, { db, DATA, send, shutdown }) {
-  if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url })) return true;
+apiRoutes
+  .add({ method: "GET", path: "/api/game/status", summary: "The game files: version and extract time, whether the game changed since, items the sites showed that the game does not have (refused), the last extract's changes.", handler: (req, res, c) => c.send(req, res, 200, c.watch.status(gameNameSet(c.db))) })
+  .add({ method: "POST", path: "/api/game/extract", summary: "Run the game extract again from the installed game (needs the local write token when sent without an Origin); the new, edited and removed items are reported in /api/game/status.", limit: 1024, handler: (req, res, c) => { const r = c.watch.startExtract(); return c.send(req, res, r.ok ? 202 : 409, r); } })
+  .add({ method: "POST", path: "/api/game/refused/clear", summary: "Forget the list of refused items (the pop-up's dismiss).", limit: 1024, handler: (req, res, c) => { clearRefused(); return c.send(req, res, 200, { ok: true }); } });
+
+export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, watch }) {
+  if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch })) return true;
   return null;
 }

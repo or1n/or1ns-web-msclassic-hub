@@ -25,7 +25,7 @@ import { rebuildCrates } from "./lib/crate-index.mjs";
 import { parseBeauty } from "./lib/beauty.mjs";
 import { rebuildFashion, buildLooksCatalog } from "./lib/fashion.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
-import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
+import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
 import { routeData } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
 import { routeMarket } from "./routes-market.mjs";
@@ -43,6 +43,7 @@ import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
 import { cleanupJunkItems, linkNamePairs, linkAltItems, removeNonGameItems } from "./lib/item-cleanup.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
+import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
@@ -82,19 +83,22 @@ if (bootDue("relink-cozy")) {
 // The real Classic item id for every item (meowdb icon id, else kerning.gg by name) and each site's id for it (item_ids)
 // The game client's own data (data/game, from tools/wz): imported when the files are newer than the last import; then every hub item
 // is linked to its game item (duplicates merged, missing items made, item_stats linked, one item per game id)
+const importAndLink = (force = false) => {
 let gameImported = false;
 try {
   const c = importGameIfNewer(db, join(DATA, "game"), { iconDir: join(DATA, "icons", "game") });
   if (c) gameImported = true;
   if (c) console.log(`[game] imported: ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}`);
 } catch (e) { console.error("[game] import failed:", e.message); }
-if (gameImported || bootDue("link-game")) try {
+if (gameImported || force || bootDue("link-game")) try {
   const r = linkGame(db, { fixGameIds }), g = r.fix;
   if (g && g.changed + g.cleared + g.moved + g.dropped + g.icons) console.log(`[db] game ids: ${g.set} set, ${g.changed} corrected, ${g.cleared} cleared; meso.watch rows moved ${g.moved}, dropped ${g.dropped}; icons reset ${g.icons}`);
   if (r.merged.merged.length + r.created.created) console.log(`[game] duplicates merged ${r.merged.merged.length}; hub items made for game items ${r.created.created}`);
   if (r.merged.ambiguous.length || !r.guards.unique) console.warn(`[game] needs a look: ${r.merged.ambiguous.length} ambiguous game ids${r.guards.unique ? "" : "; " + r.guards.why}`);
   bootJobDone(BOOT_FILE, "link-game", { version: BOOT_VERSION });
 } catch (e) { console.error("[db] game id fix failed:", e.message); }
+};
+importAndLink(false);
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (/** @type {string} */ m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
@@ -223,18 +227,24 @@ const refreshCrates = () => {
 // the crates announced on nexon.com are in the NX Portfolio catalog (checked at each new hub version and after every sale page capture)
 if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
 // junk items (numbers and menu words read as items) go and male/female pieces get their game ids; a full backup copy is taken first
-if (bootDue("item-cleanup")) {
+const tidyItems = () => {
   try {
     const junk = db.prepare("SELECT COUNT(*) AS n FROM items").get();   // (cheap touch: the job only runs when the hub version changed)
     const before = Number(junk.n); const copy = snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 }); console.log(`[cleanup] backup ${copy}`);
     const l = linkNamePairs(db), c = cleanupJunkItems(db), a = linkAltItems(db, relinkItem);
     const gone = removeNonGameItems(db, (all) => { const dir = join(DATA, "archive"); mkdirSync(dir, { recursive: true }); const f = join(dir, `removed-non-game-items-${new Date().toISOString().slice(0, 10)}.json`); writeFileSync(f, JSON.stringify(all)); console.log(`[cleanup] archive of what is removed: ${f}`); });
     console.log(`[cleanup] not in the game files: ${gone.removed} items removed with ${gone.rows} rows`);
+    const have = new Set(db.prepare("SELECT id FROM items").all().map((r) => Number(r.id)));
+    pruneCatalog(DATA, have).then((n) => { if (n) console.log(`[cleanup] catalogue file: ${n} entries dropped (no such item any more)`); }, (e) => console.error("[cleanup] catalogue prune failed:", e.message));
     console.log(`[cleanup] (Alt)/(Test): ${a.linked} given a game item, ${a.merged} merged into the item of that name, ${a.left.length} left`); console.log(`[cleanup] items ${before}: ${c.deleted} junk deleted, ${c.kept.length} kept (still referenced), ${l.linked} game ids linked`);
     if (c.kept.length) console.warn(`[cleanup] kept: ${c.kept.map((k) => `${k.id} ${k.name}`).join("; ")}`);
     bootJobDone(BOOT_FILE, "item-cleanup", { version: BOOT_VERSION });
   } catch (e) { console.error("[cleanup] failed:", /** @type {any} */ (e).message); }
-}
+};
+if (bootDue("item-cleanup")) tidyItems();
+// the game files are the truth: what the sites show that they lack is remembered (and offered to the user), and a new extract re-imports and tidies everything
+useRefusedFile(join(DATA, "game", "refused-items.json"));
+const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string} */ m) => console.log(m), afterExtract: () => { importAndLink(true); tidyItems(); } });
 const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };
 const mesoPass = createDebounced(() => { const r = ingestMesoWatch(db, DATA); if (r.added) console.log(`[capture] meso.watch sold lists: ${r.added} new sales filed`); }, { onDone: passDone("meso.watch pass") });
 const referencePass = createDebounced(() => { buildReference(DATA); }, { onDone: passDone("readable reference pages") });
@@ -321,7 +331,7 @@ const hubHandler = async (req, res) => {
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
     const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (game !== null) return;
-    const api = await routeApi(req, res, p, url, { db, DATA, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
+    const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (hubdb !== null) return;
@@ -337,8 +347,9 @@ const hubHandler = async (req, res) => {
       let body;
       try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [...] }" });
-      const cat = await mergeCatalog(DATA, body.items);
-      try { upsertItems(db, body.items); } catch (e) { console.error("db catalog", e.message); }
+      try { upsertItems(db, body.items); } catch (e) { console.error("db catalog", e.message); }   // first: the hub refuses what the game files do not have
+      const have = new Set(db.prepare("SELECT id FROM items").all().map((r) => Number(r.id)));
+      const cat = await mergeCatalog(DATA, body.items.filter((x) => have.has(canonicalId(db, Number(x?.id)))));
       return send(req, res, 200, { ok: true, count: cat.items.length });
     }
     if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res, url);
