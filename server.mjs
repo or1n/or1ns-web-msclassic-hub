@@ -42,6 +42,7 @@ import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
+import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
@@ -206,6 +207,19 @@ async function latestScans(req, res, url) {
 }
 
 // B10: the capture passes that scan every saved capture run once after a burst of captures, not once per capture (each took 15-40 s and blocked the whole hub)
+/** Rebuilds the crate files from the saved nexon.com pages, then makes sure the NX Portfolio catalog has every crate (new ones are added with their items and game item ids). */
+const refreshCrates = () => {
+  const r = rebuildCrates(DATA);
+  if (r && db) {
+    try {
+      const s = syncCatalogCrates(db, DATA);
+      if (s.changed) { console.log(`[crates] added to the NX catalog: ${s.added.join(", ")}`); if (s.ambiguous.length) console.warn(`[crates] same name, several cash items: ${s.ambiguous.join("; ")}`); if (s.missing.length) console.warn(`[crates] not in the game files: ${s.missing.join(", ")}`); rebuildCrates(DATA); }
+    } catch (e) { console.error("[crates] catalog sync failed:", /** @type {any} */ (e).message); }
+  }
+  return r;
+};
+// the crates announced on nexon.com are in the NX Portfolio catalog (checked at each new hub version and after every sale page capture)
+if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
 const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };
 const mesoPass = createDebounced(() => { const r = ingestMesoWatch(db, DATA); if (r.added) console.log(`[capture] meso.watch sold lists: ${r.added} new sales filed`); }, { onDone: passDone("meso.watch pass") });
 const referencePass = createDebounced(() => { buildReference(DATA); }, { onDone: passDone("readable reference pages") });
@@ -250,7 +264,7 @@ const hubHandler = async (req, res) => {
       referencePass.trigger();   // the readable copy is rebuilt once after the burst, not once per capture
       try {
         if (/nexon[.]com[/]maplestory[/](news[/]sale|general-post)[/]/.test(String(body.url))) {
-          const r = rebuildCrates(DATA);
+          const r = refreshCrates();
           if (r) report.push(`Cash shop understood: ${r.sales} sales, ${r.crates} crate runs, ${r.items} crate items with release dates and rates`);
         }
       } catch (e) { report.push("Sale page not understood: " + e.message); }
@@ -260,7 +274,7 @@ const hubHandler = async (req, res) => {
           const dir = join(DATA, "reference", "fashion-bundles"); await mkdir(dir, { recursive: true });
           let kept = 0;
           for (const s of body.sources) if (s.kind === "script" && /rateBps|"slot":"face"|resourceId/.test(s.text || "")) { await writeFile(join(dir, String(s.url).split("/").pop().split("?")[0]), s.text); kept++; }
-          if (kept) { const r = rebuildFashion(DATA); const n = buildLooksCatalog(DATA); rebuildCrates(DATA); report.push(`msclassicfashion understood: ${r.items} cosmetic items, ${r.crates} crates, ${r.beauty} beauty lists, ${n} hair and face styles`); }
+          if (kept) { const r = rebuildFashion(DATA); const n = buildLooksCatalog(DATA); refreshCrates(); report.push(`msclassicfashion understood: ${r.items} cosmetic items, ${r.crates} crates, ${r.beauty} beauty lists, ${n} hair and face styles`); }
         }
       } catch (e) { report.push("msclassicfashion not understood: " + e.message); }
       try {
