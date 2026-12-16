@@ -10,7 +10,7 @@ import { createServer } from "node:http";
 import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
 import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,7 +41,7 @@ import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
-import { cleanupJunkItems, linkNamePairs, linkAltItems } from "./lib/item-cleanup.mjs";
+import { cleanupJunkItems, linkNamePairs, linkAltItems, removeNonGameItems } from "./lib/item-cleanup.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
@@ -228,6 +228,8 @@ if (bootDue("item-cleanup")) {
     const junk = db.prepare("SELECT COUNT(*) AS n FROM items").get();   // (cheap touch: the job only runs when the hub version changed)
     const before = Number(junk.n); const copy = snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 }); console.log(`[cleanup] backup ${copy}`);
     const l = linkNamePairs(db), c = cleanupJunkItems(db), a = linkAltItems(db, relinkItem);
+    const gone = removeNonGameItems(db, (all) => { const dir = join(DATA, "archive"); mkdirSync(dir, { recursive: true }); const f = join(dir, `removed-non-game-items-${new Date().toISOString().slice(0, 10)}.json`); writeFileSync(f, JSON.stringify(all)); console.log(`[cleanup] archive of what is removed: ${f}`); });
+    console.log(`[cleanup] not in the game files: ${gone.removed} items removed with ${gone.rows} rows`);
     console.log(`[cleanup] (Alt)/(Test): ${a.linked} given a game item, ${a.merged} merged into the item of that name, ${a.left.length} left`); console.log(`[cleanup] items ${before}: ${c.deleted} junk deleted, ${c.kept.length} kept (still referenced), ${l.linked} game ids linked`);
     if (c.kept.length) console.warn(`[cleanup] kept: ${c.kept.map((k) => `${k.id} ${k.name}`).join("; ")}`);
     bootJobDone(BOOT_FILE, "item-cleanup", { version: BOOT_VERSION });
