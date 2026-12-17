@@ -1,6 +1,7 @@
 import { cols } from "./lib/fields.mjs";
 import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
 import { hiddenIds } from "./lib/availability.mjs";
+import { notFlaggedSql, flagListing, restoreListing } from "./lib/listing-flags.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
@@ -319,7 +320,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const scan = db.prepare("SELECT id, captured_at, window_label FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
     if (!scan) return send(req, res, 200, { item_id: id, stat, scan: null, rows: [] });
     const groups = new Map();
-    for (const l of db.prepare("SELECT price, slots, stats_json FROM listings WHERE scan_id = ?").all(scan.id)) {
+    for (const l of db.prepare(`SELECT l.price, l.slots, l.stats_json FROM listings l WHERE l.scan_id = ? AND ${notFlaggedSql("l")}`).all(scan.id)) {
       const st = l.stats_json ? JSON.parse(l.stats_json) : {};
       if (!Number.isFinite(st[stat])) continue;
       const slots = l.slots ?? st.slots ?? null;
@@ -351,9 +352,9 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "POST" && p === "/api/listing-flags") {
     const b = await json();
     if (!b || !Number.isInteger(Number(b.item_id)) || !b.sig) return send(req, res, 400, { error: "item_id and sig required" });
-    if (b.restore) db.prepare("DELETE FROM listing_flags WHERE item_id = ? AND sig = ?").run(Number(b.item_id), String(b.sig));
+    if (b.restore) restoreListing(db, Number(b.item_id), String(b.sig));
     else if (knownItemId(db, b.item_id) == null) { skipUnknown("listing-flags"); return send(req, res, 200, { ok: true, skipped: "unknown item" }); }
-    else db.prepare("INSERT OR REPLACE INTO listing_flags (item_id, sig, price, reason, detail_json, flagged_at) VALUES (?, ?, ?, ?, ?, ?)").run(knownItemId(db, b.item_id), String(b.sig).slice(0, 200), Number(b.price) || null, String(b.reason || "unavailable").slice(0, 80), JSON.stringify(b.detail || {}).slice(0, 2000), new Date().toISOString());
+    else flagListing(db, { item_id: knownItemId(db, b.item_id), sig: String(b.sig), price: b.price, reason: b.reason, detail: b.detail });
     return send(req, res, 200, { ok: true });
   }
   // Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.

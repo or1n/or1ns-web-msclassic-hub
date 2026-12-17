@@ -8,6 +8,7 @@ import { placeOf } from "./routes-hubdb.mjs";
 import { canonicalId } from "./lib/db.mjs";
 import { gameNameSet } from "./lib/item-cleanup.mjs";
 import { huntStats, parseRules } from "./lib/hunt-stats.mjs";
+import { notFlaggedSql, listFlags } from "./lib/listing-flags.mjs";
 import { clearRefused } from "./lib/game-watch.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
@@ -70,7 +71,7 @@ apiRoutes
       const scan = db.prepare(`SELECT ${cols("scansView")} FROM scans WHERE item_id = ? ORDER BY captured_at DESC LIMIT 1`).get(id);
       let summary = null;
       if (scan) {
-        const ls = db.prepare("SELECT price, slots, max_slots, stats_json FROM listings WHERE scan_id = ? ORDER BY price").all(scan.id);
+        const ls = db.prepare(`SELECT l.price, l.slots, l.max_slots, l.stats_json FROM listings l WHERE l.scan_id = ? AND ${notFlaggedSql("l")} ORDER BY l.price`).all(scan.id);
         summary = { scan_id: scan.id, captured_at: scan.captured_at, window: scan.window_label, listings: ls.length, lowest: ls[0]?.price ?? null, median: median(ls.map((l) => l.price)), clean: ls.filter((l) => l.max_slots && l.slots === l.max_slots).length };
       }
       return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
@@ -110,6 +111,8 @@ apiRoutes
   .add({ method: "GET", path: "/api/ext/tokens", summary: "The enrolled extension devices (name, times, revoked), no secrets; this PC only.", handler: (req, res, c) => isHost(clientAddress(req)) ? c.send(req, res, 200, { devices: c.extTokens.list() }) : c.send(req, res, 404, { error: "not found" }) })
   .add({ method: "POST", path: "/api/ext/revoke", summary: "Revoke an extension device { id }: its token stops working and it cannot enrol again until allowed (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ id: s.string({ min: 1, max: 40 }) }), handler: (req, res, c) => { const ok = c.extTokens.revoke(c.body.id); return c.send(req, res, ok ? 200 : 404, { ok }); } })
   .add({ method: "POST", path: "/api/ext/allow", summary: "Let a revoked extension device enrol again { device } (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ device: s.string({ min: 1, max: 64 }) }), handler: (req, res, c) => { const ok = c.extTokens.allow(c.body.device); return c.send(req, res, ok ? 200 : 404, { ok }); } });
+apiRoutes
+  .add({ method: "GET", path: "/api/listing-flags", summary: "The listings marked sold, gone, fake or hidden (newest first): ?item_id=, ?reason=, ?limit=; POST /api/listing-flags { item_id, sig, price, reason, restore } marks or brings one back.", handler: (req, res, c) => { const q = c.url.searchParams; return c.send(req, res, 200, { flags: listFlags(c.db, { item_id: Number(q.get("item_id")) || 0, reason: q.get("reason") || "", limit: Number(q.get("limit")) || 100 }) }); } });
 apiRoutes
   .add({ method: "GET", path: "/api/hunt-stats", summary: "Listings of the newest scan of every item that pass stat rules (the extension's Hunt tab): ?stats=luk:5,dex:3 &match=all|any &cat=Equip &sub=Top,Bottom &job=Thief &lvMin= &lvMax= &name= &slots=<min slots left> &clean=1 &within=<minutes> &sort=price|newest|stat &limit=<=500.", handler: (req, res, c) => {
     const q = c.url.searchParams, num = (k) => (q.get(k) ? Number(q.get(k)) : null);
