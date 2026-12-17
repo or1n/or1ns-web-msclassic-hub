@@ -101,11 +101,20 @@ apiRoutes
   } });
 
 apiRoutes
+  .add({ method: "POST", path: "/api/ext/token", summary: "A Chrome-extension device enrols and gets its write token (extension origins only; a revoked device is refused).", limit: 2048, body: s.object({ device: s.string({ min: 8, max: 64 }), name: s.optional(s.string({ max: 80 })) }), handler: (req, res, c) => {
+    if (!String(req.headers.origin || "").startsWith("chrome-extension://")) return c.send(req, res, 403, { error: "extensions only" });
+    const r = c.extTokens.enrol(c.body.device, c.body.name);
+    return "error" in r ? c.send(req, res, r.revoked ? 403 : 400, { error: r.error }) : c.send(req, res, 200, { ok: true, id: r.id, token: r.token });
+  } })
+  .add({ method: "GET", path: "/api/ext/tokens", summary: "The enrolled extension devices (name, times, revoked), no secrets; this PC only.", handler: (req, res, c) => isHost(clientAddress(req)) ? c.send(req, res, 200, { devices: c.extTokens.list() }) : c.send(req, res, 404, { error: "not found" }) })
+  .add({ method: "POST", path: "/api/ext/revoke", summary: "Revoke an extension device { id }: its token stops working and it cannot enrol again until allowed (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ id: s.string({ min: 1, max: 40 }) }), handler: (req, res, c) => { const ok = c.extTokens.revoke(c.body.id); return c.send(req, res, ok ? 200 : 404, { ok }); } })
+  .add({ method: "POST", path: "/api/ext/allow", summary: "Let a revoked extension device enrol again { device } (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ device: s.string({ min: 1, max: 64 }) }), handler: (req, res, c) => { const ok = c.extTokens.allow(c.body.device); return c.send(req, res, ok ? 200 : 404, { ok }); } });
+apiRoutes
   .add({ method: "GET", path: "/api/game/status", summary: "The game files: version and extract time, whether the game changed since, items the sites showed that the game does not have (refused), the last extract's changes.", handler: (req, res, c) => c.send(req, res, 200, c.watch.status(gameNameSet(c.db))) })
   .add({ method: "POST", path: "/api/game/extract", summary: "Run the game extract again from the installed game (needs the local write token when sent without an Origin); the new, edited and removed items are reported in /api/game/status.", limit: 1024, handler: (req, res, c) => { const r = c.watch.startExtract(); return c.send(req, res, r.ok ? 202 : 409, r); } })
   .add({ method: "POST", path: "/api/game/refused/clear", summary: "Forget the list of refused items (the pop-up's dismiss).", limit: 1024, handler: (req, res, c) => { clearRefused(); return c.send(req, res, 200, { ok: true }); } });
 
-export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, watch }) {
-  if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch })) return true;
+export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, watch, extTokens }) {
+  if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch, extTokens })) return true;
   return null;
 }

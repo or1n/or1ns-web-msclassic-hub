@@ -44,6 +44,8 @@ import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
 import { cleanupJunkItems, linkNamePairs, linkAltItems, removeNonGameItems } from "./lib/item-cleanup.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
 import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
+import { createTokenStore, extTokenRefusal } from "./lib/ext-token.mjs";
+import { quarantine } from "./lib/quarantine.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
@@ -244,6 +246,7 @@ const tidyItems = () => {
 if (bootDue("item-cleanup")) tidyItems();
 // the game files are the truth: what the sites show that they lack is remembered (and offered to the user), and a new extract re-imports and tidies everything
 useRefusedFile(join(DATA, "game", "refused-items.json"));
+const EXT_TOKENS = createTokenStore(join(DATA, "ext-tokens.json"));
 const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string} */ m) => console.log(m), afterExtract: () => { importAndLink(true); tidyItems(); } });
 const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };
 const mesoPass = createDebounced(() => { const r = ingestMesoWatch(db, DATA); if (r.added) console.log(`[capture] meso.watch sold lists: ${r.added} new sales filed`); }, { onDone: passDone("meso.watch pass") });
@@ -259,6 +262,8 @@ const hubHandler = async (req, res) => {
     if (refused) return send(req, res, 403, { error: refused });
     const url = new URL(req.url, `http://${HOST}:${PORT}`);
     const p = decodeURIComponent(url.pathname);
+    // a write from the Chrome extension must carry this device's token (MSC_EXT_TOKEN=off turns it off)
+    { const why = extTokenRefusal(req, p, EXT_TOKENS); if (why) return send(req, res, 401, { error: why }); }
 
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     // A7: build, coverage and scan-plan tools are for development: only this PC (or MSC_DEV=1) gets them
@@ -269,7 +274,11 @@ const hubHandler = async (req, res) => {
       try { const raw = await readBody(req); parsed = parseJsonSafe(raw && raw.trim() ? raw : "{}"); }
       catch (e) { return send(req, res, /** @type {any} */ (e)?.status === 413 ? 413 : 400, { error: /** @type {any} */ (e)?.status === 413 ? "body too large" : "bad JSON" }); }
       const shape = checkBody(p, parsed);
-      if (shape.ok !== true) return send(req, res, 400, { error: /** @type {any} */ (shape).error });
+      if (shape.ok !== true) {
+        const error = /** @type {any} */ (shape).error;
+        try { quarantine(join(DATA, "quarantine"), { path: p, error, body: parsed, from: String(req.headers.origin || "") }); } catch { /* the 400 still goes out */ }   // kept in a file, never in the database
+        return send(req, res, 400, { error });
+      }
     }
     if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });   // alive
     if (req.method === "GET" && p === "/ready") {   // B4: ready = the database answers and its migrations ran; details only for this PC
@@ -329,7 +338,7 @@ const hubHandler = async (req, res) => {
       return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1), report });
     }
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
-    const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
+    const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, extTokens: EXT_TOKENS, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
     const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (game !== null) return;
