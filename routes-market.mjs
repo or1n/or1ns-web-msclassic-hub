@@ -3,6 +3,7 @@ import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
 import { hiddenIds } from "./lib/availability.mjs";
 import { notFlaggedSql, flagListing, restoreListing } from "./lib/listing-flags.mjs";
 import { huntOneStat } from "./lib/hunt-compat.mjs";
+import { parseRules } from "./lib/hunt-stats.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
@@ -287,9 +288,10 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // Re-filter saved scans without scanning again: cheapest listings with at least +min of a stat.
   if (req.method === "GET" && p === "/api/hunt") {
     const q = url.searchParams;
-    if (!q.get("category") || !q.get("stat")) return send(req, res, 400, { error: "category and stat required" });
+    if (!q.get("category")) return send(req, res, 400, { error: "category required (and stat, or stats=luk>=5,dex<=3 with match=all|any; none means every listing)" });
+    const rules = parseRules(q.get("stats"));
     // the same engine as the extension's Hunt tab (lib/hunt-stats.mjs), one stat in this form
-    return send(req, res, 200, huntOneStat(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 5000), sort: q.get("sort") || "price", job: q.get("job") || null }));
+    return send(req, res, 200, huntOneStat(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), rules, match: q.get("match") === "any" ? "any" : "all", within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 5000), sort: q.get("sort") || "price", job: q.get("job") || null }));
   }
   // Base stats, level, stat ranges and the game's item id for one item (from the site's item data).
   if (req.method === "POST" && p === "/api/item-detail") {
