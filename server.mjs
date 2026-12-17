@@ -45,6 +45,7 @@ import { cleanupJunkItems, linkNamePairs, linkAltItems, removeNonGameItems } fro
 import { relinkItem } from "./lib/item-index.mjs";
 import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
 import { createTokenStore, extTokenRefusal } from "./lib/ext-token.mjs";
+import { syncListingStats } from "./lib/listing-stats.mjs";
 import { quarantine } from "./lib/quarantine.mjs";
 import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
@@ -246,6 +247,15 @@ const tidyItems = () => {
 if (bootDue("item-cleanup")) tidyItems();
 // the game files are the truth: what the sites show that they lack is remembered (and offered to the user), and a new extract re-imports and tidies everything
 useRefusedFile(join(DATA, "game", "refused-items.json"));
+// D1: the notable stats of every listing and sale, filed as rows with the item's game range; in small steps so the hub stays responsive (the first run fills the history)
+{
+  const stepStats = () => {
+    let next = 60000;
+    try { const r = syncListingStats(db, { batch: 1500, maxBatches: 1 }); if (r.scanned) { next = 40; if (r.rows) console.log(`[stats] ${r.rows} listing stats filed (${r.scanned} rows read)`); } } catch (e) { console.error("[stats] failed:", /** @type {any} */ (e).message); next = 300000; }
+    setTimeout(stepStats, next).unref?.();
+  };
+  setTimeout(stepStats, 20000).unref?.();
+}
 const EXT_TOKENS = createTokenStore(join(DATA, "ext-tokens.json"));
 const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string} */ m) => console.log(m), afterExtract: () => { importAndLink(true); tidyItems(); } });
 const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };

@@ -110,6 +110,19 @@ apiRoutes
   .add({ method: "POST", path: "/api/ext/revoke", summary: "Revoke an extension device { id }: its token stops working and it cannot enrol again until allowed (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ id: s.string({ min: 1, max: 40 }) }), handler: (req, res, c) => { const ok = c.extTokens.revoke(c.body.id); return c.send(req, res, ok ? 200 : 404, { ok }); } })
   .add({ method: "POST", path: "/api/ext/allow", summary: "Let a revoked extension device enrol again { device } (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ device: s.string({ min: 1, max: 64 }) }), handler: (req, res, c) => { const ok = c.extTokens.allow(c.body.device); return c.send(req, res, ok ? 200 : 404, { ok }); } });
 apiRoutes
+  .add({ method: "GET", path: "/api/listing-stats", summary: "The notable stats of scanned listings and sales with the item's clean value and range from the game files: ?item=<id> and/or ?stat=watk|luk|dex|..., ?min=, ?max=, ?limit= (up to 500).", handler: (req, res, c) => {
+    const q = c.url.searchParams, item = Number(q.get("item")), stat = q.get("stat"), min = Number(q.get("min")), max = Number(q.get("max"));
+    if (!(item > 0) && !stat) return c.send(req, res, 400, { error: "give ?item= and/or ?stat=" });
+    const where = [], args = [];
+    if (item > 0) { where.push("ls.item_id = ?"); args.push(item); }
+    if (stat) { where.push("ls.stat = ?"); args.push(String(stat).slice(0, 20)); }
+    if (q.get("min") != null && Number.isFinite(min)) { where.push("ls.value >= ?"); args.push(min); }
+    if (q.get("max") != null && Number.isFinite(max)) { where.push("ls.value <= ?"); args.push(max); }
+    const limit = Math.max(1, Math.min(Number(q.get("limit")) || 100, 500));
+    const rows = c.db.prepare(`SELECT ls.source, ls.ref_id, ls.item_id, ls.stat, ls.value, ls.base, ls.lo, ls.hi, COALESCE(l.price, s.price) AS price FROM listing_stats ls LEFT JOIN listings l ON ls.source = 'listing' AND l.id = ls.ref_id LEFT JOIN sales s ON ls.source = 'sale' AND s.id = ls.ref_id WHERE ${where.join(" AND ")} ORDER BY ls.value DESC, ls.ref_id DESC LIMIT ?`).all(...args, limit);
+    return c.send(req, res, 200, { rows, count: rows.length });
+  } });
+apiRoutes
   .add({ method: "GET", path: "/api/game/status", summary: "The game files: version and extract time, whether the game changed since, items the sites showed that the game does not have (refused), the last extract's changes.", handler: (req, res, c) => c.send(req, res, 200, c.watch.status(gameNameSet(c.db))) })
   .add({ method: "POST", path: "/api/game/extract", summary: "Run the game extract again from the installed game (needs the local write token when sent without an Origin); the new, edited and removed items are reported in /api/game/status.", limit: 1024, handler: (req, res, c) => { const r = c.watch.startExtract(); return c.send(req, res, r.ok ? 202 : 409, r); } })
   .add({ method: "POST", path: "/api/game/refused/clear", summary: "Forget the list of refused items (the pop-up's dismiss).", limit: 1024, handler: (req, res, c) => { clearRefused(); return c.send(req, res, 200, { ok: true }); } });
