@@ -7,6 +7,7 @@ import { s } from "../../../shared/node/schema.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { canonicalId } from "./lib/db.mjs";
 import { gameNameSet } from "./lib/item-cleanup.mjs";
+import { huntStats, parseRules } from "./lib/hunt-stats.mjs";
 import { clearRefused } from "./lib/game-watch.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
@@ -109,6 +110,12 @@ apiRoutes
   .add({ method: "GET", path: "/api/ext/tokens", summary: "The enrolled extension devices (name, times, revoked), no secrets; this PC only.", handler: (req, res, c) => isHost(clientAddress(req)) ? c.send(req, res, 200, { devices: c.extTokens.list() }) : c.send(req, res, 404, { error: "not found" }) })
   .add({ method: "POST", path: "/api/ext/revoke", summary: "Revoke an extension device { id }: its token stops working and it cannot enrol again until allowed (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ id: s.string({ min: 1, max: 40 }) }), handler: (req, res, c) => { const ok = c.extTokens.revoke(c.body.id); return c.send(req, res, ok ? 200 : 404, { ok }); } })
   .add({ method: "POST", path: "/api/ext/allow", summary: "Let a revoked extension device enrol again { device } (needs the local write token when sent without an Origin).", limit: 1024, body: s.object({ device: s.string({ min: 1, max: 64 }) }), handler: (req, res, c) => { const ok = c.extTokens.allow(c.body.device); return c.send(req, res, ok ? 200 : 404, { ok }); } });
+apiRoutes
+  .add({ method: "GET", path: "/api/hunt-stats", summary: "Listings of the newest scan of every item that pass stat rules (the extension's Hunt tab): ?stats=luk:5,dex:3 &match=all|any &cat=Equip &sub=Top,Bottom &job=Thief &lvMin= &lvMax= &name= &slots=<min slots left> &clean=1 &within=<minutes> &sort=price|newest|stat &limit=<=500.", handler: (req, res, c) => {
+    const q = c.url.searchParams, num = (k) => (q.get(k) ? Number(q.get(k)) : null);
+    const r = huntStats(c.db, { rules: parseRules(q.get("stats")), match: q.get("match") === "any" ? "any" : "all", cat: q.get("cat") ?? "", sub: q.get("sub") ?? "", job: q.get("job") ?? "", lvMin: num("lvMin") ?? 0, lvMax: num("lvMax") ?? 0, name: q.get("name") ?? "", minSlots: num("slots"), clean: q.get("clean") === "1", withinMin: num("within"), sort: q.get("sort") === "newest" ? "newest" : q.get("sort") === "stat" ? "stat" : "price", limit: num("limit") ?? 100 });
+    return c.send(req, res, 200, r);
+  } });
 apiRoutes
   .add({ method: "GET", path: "/api/listing-stats", summary: "The notable stats of scanned listings and sales with the item's clean value and range from the game files: ?item=<id> and/or ?stat=watk|luk|dex|..., ?min=, ?max=, ?limit= (up to 500).", handler: (req, res, c) => {
     const q = c.url.searchParams, item = Number(q.get("item")), stat = q.get("stat"), min = Number(q.get("min")), max = Number(q.get("max"));
