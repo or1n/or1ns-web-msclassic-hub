@@ -2,6 +2,7 @@ import { cols } from "./lib/fields.mjs";
 import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
 import { hiddenIds } from "./lib/availability.mjs";
 import { notFlaggedSql, flagListing, restoreListing } from "./lib/listing-flags.mjs";
+import { huntOneStat } from "./lib/hunt-compat.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
@@ -15,7 +16,7 @@ async function paces() { if (!PACES) { try { PACES = JSON.parse(await rfPace(PAC
 function savePaces() { clearTimeout(paceT); paceT = setTimeout(() => wfPace(PACE_FILE, JSON.stringify(PACES, null, 1)).catch(() => {}), 1000); }
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { hunt, canonicalId, knownItemId, skipUnknown, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
+import { canonicalId, knownItemId, skipUnknown, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { fitCalibration } from "./lib/market-calibration.mjs";
 import { getPrefs, setPref } from "./lib/prefs-file.mjs";
@@ -287,7 +288,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "GET" && p === "/api/hunt") {
     const q = url.searchParams;
     if (!q.get("category") || !q.get("stat")) return send(req, res, 400, { error: "category and stat required" });
-    return send(req, res, 200, hunt(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 5000), sort: q.get("sort") || "price", job: q.get("job") || null }));
+    // the same engine as the extension's Hunt tab (lib/hunt-stats.mjs), one stat in this form
+    return send(req, res, 200, huntOneStat(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 5000), sort: q.get("sort") || "price", job: q.get("job") || null }));
   }
   // Base stats, level, stat ranges and the game's item id for one item (from the site's item data).
   if (req.method === "POST" && p === "/api/item-detail") {
