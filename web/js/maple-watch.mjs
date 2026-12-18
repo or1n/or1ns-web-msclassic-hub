@@ -30,8 +30,12 @@ mountVitals($("vitalsHost"), {
     const { alerts, presses, cleared } = evaluate(settings.rules, r, rulesState, now);
     for (const a of alerts) { const text = `${a.area.toUpperCase()} below ${a.below}${a.mode === "pct" ? " %" : ""}`; note(text); postAlert({ text, buff: "rule:" + a.id }); }
     for (const c of cleared) postAlert({ clear: true, buff: "rule:" + c.id });
-    // Key presses are decided here but not sent: no sender exists yet (MWatch has no send-key command), so the owner sees what WOULD be pressed.
-    for (const p of presses) note(`would press ${p.key} (${p.area.toUpperCase()}): key sending is not connected`);
+    // Key presses are decided here; MWatch sends them only if its own key switch is on, the game is in front and its rate limit allows.
+    for (const p of presses) {
+      fetch("/api/buffwatch/sendkey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: p.key, rule: p.id }) })
+        .then((r) => r.json().catch(() => ({})).then((j) => note(r.ok ? `asked MWatch to press ${p.key} (${p.area.toUpperCase()})` : `press ${p.key} not sent: ${j.error || r.status}`)))
+        .catch(() => note(`press ${p.key} not sent: hub not reachable`));
+    }
   },
 });
 function postAlert(body) { fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {}); }
@@ -87,7 +91,7 @@ function renderMap() {
   const secs = Object.entries(clock.seconds()).sort((a, b) => b[1] - a[1]).slice(0, 10), cur = clock.current;
   draw(html`<section class="card" aria-label="Map">
     <h2>Map</h2>
-    <p class="note">The map's name is drawn by the game in the top-left of the minimap with a system font that is not in the game files, so it cannot be matched letter by letter like the numbers. The reader hands a rough title to the list of ${mapIndex?.length ?? "…"} game maps, which corrects it and keeps the time you spend on each map. Reading the title from the shared screen is not built yet; the box below tests the correction.</p>
+    <p class="note">The map's name is drawn by the game in the top-left of the minimap in the client's UI face, which is not in the game files, so it is read by letter shapes (tall, short, dropping, narrow, wide) and matched against the ${mapIndex?.length ?? "…"} game maps, which corrects it and keeps the time you spend on each map. The shape reader (formulas/map-title-reader.mjs) is built and tested on captures; feeding it from the shared screen is not wired yet, so the box below tests the correction.</p>
     <div class="mapnow">${cur != null ? mapNames.get(cur) : "No map yet"}</div>
     <label class="fld">Title as read (test) <input .value=${lastRead} placeholder="Henesys" @input=${(e) => feedMapTitle(/** @type {any} */ (e.target).value)}></label>
     ${lastRead && lastTry === null ? html`<p class="note">That does not match one map clearly: nothing is changed.</p>` : nothing}

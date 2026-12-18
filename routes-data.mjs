@@ -11,6 +11,7 @@ import { evaluateRules, dataGaps } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
 import { upsertItemStats } from "./lib/db.mjs";
 import { skillBuild } from "./lib/skill-build.mjs";
+import { canonicalKey, createLimiter } from "./formulas/key-send-policy.mjs";
 
 async function json(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }
@@ -21,6 +22,8 @@ let overlayAlert = null, overlayAlertSeq = 0;
 let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
 let buffState = { at: 0, seq: 0 }, buffCmd = { id: 0, cmd: "", i: null, at: 0 };
 const buffClients = new Set();
+const keyLimiter = createLimiter({ perRuleMs: 1000, perMinute: 20 });
+let keySendSeq = 0;
 let lastSavedList = "";
 let vitalsState = { at: 0, sharing: false, hp: null, mp: null, exp: null, stats: {} };
 const stateOut = () => ({ ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
@@ -273,6 +276,18 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   if (req.method === "POST" && p === "/api/buffwatch/press") {
     if (buffArm.armed) { buffPress = { id: buffPress.id + 1, at: Date.now() }; broadcast("page", "press", buffPress); }
     return send(req, res, 200, { ok: true, press: buffPress });
+  }
+  // Key send request (W3): the page asks, MWatch decides. Off by default in MWatch; this route only checks the key name and the rate.
+  if (req.method === "POST" && p === "/api/buffwatch/sendkey") {
+    const body = parseJsonSafe(await readBody(req));
+    const key = canonicalKey(body?.key), rule = String(body?.rule ?? "").slice(0, 40);
+    if (!key) return send(req, res, 400, { error: "key not allowed" });
+    const ok = keyLimiter.allow(rule, Date.now());
+    if (!ok.ok) return send(req, res, 429, { error: ok.reason });
+    const apps = [...buffClients].filter((c) => c.who === "app").length;
+    if (!apps) return send(req, res, 503, { error: "MWatch is not running" });
+    broadcast("app", "sendkey", { id: ++keySendSeq, key, rule, at: Date.now() });
+    return send(req, res, 200, { ok: true, id: keySendSeq, key });
   }
   // Live link between the Maple Watch page and the MWatch window: the page posts its state, MWatch posts commands the page runs.
   // Server-Sent Events: MWatch gets every state change at once ("state"), the page gets every command at once ("command").
