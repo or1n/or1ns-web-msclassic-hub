@@ -1,6 +1,9 @@
 // Hub routes for rules, alerts, data gaps and meowdb item cards.
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
+import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
+import { fileCrafting, fileNpcShops, fileLooksAvailable } from "./lib/direct-ingest.mjs";
+import { applyItemIndex, applyItemLinks, relinkToCozyIds } from "./lib/item-index.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
 import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
@@ -546,28 +549,29 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     });
     return send(req, res, 200, be.text, JSON_TYPE, be.pre);
   }
-  // The JSON behind meowdb's price charts, saved as it came (url, page, body) so the format can be read and filed; one file per call.
+  // The JSON behind meowdb's price charts: the daily history (asking prices as "meowdb", sold prices as "meowdb-sold") and the market summary are filed
+  // straight into the database (daily_prices, meowdb_market); nothing is saved as a file. Windia only: nothing is filed when the account is on another world.
   if (req.method === "POST" && p === "/api/meowdb/api-capture") {
-    const body = parseJsonSafe(await readBody(req));
-    const dir = join(DATA, "research", "meowdb-api"); await mkdir(dir, { recursive: true });
-    const name = new Date().toISOString().replace(/[:.]/g, "-") + "-" + String(body.url || "").split("?")[0].split("/").pop() + ".json";
-    await writeFile(join(dir, name), JSON.stringify(body));
-    // price history: filed per day (asking prices as "meowdb", sold prices as "meowdb-sold"), Windia only: nothing is filed when the account is on another world
-    let filed = 0, item = null;
-    const d = body.json;
-    if (db && d && Array.isArray(d.points) && d.itemId && /item-price-history/.test(String(body.url || ""))) {
-      if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, saved: name, skipped: "world is not Windia" });
-      const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
-      item = db.prepare("SELECT id FROM items WHERE meowdb_id = ? LIMIT 1").get(d.itemId) || (nm ? findItem(db, nm) : null);   // by id, else by name or any known spelling of it
-      if (item && nm) addAlias(db, item.id, nm, "meowdb");
-      if (item) {
-        const at = new Date().toISOString();
-        const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-        for (const r of d.points) { put.run(item.id, r.day, "meowdb", r.median ?? null, r.low ?? null, r.high ?? null, r.count ?? null, at); filed++; }
-        for (const c of d.soldCandles || []) { put.run(item.id, String(c.time).slice(0, 10), "meowdb-sold", c.median ?? null, c.low ?? null, c.high ?? null, c.count ?? null, at); filed++; }
-      }
-    }
-    return send(req, res, 200, { ok: true, saved: name, filed, item_found: !!item });
+    const body = parseJsonSafe(await readBody(req)), d = body.json;
+    if (!db || !d || typeof d !== "object") return send(req, res, 200, { ok: true, filed: 0, item_found: false });
+    if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, skipped: "world is not Windia" });
+    const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
+    const item = (d.itemId && itemByMeowdbId(db, d.itemId)) || (nm ? findItem(db, nm) : null);   // by id, else by name or any known spelling of it
+    if (item && nm) addAlias(db, item.id, nm, "meowdb");
+    const r = fileApiAnswer(db, body, item?.id);
+    return send(req, res, 200, { ok: true, kind: r.kind, filed: r.filed, item_found: !!item });
+  }
+  // Datasets the extension posts as declared fields (the hub never reads a saved page): crafting recipes, NPC shops, the meowdb item index, hair and face lists.
+  if (req.method === "POST" && p === "/api/crafting") { const r = fileCrafting(DATA, parseJsonSafe(await readBody(req))); return send(req, res, r.ok ? 200 : 400, r); }
+  if (req.method === "POST" && p === "/api/npc-shops") { const r = fileNpcShops(DATA, parseJsonSafe(await readBody(req))); return send(req, res, r.ok ? 200 : 400, r); }
+  if (req.method === "POST" && p === "/api/looks-available") { const r = fileLooksAvailable(DATA, parseJsonSafe(await readBody(req))); return send(req, res, r.ok ? 200 : 400, r); }
+  if (req.method === "POST" && p === "/api/item-index") {
+    const b = parseJsonSafe(await readBody(req));
+    const rows = (Array.isArray(b.rows) ? b.rows : []).filter((x) => x && typeof x.name === "string" && typeof x.top === "string" && typeof x.sub === "string").map((x) => ({ top: x.top.slice(0, 40), sub: x.sub.slice(0, 80), name: x.name.slice(0, 200), level: Number.isFinite(x.level) ? x.level : null }));
+    const links = (Array.isArray(b.links) ? b.links : []).filter((x) => x && Number.isInteger(x.id) && typeof x.name === "string").map((x) => ({ id: x.id, name: x.name.slice(0, 200) }));
+    if (!rows.length && !links.length) return send(req, res, 400, { ok: false, error: "no rows or links" });
+    const filed = rows.length ? applyItemIndex(db, rows) : 0, ids = links.length ? applyItemLinks(db, links) : 0, rl = relinkToCozyIds(db);
+    return send(req, res, 200, { ok: true, rows: rows.length, filed, links: links.length, meowdb_ids: ids, moved: rl.moved, merged: rl.merged });
   }
   // One item from meso.watch, read by the extension from the same data files the item page itself loads (live listings and the daily history).
   // The meso.watch id ends in the game's item id ("basil:02044701" = item 2044701), which is how it is matched to the hub's item.

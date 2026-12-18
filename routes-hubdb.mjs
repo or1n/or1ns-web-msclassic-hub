@@ -1,4 +1,5 @@
 import { memo } from "./lib/memo.mjs";
+import { marketOf } from "./lib/meowdb-market.mjs";
 import { cols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { readBody } from "../../../shared/node/http.mjs";
@@ -128,7 +129,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const daily = db.prepare("SELECT day, source, median, low, high, n FROM daily_prices WHERE item_id = ? ORDER BY day").all(id);
     const prices = db.prepare("SELECT source, captured_at, usual, listed, sold, trend_pct AS trend FROM price_points WHERE item_id = ? ORDER BY captured_at DESC LIMIT 60").all(id);
     return send(req, res, 200, {
-      item: { ...toRow(r), raw: r }, record: (() => { try { return itemRecord(db, { hub: id }); } catch { return null; } })(), stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily,
+      item: { ...toRow(r), raw: r }, record: (() => { try { return itemRecord(db, { hub: id }); } catch { return null; } })(), stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily, meowdb_market: marketOf(db, id),
       links: { cozy: `https://cozy.markets/items/${id}`, meowdb: r.meowdb_id || card ? `https://meowdb.com/msclassic/item-db/${r.meowdb_id ?? card?.item_id ?? id}` : null },
     });
   }

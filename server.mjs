@@ -14,19 +14,15 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extensionBuild, saveCapture } from "./routes-extension.mjs";
-import { buildReference } from "./lib/reference.mjs";
+import { extensionBuild } from "./routes-extension.mjs";
 import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
-import { parseItemIndex, applyItemIndex, parseItemLinks, applyItemLinks, relinkToCozyIds } from "./lib/item-index.mjs";
-import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
-import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
-import { parseCrafting } from "./lib/crafting.mjs";
+import { importMeowdbApiFolder } from "./lib/meowdb-market.mjs";
+import { relinkToCozyIds } from "./lib/item-index.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
 import { savePost, listPosts, getPost, parseDyeable } from "./lib/nexon-post.mjs";
 import { itemIdForName } from "./lib/megaphone.mjs";
 import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
-import { parseBeauty } from "./lib/beauty.mjs";
-import { rebuildFashion, buildLooksCatalog } from "./lib/fashion.mjs";
+import { fileFashion } from "./lib/direct-ingest.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
@@ -50,7 +46,6 @@ import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
 import { createTokenStore, extTokenRefusal } from "./lib/ext-token.mjs";
 import { syncListingStats } from "./lib/listing-stats.mjs";
 import { quarantine } from "./lib/quarantine.mjs";
-import { createDebounced } from "./lib/debounced.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
 import { importGameIfNewer } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
@@ -218,7 +213,6 @@ async function latestScans(req, res, url) {
   return send(req, res, 200, { items, total: rows.length, next_cursor: i < rows.length ? cursorAt(i) : null });
 }
 
-// B10: the capture passes that scan every saved capture run once after a burst of captures, not once per capture (each took 15-40 s and blocked the whole hub)
 /** Rebuilds the crate files from the saved nexon.com pages, then makes sure the NX Portfolio catalog has every crate (new ones are added with their items and game item ids). */
 const refreshCrates = () => {
   const r = rebuildCrates(DATA);
@@ -232,6 +226,15 @@ const refreshCrates = () => {
 };
 // the crates announced on nexon.com are in the NX Portfolio catalog (checked at each new hub version and after every sale page capture)
 if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
+// One-time hand-over of what the old saved captures and saved meowdb api answers held into the database (meso.watch sold lists -> sales, meowdb history and
+// summaries -> daily_prices / meowdb_market). It runs once ever (the marker never expires); afterwards nothing reads those folders and they can be deleted.
+if (bootJobDue(BOOT_FILE, "legacy-capture-import", { version: "final", gapMs: Infinity })) {
+  try {
+    const m = ingestMesoWatch(db, DATA), w = importMeowdbApiFolder(db, DATA);
+    console.log(`[legacy-import] meso.watch sold lists: ${m.files} files, ${m.added} sales filed; meowdb api answers: ${w.files} files for ${w.items} items, ${w.history_rows} history rows, ${w.summaries} summaries (${w.unmatched} not matched to an item)`);
+    bootJobDone(BOOT_FILE, "legacy-capture-import", { version: "final" });
+  } catch (e) { console.error("[legacy-import] failed, will retry at next start:", /** @type {any} */ (e).message); }
+}
 // junk items (numbers and menu words read as items) go and male/female pieces get their game ids; a full backup copy is taken first
 const tidyItems = () => {
   try {
@@ -261,9 +264,6 @@ useRefusedFile(join(DATA, "game", "refused-items.json"));
 }
 const EXT_TOKENS = createTokenStore(join(DATA, "ext-tokens.json"));
 const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string} */ m) => console.log(m), afterExtract: () => { importAndLink(true); tidyItems(); } });
-const passDone = (name) => (/** @type {number} */ ms, /** @type {any} */ err) => { if (err) console.error(`[capture] ${name} failed:`, err.message); else if (ms > 1000) console.warn(`[capture] ${name} took ${ms} ms`); };
-const mesoPass = createDebounced(() => { const r = ingestMesoWatch(db, DATA); if (r.added) console.log(`[capture] meso.watch sold lists: ${r.added} new sales filed`); }, { onDone: passDone("meso.watch pass") });
-const referencePass = createDebounced(() => { buildReference(DATA); }, { onDone: passDone("readable reference pages") });
 
 // the hub's own routes; the shared suite server (shared/node/suite-server.mjs) runs the guard, shared files, logs and mounted apps first
 const hubHandler = async (req, res) => {
@@ -324,54 +324,12 @@ const hubHandler = async (req, res) => {
     }
     const np = /^\/api\/nexon\/post\/(news|general-post)\/(\d+)$/.exec(p);
     if (req.method === "GET" && np) { const j = getPost(DATA, np[1], np[2]); return send(req, res, j ? 200 : 404, j || { error: "no such post" }); }
-    if (req.method === "POST" && p === "/api/research/capture") {
-      let body;
-      try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
-      const dir = await saveCapture(body, DATA);
-      const report = [`Saved ${Math.round((String(body.html || "").length) / 1024)} KB of HTML, ${Array.isArray(body.sources) ? body.sources.length : 0} script/style files and ${Math.round(String(body.text || "").length / 1024)} KB of text`];
-      mesoPass.trigger();   // the sales are filed once, a little after the captures stop (a pass scans every saved capture)
-      try { if (db && /item-db[/]all/.test(String(body.url))) { const rows = parseItemIndex(body.text || ""); report.push(`Item index: ${rows.length} items read, ${applyItemIndex(db, rows)} filed in the Wiki`); const links = parseItemLinks(body.html || ""); if (links.length) report.push(`${links.length} item page links read, ${applyItemLinks(db, links)} meowdb ids saved`); const rl = relinkToCozyIds(db); if (rl.moved + rl.merged) report.push(`${rl.moved} items moved to their cozy.markets id, ${rl.merged} merged`); } } catch { /* optional */ }
-      referencePass.trigger();   // the readable copy is rebuilt once after the burst, not once per capture
-      try {
-        if (/nexon[.]com[/]maplestory[/](news[/]sale|general-post)[/]/.test(String(body.url))) {
-          const r = refreshCrates();
-          if (r) report.push(`Cash shop understood: ${r.sales} sales, ${r.crates} crate runs, ${r.items} crate items with release dates and rates`);
-        }
-      } catch (e) { report.push("Sale page not understood: " + e.message); }
-      try {
-        if (/msclassicfashion[.]com/.test(String(body.url)) && Array.isArray(body.sources)) {
-          // the site keeps its game data in script files: save the ones that carry it, then read them (as text) into items, crates and beauty periods
-          const dir = join(DATA, "reference", "fashion-bundles"); await mkdir(dir, { recursive: true });
-          let kept = 0;
-          for (const s of body.sources) if (s.kind === "script" && /rateBps|"slot":"face"|resourceId/.test(s.text || "")) { await writeFile(join(dir, String(s.url).split("/").pop().split("?")[0]), s.text); kept++; }
-          if (kept) { const r = rebuildFashion(DATA); const n = buildLooksCatalog(DATA); refreshCrates(); report.push(`msclassicfashion understood: ${r.items} cosmetic items, ${r.crates} crates, ${r.beauty} beauty lists, ${n} hair and face styles`); }
-        }
-      } catch (e) { report.push("msclassicfashion not understood: " + e.message); }
-      try {
-        if (/msclassicfashion[.]com[/]en[/]beauty/.test(String(body.url))) {
-          const rows = parseBeauty(body.text || "");
-          if (rows.length) { const file = join(DATA, "reference", "looks-available.json"); const have = await readFile(file, "utf8").then(JSON.parse, () => ({ rows: [] })); const starters = have.rows.filter((r) => r.source === "starter"); const older = have.rows.filter((r) => r.source !== "starter" && !rows.some((x) => x.source === r.source && x.period === r.period && x.kind === r.kind && x.gender === r.gender)); await writeFile(file, JSON.stringify({ updated_at: new Date().toISOString(), source: body.url, rows: [...starters, ...older.filter((r) => r.source === "mystery"), ...rows] })); report.push(`Hair and face styles understood: ${rows.length} (${rows.filter((r) => r.source === "signature").length} Signature, ${rows.filter((r) => r.source === "mystery").length} Mystery)`); }
-        }
-      } catch (e) { report.push("Beauty page not understood: " + e.message); }
-      try {
-        if (/meowdb[.]com[/]msclassic[/]crafting[/]?$/.test(String(body.url).split("?")[0])) {
-          const page = JSON.parse(await readFile(join(DATA, "reference", "meowdb.com", "pages", "crafting.json"), "utf8")), recipes = parseCrafting(page.text);
-          if (recipes.length) { await writeFile(join(DATA, "reference", "crafting.json"), JSON.stringify({ captured_at: page.captured_at, source: page.url, recipes })); report.push(`Crafting understood: ${recipes.length} recipes in ${new Set(recipes.map((r) => r.discipline)).size} disciplines`); }
-        }
-      } catch (e) { report.push("Crafting not understood: " + e.message); }
-      try {
-        if (/npc-shops[/]?$/.test(String(body.url).split("?")[0])) {
-          const page = JSON.parse(await readFile(join(DATA, "reference", "meowdb.com", "pages", "npc-shops.json"), "utf8")), shops = parseNpcShops(page.text);
-          await writeFile(join(DATA, "reference", "npc-shops.json"), JSON.stringify({ captured_at: page.captured_at, source: page.url, shops, cheapest: npcPrices(shops) }));
-          report.push(`NPC shops understood: ${shops.length} shops, ${shops.reduce((a, x) => a + x.items.length, 0)} items with prices`);
-        }
-      } catch (e) { report.push("NPC shops not understood: " + e.message); }
-      try {
-        db.prepare("INSERT INTO captures (site, url, title, reason, path, net_calls, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-          .run(String(body.site || "unknown"), body.url ?? null, body.title ?? null, body.reason ?? null, dir.slice(MSCLASSIC.length + 1).split(sep).join("/"), Array.isArray(body.net) ? body.net.length : 0, new Date().toISOString());
-      } catch (e) { console.error("db capture", e.message); }
-      report.push("Recorded in the hub database");
-      return send(req, res, 200, { ok: true, saved: dir.slice(MSCLASSIC.length + 1), report });
+    // msclassicfashion data posted as declared fields (items, crate runs, beauty periods): merged into the hub's fashion files, then the hair and face catalog and the crate index follow
+    if (req.method === "POST" && p === "/api/fashion") {
+      let b; try { b = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
+      const r = fileFashion(DATA, b || {});
+      if (r.ok) { try { refreshCrates(); } catch (e) { console.error("[fashion] crate pass failed:", /** @type {any} */ (e).message); } }
+      return send(req, res, r.ok ? 200 : 400, r);
     }
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
     const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, extTokens: EXT_TOKENS, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });

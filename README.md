@@ -17,9 +17,9 @@ Open source, and no credit is taken for any dataset. Only what the game client d
 Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns-web-msclassic-hub` · app, database and data in one place
 
 ## What it holds
-- **Back end** (`server.mjs`, `routes-*.mjs`, `lib/`): SQLite database (`node:sqlite`), the API for the apps and the Chrome extension, parsers for meowdb item cards, NPC shops, the all-items index, reference pages and meso.watch sold lists.
+- **Back end** (`server.mjs`, `routes-*.mjs`, `lib/`): SQLite database (`node:sqlite`), the API for the apps and the Chrome extension, parsers for meowdb item cards and filing routes for the data the extension posts (prices, sold lists, crafting, NPC shops, the all-items index, fashion).
 - **Front end** (`web/`, served at `/hub/`): the Wiki, to browse every item, parameter, price, sale, buff and reference page.
-- **Game data** (`data/`): market scans, readable reference pages, item knowledge, catalog, rules. Not included: databases, saved profiles and holdings, raw page captures.
+- **Game data** (`data/`): market scans, reference datasets (`data/reference/*.json`: crafting, NPC shops, fashion, looks, crates), item knowledge, catalog, rules. Not included: databases, saved profiles and holdings. The hub saves no page captures.
 - **Game formulas** (`formulas/`): combat, EXP, growth, spawn and pet maths with tests, used by the apps through `/formulas/`.
 
 ## Run
@@ -34,10 +34,10 @@ Node.js 22+, SQLite, vanilla JavaScript on the shared UI.
 | [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links every repo as a submodule |
 | [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | used by this repo (UI and UX) |
 | [or1ns-web-msclassic-sin-builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder), [scroll-lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab), [nx-portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio), [potions](https://github.com/or1n/or1ns-web-msclassic-potion-market) | use this repo |
-| [or1ns-web-msclassic-market-chromium-extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) | fills this repo with captured pages |
+| [or1ns-web-msclassic-market-chromium-extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) | posts specific fields to this repo (it sends no whole pages) |
 
 ## Data and privacy
-This repo holds methods and shared game data. Personal data (profiles, holdings, databases, raw captures of other sites) stays on the PC and is never committed.
+This repo holds methods and shared game data. Personal data (profiles, holdings, databases) stays on the PC and is never committed.
 
 ## Saving changes
 From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests, refuses private-looking files, commits and pushes.
@@ -58,3 +58,19 @@ A male and a female "Black Cloth Vest", or the "Blue Moon" earring and the "Blue
 - Wiki sub-pages (Data, Algorithms) carry the header tabs and link to the matching Wiki view.
 - Per-listing stats: item stats are stored per item when names are shared (`name#id`).
 - Sin star sets: `per_set` drives the set count (Mokbi 700 per set).
+
+## Direct filing, no page captures (December 2026)
+The hub never reads or saves a page capture. The extension posts declared fields and the hub files them in its own stores. `POST /api/research/capture` is gone, with its blob store, de-duplication script, readable-page rebuild and the capture scan of sold lists.
+| Data | Route (body) | Stored in |
+| --- | --- | --- |
+| Recipes | `POST /api/crafting` `{ source?, captured_at?, recipes: [{ discipline, kind, level, name, exp, ingredients: [{ name, qty }], cost, available, makes? }] }` | `data/reference/crafting.json` |
+| NPC shops | `POST /api/npc-shops` `{ source?, captured_at?, shops: [{ town, title, price_set, map, active, items: [{ name, price, rank, gender }] }] }` | `data/reference/npc-shops.json` (cheapest price per item is computed here) |
+| Hair and face lists | `POST /api/looks-available` `{ source?, rows: [{ kind, gender, name, source: starter|mystery|signature, period, rate }] }` | `data/reference/looks-available.json` |
+| Fashion | `POST /api/fashion` `{ items?: [{ id, ... }], crates?: [{ id, opensOn, ... }], beauty?: [{ kind, period, opensOn, pools }] }` (merged by id; the looks catalog and crate index follow) | `data/reference/fashion-items.json`, `fashion-releases.json`, `looks-catalog.json` |
+| All-items index | `POST /api/item-index` `{ rows?: [{ top, sub, name, level }], links?: [{ id, name }] }` | database `items` (category, level, meowdb id) |
+| meowdb price answers | `POST /api/meowdb/api-capture` `{ url, json, name?, world? }` (history or market summary) | database `daily_prices` and `meowdb_market`; shown on the item page (`meowdb_market`) |
+| meso.watch sold lists | `POST /api/mesowatch/sold` | database `sales` |
+| Nexon posts, megaphone, meso prices, cozy sales and prices | their existing routes (`/api/nexon/post`, `/api/megaphone`, `/api/meso-prices`, `/api/sales`, `/api/price-points`) | as before |
+
+Each file is written atomically (temp file, then rename). `data/reference/<site>/pages/` holds readable pages that were saved earlier; they are served by `/api/reference` and read by the crate index, but nothing writes new ones.
+**One-time hand-over:** at its first start after this change the hub files what the old saved folders held (meso.watch sold lists into `sales`, the saved meowdb price answers into `daily_prices` and `meowdb_market`) and logs a `[legacy-import]` line. The marker `legacy-capture-import` in `data/boot-jobs.json` then says the capture folders and `data/research/meowdb-api` can be deleted; the import code (`ingestMesoWatch`, `importMeowdbApiFolder`) can go with them.
