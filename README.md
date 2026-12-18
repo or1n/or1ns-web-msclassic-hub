@@ -1,8 +1,44 @@
 # MSClassic Hub (or1ns-web-msclassic-hub): database, API, Wiki and game data
 
+**The local server, database and Wiki behind the MapleStory Classic tools**
+
 <!-- shared:begin -->
 > **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
 <!-- shared:end -->
+
+<!-- showcase:begin -->
+
+![Public after history clean-up](https://img.shields.io/badge/Public%20after-history%20clean--up-8b949e?style=for-the-badge&logo=github)
+
+**MSClassic:** Hub (Wiki) (public after history clean-up) · [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Scroll Lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · NX Portfolio (public after history clean-up) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)  
+**Personal:** [Planner](https://github.com/or1n/or1ns-web-personal-planner) · Resume Builder (public after history clean-up) · [Invoices](https://github.com/or1n/or1ns-web-personal-invoices) · [Expense Splitter](https://github.com/or1n/or1ns-web-personal-splitter) · [App Inventory](https://github.com/or1n/or1ns-web-personal-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)  
+**Monoframe:** [Monoframe site](https://github.com/or1n/or1ns-web-monoframe)  
+**Shared base:** Shared UI/UX library (public after history clean-up)
+
+**Theme.** The pixel-art MapleStory style, used only by the MapleStory Classic web apps, MWatch and the Chrome extension. It has a pixel loading bar with percent and time left.
+
+### How the hub is layered
+
+![How the hub is layered](docs/diagrams/hub-layers.svg)
+
+### Screenshots
+
+| Screenshot (planned) | File | What it shows |
+| --- | --- | --- |
+| 01-items | `docs/screenshots/01-items.png` | Wiki: items with prices |
+| 02-data-health | `docs/screenshots/02-data-health.png` | Data health and coverage |
+| 03-maple-watch | `docs/screenshots/03-maple-watch.png` | Maple Watch page |
+| 99-light | `docs/screenshots/99-light.png` | Light theme |
+
+Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
+<!-- screenshot slot: uncomment when the files exist
+![01-items.png](docs/screenshots/01-items.png)
+![02-data-health.png](docs/screenshots/02-data-health.png)
+![03-maple-watch.png](docs/screenshots/03-maple-watch.png)
+![99-light.png](docs/screenshots/99-light.png)
+-->
+
+<!-- showcase:end -->
 
 <!-- credits:begin -->
 ## Thanks and credits
@@ -114,3 +150,15 @@ Example: `{"site":"meowdb.com","have":{"cards":[812,"2026-12-18T10:00:00Z"],"ico
 **Read-speed settings.** Every connection also gets a 64 MB page cache (`cache_size`), up to 256 MB read through memory mapping (`mmap_size`) and a WAL file that shrinks back to 64 MB after a checkpoint (`journal_size_limit`). `synchronous` stays `FULL`: a power cut loses nothing that was acknowledged.
 
 **Per-source poll state (`lib/source-state.mjs`, table `source_state`, migration m20).** `GET /api/source-state?source=cozy.markets` returns the stored validators (`etag`, `last_modified`), `next_ok_at`, counts and `ok_now`; `POST /api/source-state` `{ source, status 200|304|429|other, etag?, last_modified?, changed?, retry_after_s? }` records one poll and returns the new state. The interval adapts to the measured change rate with one pure function (`nextInterval`): it starts at 30 min, halves after a poll that found changes (floor 5 min), grows by half after one that found none (ceiling 2 h), doubles on 429/503, and `Retry-After` pushes `next_ok_at` out (capped at 6 h). It only schedules WHEN to poll; market data is still always read when a poll runs.
+
+## Maple Watch (vitals, buff watch and MWatch in one)
+
+Maple Watch is one page in the Wiki (`web/maple-watch.html`) that merged the old buff watch and the vitals overlay. It reads only the picture of the game window you choose to share: buff icons and their shade, the countdown digits (learned from recordings, templates in `data/game/countdown-digits.json`), and HP, MP and EXP. Rules turn that into recast alerts. **MWatch** (the Windows companion, C# and WinUI 3, in the umbrella repo under `msclassic/apps/buff-watch`) adds what a browser cannot do: a click-through overlay over the game, a start key through Raw Input, recording controls and a tray icon. MWatch never opens, hooks or sends input to the game and talks only to this hub on 127.0.0.1.
+
+![Maple Watch: vitals, buffs and MWatch](docs/diagrams/maple-watch.svg)
+
+## How the maths is calculated
+
+All numbers are worked out on the server, in plain Node (`node:http`, `node:sqlite`, `node:crypto`), with no Python and no packages. The maths lives in pure modules under `formulas/` (no DOM, no I/O, same inputs give the same outputs), each with a `node:test` file next to it: scroll value and routes (`formulas/scroll/engine.mjs`), Sin damage and the gear optimiser (`formulas/sin/`), inflation and the market model (`inflation.mjs`, `market-model.mjs`), kill odds and EXP. `lib/` reads the database and calls those modules, `routes-*.mjs` returns only declared fields, paged and capped, and answers are memoised with a content-hash ETag. Apps import the modules they need from `/formulas/...` only to draw the Math and logic panel; the answer itself always comes from the server.
+
+![Ingest flow into the hub](docs/diagrams/ingest-flow.svg)
