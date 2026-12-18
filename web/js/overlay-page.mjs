@@ -3,7 +3,7 @@ import { html, draw as litRender } from "/shared/js/view.mjs";
 import { DEFAULT, EFFECTS, ANIMS, upgrade, render } from "/hub/overlay-render.mjs";
 const EMBED = new URLSearchParams(location.search).has("embed");
 if (EMBED) { document.documentElement.classList.add("embed"); try { const t = parent.document.documentElement; for (const a of ["data-theme", "data-shape"]) if (t.getAttribute(a)) document.documentElement.setAttribute(a, t.getAttribute(a)); } catch {} }
-else initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert BWatcher draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
+else initShell({ appId: "buffs", defaultNav: "left", defaultShape: "soft", footer: { about: "Designs the recast alert MWatch draws over your MapleStory window. It draws only in its own window; nothing is sent to the game." } });
 
 /** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
@@ -11,7 +11,7 @@ const BASE = ["text", "font", "weight", "size", "color", "opacity", "effect", "e
 const TOK = [...["buff", "key"].flatMap((p) => ["mode", "color", "weight", "scale", "italic", "dx", "dy"].map((f) => [p, f])), ["icon", "scale"], ["icon", "dx"], ["icon", "dy"]];
 let D = structuredClone(DEFAULT);
 const values = { buff: "Buff", key: "?", iconImg: null };
-// the buffs of the active Buff Watch preset: the preview (and the live alert) use their real names and pictures
+// the buffs of the active Maple Watch preset: the preview (and the live alert) use their real names and pictures
 let PRESET_BUFFS = [];
 function loadBuffs() {
   try { const st = JSON.parse(localStorage.getItem("msc.buffWatch.v5") || "{}"); const p = (st.presets || []).find((x) => x.id === st.active) || (st.presets || [])[0]; PRESET_BUFFS = (p?.buffs || []).filter((b) => b.name); } catch { PRESET_BUFFS = []; }
@@ -49,7 +49,7 @@ function restore(s) { D = JSON.parse(s); lastSnap = s; toForm(); changed(); }
 $("undo").onclick = () => { if (past.length) { future.push(lastSnap); restore(past.pop()); hud("Undo"); } };
 $("redo").onclick = () => { if (future.length) { past.push(lastSnap); restore(future.pop()); hud("Redo"); } };
 
-// ---- canvas: the stage is the game window at 1920x1080, drawn by the same code BWatcher uses ----
+// ---- canvas: the stage is the game window at 1920x1080, drawn by the same code MWatch uses ----
 const cv = $("cv"), ctx = cv.getContext("2d"), stage = $("stage");
 let boxes = [], t0 = performance.now(), guides = { x: false, y: false };
 function size() { const r = stage.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
@@ -150,7 +150,7 @@ document.querySelectorAll("main input:not(#picker):not(#live):not(#animOn), main
   el.addEventListener("change", () => { fromForm(); if (el.id === "anim") t0 = performance.now(); commit(); });
 });
 
-// ---- live on the game window (through BWatcher) ----
+// ---- live on the game window (through MWatch) ----
 let liveTimer, livePending = false;
 // every change is saved at once (no Save button needed) and sent live to the overlay on the game
 let saveTimer, loaded = false;
@@ -164,7 +164,7 @@ function sendLive(on = $("live").checked && shown) {
 }
 $("live").addEventListener("change", () => { sendLive(); hud($("live").checked ? "Live on the game window" : "Live preview off"); });
 addEventListener("pagehide", () => sendLive(false));
-let shown = true;   // in the Buff Watch page the parent says when the tab is hidden
+let shown = true;   // in the Maple Watch page the parent says when the tab is hidden
 document.addEventListener("visibilitychange", () => { if (document.hidden) sendLive(false); else if ($("live").checked && shown) sendLive(true); });
 addEventListener("message", (e) => { if (e.origin !== location.origin || e.data?.designVisible == null) return; shown = e.data.designVisible; if (shown) loadBuffs(); sendLive(shown && $("live").checked); });
 if (EMBED) new ResizeObserver(() => parent.postMessage({ frameHeight: document.documentElement.scrollHeight }, location.origin)).observe(document.body);
@@ -180,7 +180,7 @@ $("save").addEventListener("click", async () => {
   try {
     const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: D }) });
     if (!r.ok) throw new Error("HTTP " + r.status);
-    $("msg").textContent = "Saved. BWatcher uses it for every alert."; hud("Saved");
+    $("msg").textContent = "Saved. MWatch uses it for every alert."; hud("Saved");
   } catch (e) { $("msg").textContent = "Not saved: " + e.message; }
 });
 $("reset").addEventListener("click", () => { D = structuredClone(DEFAULT); toForm(); commit(); hud("Reset to the default design"); });

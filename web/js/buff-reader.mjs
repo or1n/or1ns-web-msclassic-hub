@@ -224,13 +224,13 @@ async function recordMapChanges() {
 $("recMap").addEventListener("click", recordMapChanges);
 async function postJson(url, body) { try { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return r.ok ? r.json() : null; } catch { return null; } }
 
-// Record pressed: with a start key it waits (armed) for that key, from the page or, through BWatcher, while the game has focus
+// Record pressed: with a start key it waits (armed) for that key, from the page or, through MWatch, while the game has focus
 function armRecording(i) {
   const cfg = cfgOf(preset().buffs[i]);
   rec = { i, cfg, armed: true, pos: null, start: 0, frames: [], last: null, miss: 0, base: takeArea() ? frameGrey.slice() : null };   // the area before the cast
   if (!cfg.key) return beginRecording();
   setStatus(i, "grey", `press ${cfg.key}`); drawBuffs();
-  banner(`${preset().buffs[i].name}: armed. Press ${cfg.key} (in the game with BWatcher running, or here) when you cast it.`);
+  banner(`${preset().buffs[i].name}: armed. Press ${cfg.key} (in the game with MWatch running, or here) when you cast it.`);
   postJson("/api/buffwatch/arm", { key: cfg.key, armed: true }).then((j) => { armBase = j?.press?.id ?? 0; });
   fetch("/api/buffwatch/arm").then((r) => r.json()).then((j) => { armBase = j.press?.id ?? armBase; }).catch(() => {});
   armPoll = true;   // presses arrive over the event stream
@@ -1167,7 +1167,7 @@ async function popOut() {
 function renderPip() {
   if (!pip) return;
   const p = preset();
-  draw(html`<ul>${p.buffs.map((b, i) => b.off ? nothing : html`<li class=${statusOf[i]?.cls || "grey"}>${b.icon ? html`<img src=${b.icon} alt="">` : html`<span></span>`}<span>${b.name}</span><b>${statusOf[i]?.text || ""}</b></li>`)}</ul>${stream ? nothing : html`<p>Not watching: share the window in Buff Watch.</p>`}`, pip.document.body);
+  draw(html`<ul>${p.buffs.map((b, i) => b.off ? nothing : html`<li class=${statusOf[i]?.cls || "grey"}>${b.icon ? html`<img src=${b.icon} alt="">` : html`<span></span>`}<span>${b.name}</span><b>${statusOf[i]?.text || ""}</b></li>`)}</ul>${stream ? nothing : html`<p>Not watching: share the window in Maple Watch.</p>`}`, pip.document.body);
 }
 $("popout").addEventListener("click", popOut);
 
@@ -1191,9 +1191,9 @@ function showPerf() {
   Object.assign(perf, { looks: 0, skipped: 0, ms: 0, frames0: frameCount, at: now });
 }
 
-// ---- live link with the BWatcher window (through the hub): state goes out on every change, commands come in ----
+// ---- live link with the MWatch window (through the hub): state goes out on every change, commands come in ----
 let pushPending = false, lastCmd = null;
-const TAB_ID = Math.random().toString(36).slice(2);   // this tab, so the hub can tell two open Buff Watch tabs apart
+const TAB_ID = Math.random().toString(36).slice(2);   // this tab, so the hub can tell two open Maple Watch tabs apart
 function pushState() {
   if (pushPending) return; pushPending = true;
   setTimeout(() => {
@@ -1209,7 +1209,7 @@ function pushState() {
     postJson("/api/buffwatch/state", state);
   }, 60);
 }
-// Chrome slows timers in background tabs to about once a minute, which stalled watching and the BWatcher heartbeat.
+// Chrome slows timers in background tabs to about once a minute, which stalled watching and the MWatch heartbeat.
 // A worker's timer is not slowed, so it drives both.
 const bgTimer = (() => {
   let w;
@@ -1224,19 +1224,19 @@ const bgTimer = (() => {
   return { every(fn, ms) { const id = ++n; fns[id] = fn; w.postMessage({ id, ms }); return id; }, stop(id) { if (id) { w.postMessage({ id, stop: true }); delete fns[id]; } } };
 })();
 bgTimer.every(pushState, 1000);
-bgTimer.every(showPerf, 1000);   // heartbeat, so BWatcher knows the page is open
-// Is BWatcher connected to the hub? Then hide "Open BWatcher" and say so; the check and its last answer go to the console for troubleshooting.
+bgTimer.every(showPerf, 1000);   // heartbeat, so MWatch knows the page is open
+// Is MWatch connected to the hub? Then hide "Open MWatch" and say so; the check and its last answer go to the console for troubleshooting.
 const bwSeen = { ok: null, at: 0, err: "" };
-async function checkBWatcher() {
+async function checkMWatch() {
   try { const j = await (await fetch("/api/buffwatch/state", { cache: "no-store" })).json(); bwSeen.ok = (j.apps || 0) > 0; bwSeen.err = ""; }
   catch (e) { bwSeen.ok = null; bwSeen.err = String(e?.message || e); }
   bwSeen.at = Date.now(); /** @type {any} */ (window).__bwatcher = bwSeen;
   const el = $("bwStat"), btn = $("bwOpen"); if (!el) return;
-  el.textContent = bwSeen.ok ? "BWatcher: connected" : bwSeen.ok === false ? "BWatcher: not running" : "BWatcher: hub not reachable (" + bwSeen.err + ")";
+  el.textContent = bwSeen.ok ? "MWatch: connected" : bwSeen.ok === false ? "MWatch: not running" : "MWatch: hub not reachable (" + bwSeen.err + ")";
   el.className = "note " + (bwSeen.ok ? "on" : "gone");
   if (btn) btn.hidden = !!bwSeen.ok;
 }
-bgTimer.every(checkBWatcher, 5000); checkBWatcher();
+bgTimer.every(checkMWatch, 5000); checkMWatch();
 // commands and start-key presses arrive at once over Server-Sent Events (the browser reconnects by itself)
 const events = new EventSource("/api/buffwatch/events?for=page");
 events.addEventListener("command", (e) => runCommand(JSON.parse(e.data)));
@@ -1280,7 +1280,7 @@ function recast(name, i) {
   if (c.visual) postAlert(text, name, b?.icon ? "/api/icon?src=" + encodeURIComponent(b.icon) : b?.full || "", c.key, true);   // the buff's own base picture, not a recorded frame
   if (c.stop > 0) stops[i] = setTimeout(() => endAlert(i), c.stop * 1000);
 }
-// The hub passes the alert to BWatcher, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
+// The hub passes the alert to MWatch, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
 async function postAlert(text, buff = "", icon = "", key = "", hold = false) {
   try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon: icon && !icon.startsWith("data:") ? new URL(icon, location.href).href : icon, key, hold }) }); } catch {}
 }
@@ -1346,7 +1346,7 @@ function drawBuffs() {
         <span class=${"status " + s1.cls} data-status=${i} title=${s1.text}>${s1.text}</span>
       </div>
       <div class="bmid">
-        <div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (BWatcher)")}</div>
+        <div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (MWatch)")}</div>
         <div class="al2"><label title="Countdown before it runs out">Count <select data-count=${i}>${COUNT_CHOICES.map((v) => html`<option value=${v} ?selected=${Number(b.countAt ?? COUNT_DEFAULT) === v}>${v ? v + " s" : "off"}</option>`)}</select></label>
         <label title="The alert stops after this long (off: until the buff is back)">Stop <select data-f="alertStop" data-i=${i}>${[0, 10, 20, 30, 60, 120, 300].map((v) => html`<option value=${v} ?selected=${c.stop === v}>${v ? v + " s" : "never"}</option>`)}</select></label></div>
       </div>

@@ -1,6 +1,6 @@
 // Maple Watch rules (W3). Decides, from the latest readings, which alerts to show and which keys the OWNER asked to be pressed.
 // Pure. It never sends a key: it only returns { alerts, presses }. A press is returned only when keysEnabled (the stop switch) is on AND
-// that rule's own press is on AND its cool-down is over. BWatcher (not this module) turns a press into a key stroke, only on the
+// that rule's own press is on AND its cool-down is over. MWatch (not this module) turns a press into a key stroke, only on the
 // owner's own game window, and the whole thing is OFF until the owner switches it on.
 
 /** The value a rule compares: a percent or the current number. */

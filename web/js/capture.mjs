@@ -1,4 +1,4 @@
-// Sharing the game window and taking pictures of it at the game's own size. Used by the Vitals page (Buff Watch has its own, older copy).
+// Sharing the game window and taking pictures of it at the game's own size. Used by the Vitals page (Maple Watch has its own, older copy).
 // Frames come from the capture track itself (MediaStreamTrackProcessor), which keeps delivering while the tab is in the background; a hidden <video> would stop.
 // A window bigger than the game's own 1366 px (a 4K screen, Windows display scaling) is read at 1366: the game draws its pixels bigger, the page takes them back.
 import { workerUrl } from "/shared/js/worker-url.mjs";

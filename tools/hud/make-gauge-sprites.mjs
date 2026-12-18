@@ -1,5 +1,5 @@
 // Cuts the game's own HP, MP and EXP gauge frames out of the status bar's cover picture (one 338 x 16 sheet with the three frames side by side) into separate
-// files, so the web HUD and BWatcher can draw the overlay from real game sprites:   node tools/hud/make-gauge-sprites.mjs
+// files, so the web HUD and MWatch can draw the overlay from real game sprites:   node tools/hud/make-gauge-sprites.mjs
 //   data/sprites/hud/gauge/frame-{hp,mp,exp}.png     the frame with its 1 px border (107 x 16, 107 x 16, 117 x 16)
 //   data/sprites/hud/gauge/fill-{hp,mp,exp}.png      the fill, inside the frame at (1, 1) (105 x 14, 105 x 14, 115 x 14)
 //   data/game/gauge-sprites.json                      sizes, where the fill sits and how the frame stretches (3 slices: 4 px caps)

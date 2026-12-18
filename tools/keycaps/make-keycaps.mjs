@@ -1,4 +1,4 @@
-// Makes the game's keyboard keys ({key} in the Buff Watch alert) in red and blue at every scale.
+// Makes the game's keyboard keys ({key} in the Maple Watch alert) in red and blue at every scale.
 //   node tools/keycaps/make-keycaps.mjs        -> data/sprites/keycaps/
 // Method: every key is first made at its REAL size (1x = the game's own pixels): the tile is cut from the game's keyboard window
 // picture (UI/KeyBindings/backgrnd_keyboard.png) and the label is the game's key label (KeyConfig/key/<scancode>.png) recoloured

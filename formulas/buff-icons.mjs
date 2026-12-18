@@ -74,7 +74,7 @@ export function identifyTracked(patch, bank, exclude = null, prev = null, keep =
  * Is this patch the buff with this id? Yes when that buff fits the patch about as well as the best buff of all (slack: how much worse it may fit, in mean
  * colour difference; noise moves every buff's fit together, so the gap stays) and fits it at all (maxErr). A neighbour that slid into the slot, a look-alike or an
  * empty slot is not it.
- * Used by Buff Watch to confirm an icon it thinks it found, and to notice when it is gone.
+ * Used by Maple Watch to confirm an icon it thinks it found, and to notice when it is gone.
  */
 export function isThisBuff(patch, bank, id, exclude = null, slack = 2.5, maxErr = 80) {
   const group = bank.groupOf.get(id); if (group == null) return true;                 // not a buff the game knows: no second opinion

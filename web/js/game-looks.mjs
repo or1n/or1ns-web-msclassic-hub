@@ -1,4 +1,4 @@
-// Buff looks from the game's own pictures, for Buff Watch: every buff of the beginner and the 1st and 2nd jobs, and the buff items, is
+// Buff looks from the game's own pictures, for Maple Watch: every buff of the beginner and the 1st and 2nd jobs, and the buff items, is
 // known without a recording. The hub lists them (/api/buffs/catalog: skill id, name, job, durations, picture); each is drawn the way the game
 // draws it (frame, picture, shade 0..15, see formulas/buff-icons.mjs) and handed to the watcher as templates, like a recorded frame.
 import { renderLook, buildBank, N } from "/formulas/buff-icons.mjs";

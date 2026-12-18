@@ -260,7 +260,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { ids, saved: have.size, missing: miss.length });
   }
   // One address for any game picture: /api/icon?src=<url> sends the MSClassic copy saved in the hub when there is one
-  // (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Buff Watch, its design page and BWatcher use it.
+  // (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Maple Watch, its design page and MWatch use it.
   if (req.method === "GET" && p === "/api/icon") {
     const { access } = await import("node:fs/promises"); const src = String(url.searchParams.get("src") || "");
     const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb|game)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);

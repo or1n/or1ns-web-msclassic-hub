@@ -1,4 +1,4 @@
-// Jobs, job lines and skill points. Pure: used by the hub's /api/skill-build, the Sin Builder and the Buff Watch.
+// Jobs, job lines and skill points. Pure: used by the hub's /api/skill-build, the Sin Builder and the Maple Watch.
 import { spTotals } from "./sin/skills.mjs";
 
 /** Each job and the job before it. An Assassin also has the Thief and Beginner skills. */

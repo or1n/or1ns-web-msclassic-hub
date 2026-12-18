@@ -17,7 +17,7 @@ async function json(file, fallback) {
 }
 // latest buff alert for the overlay window (in memory: it only matters for the next few seconds)
 let overlayAlert = null, overlayAlertSeq = 0;
-// Buff Watch start key (in memory): which key is armed, and the latest press BWatcher saw
+// Maple Watch start key (in memory): which key is armed, and the latest press MWatch saw
 let buffArm = { key: "", armed: false }, buffPress = { id: 0, at: 0 };
 let buffState = { at: 0, seq: 0 }, buffCmd = { id: 0, cmd: "", i: null, at: 0 };
 const buffClients = new Set();
@@ -109,14 +109,14 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     await writeJson(rulesFile, { rules: body.rules });
     return send(req, res, 200, { ok: true, count: body.rules.length });
   }
-  // The full skill catalog (every skill of the Classic world, from meowdb's skill pages): read by the Wiki and the Buff Watch.
+  // The full skill catalog (every skill of the Classic world, from meowdb's skill pages): read by the Wiki and the Maple Watch.
   if (req.method === "GET" && p === "/api/skills") {
     const j = await json(join(DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
     const skills = await releasedSkills(DATA, j.skills);   // 3rd and 4th job are parked until the game has them
     return send(req, res, 200, { ...j, count: skills.length, skills });
   }
-  // One character's skills: job line, SP per job at its level, max levels, icons and buff lengths per level (Sin Builder, Buff Watch).
-  // Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures: what Buff Watch and BWatcher recognise from.
+  // One character's skills: job line, SP per job at its level, max levels, icons and buff lengths per level (Sin Builder, Maple Watch).
+  // Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures: what Maple Watch and MWatch recognise from.
   if (req.method === "GET" && p === "/api/buffs/catalog") return send(req, res, 200, await buffCatalog(DATA));
   if (req.method === "GET" && p === "/api/skill-build") {
     const q = new URL(req.url, "http://x").searchParams;
@@ -139,17 +139,17 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     const body = parseJsonSafe(await readBody(req));
     if (!body || typeof body.design !== "object" || Array.isArray(body.design)) return send(req, res, 400, { error: "design (an object) required" });
     await writeFile(join(DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: body.design }, null, 1));
-    broadcast("app", "design", body.design);   // BWatcher uses the new design at once
+    broadcast("app", "design", body.design);   // MWatch uses the new design at once
     return send(req, res, 200, { ok: true });
   }
-  // live preview while designing: BWatcher draws the design over the game until "on" is false
+  // live preview while designing: MWatch draws the design over the game until "on" is false
   if (req.method === "POST" && p === "/api/overlay/live") {
     const body = parseJsonSafe(await readBody(req));
     const icon = String(body?.icon ?? "");
     broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "" });
     return send(req, res, 200, { ok: true });
   }
-  // Buff alerts: the Buff Watch page posts one when a buff is gone; the overlay window polls the latest one.
+  // Buff alerts: the Maple Watch page posts one when a buff is gone; the overlay window polls the latest one.
   if (req.method === "POST" && p === "/api/overlay/alert") {
     const body = parseJsonSafe(await readBody(req));
     const text = String(body?.text ?? "").slice(0, 120), clear = !!body?.clear;
@@ -163,7 +163,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   if (req.method === "GET" && p === "/api/overlay/alert") {
     return send(req, res, 200, overlayAlert ?? { id: 0, text: "", at: 0 });
   }
-  // ---- Buff Watch recordings: frames as PNG files in data/buffwatch/recordings/<session>/, to check and delete by hand ----
+  // ---- Maple Watch recordings: frames as PNG files in data/buffwatch/recordings/<session>/, to check and delete by hand ----
   const recRoot = join(DATA, "buffwatch", "recordings");
   const safeSession = (s) => String(s || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
   const safeFile = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80);
@@ -175,7 +175,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
     return send(req, res, 200, { ok: true });
   }
-  // How the overlays are laid out (shared by the web overlay and BWatcher). GET gives the layout, and with ?w=&h= the real rectangles for a window of that size.
+  // How the overlays are laid out (shared by the web overlay and MWatch). GET gives the layout, and with ?w=&h= the real rectangles for a window of that size.
   if (p === "/api/vitals/layout") {
     const file = join(DATA, "vitals-layout.json");
     if (req.method === "GET") {
@@ -211,7 +211,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     const files = (await readdir(dir)).filter((f) => f.endsWith(".png")).sort(); for (const f of files.slice(0, Math.max(0, files.length - 400))) await rm(join(dir, f)).catch(() => {});
     return send(req, res, 200, { ok: true });
   }
-  // The Buff Watch settings that must survive a browser that forgets them: each buff's hotkey, length and links, small fields only (pictures and recordings are not here).
+  // The Maple Watch settings that must survive a browser that forgets them: each buff's hotkey, length and links, small fields only (pictures and recordings are not here).
   if (p === "/api/buffwatch/prefs") {
     const file = join(DATA, "buffwatch", "prefs.json");
     if (req.method === "GET") return send(req, res, 200, await json(file, { presets: [] }));
@@ -262,7 +262,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     spawn("explorer.exe", [dir], { detached: true, stdio: "ignore" }).unref();
     return send(req, res, 200, { ok: true, dir });
   }
-  // Start key: the page arms a key; BWatcher (which only reads whether that key is down) reports a press; the page picks it up.
+  // Start key: the page arms a key; MWatch (which only reads whether that key is down) reports a press; the page picks it up.
   if (req.method === "POST" && p === "/api/buffwatch/arm") {
     const body = parseJsonSafe(await readBody(req));
     buffArm = { key: String(body.key || "").slice(0, 20), armed: !!body.armed };
@@ -274,8 +274,8 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     if (buffArm.armed) { buffPress = { id: buffPress.id + 1, at: Date.now() }; broadcast("page", "press", buffPress); }
     return send(req, res, 200, { ok: true, press: buffPress });
   }
-  // Live link between the Buff Watch page and the BWatcher window: the page posts its state, BWatcher posts commands the page runs.
-  // Server-Sent Events: BWatcher gets every state change at once ("state"), the page gets every command at once ("command").
+  // Live link between the Maple Watch page and the MWatch window: the page posts its state, MWatch posts commands the page runs.
+  // Server-Sent Events: MWatch gets every state change at once ("state"), the page gets every command at once ("command").
   if (req.method === "GET" && p === "/api/buffwatch/events") {
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     res.write("retry: 1000\n\n");
@@ -290,12 +290,12 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   }
   if (req.method === "POST" && p === "/api/buffwatch/state") {
     const body = parseJsonSafe(await readBody(req));
-    // two Buff Watch tabs open: the one sharing the game wins; a second tab that is not sharing must not make BWatcher flip
+    // two Maple Watch tabs open: the one sharing the game wins; a second tab that is not sharing must not make MWatch flip
     // between "Watching" and "Get started" every second
     if (!body.sharing && buffState.sharing && body.tab && buffState.tab && body.tab !== buffState.tab && Date.now() - buffState.at < 5000) return send(req, res, 200, { ok: true, ignored: true });
     buffState = { ...body, at: Date.now(), seq: buffState.seq + 1 };
     broadcast("app", "state", stateOut());
-    // the buff list is kept on disk too, so BWatcher shows it after a hub restart, before the page is open again
+    // the buff list is kept on disk too, so MWatch shows it after a hub restart, before the page is open again
     const list = JSON.stringify({ preset: body.preset, buffs: (body.buffs || []).map((b) => ({ ...b, cls: "grey", status: "page closed" })) });
     if (list !== lastSavedList) { lastSavedList = list; mkdir(join(DATA, "buffwatch"), { recursive: true }).then(() => writeFile(join(DATA, "buffwatch", "buffs.json"), list)).catch(() => {}); }
     return send(req, res, 200, { ok: true, seq: buffState.seq });

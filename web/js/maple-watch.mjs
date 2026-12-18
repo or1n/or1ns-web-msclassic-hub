@@ -30,7 +30,7 @@ mountVitals($("vitalsHost"), {
     const { alerts, presses, cleared } = evaluate(settings.rules, r, rulesState, now);
     for (const a of alerts) { const text = `${a.area.toUpperCase()} below ${a.below}${a.mode === "pct" ? " %" : ""}`; note(text); postAlert({ text, buff: "rule:" + a.id }); }
     for (const c of cleared) postAlert({ clear: true, buff: "rule:" + c.id });
-    // Key presses are decided here but not sent: no sender exists yet (BWatcher has no send-key command), so the owner sees what WOULD be pressed.
+    // Key presses are decided here but not sent: no sender exists yet (MWatch has no send-key command), so the owner sees what WOULD be pressed.
     for (const p of presses) note(`would press ${p.key} (${p.area.toUpperCase()}): key sending is not connected`);
   },
 });
@@ -58,7 +58,7 @@ function renderRules() {
   const R = settings.rules;
   draw(html`<section class="card" aria-label="Rules">
     <h2>Rules</h2>
-    <p class="note">Each rule watches one number from the status bar. Below your limit it raises the alert (drawn by BWatcher over the game, and here). Nothing is pressed unless you switch key presses on below.</p>
+    <p class="note">Each rule watches one number from the status bar. Below your limit it raises the alert (drawn by MWatch over the game, and here). Nothing is pressed unless you switch key presses on below.</p>
     ${R.list.length ? R.list.map(ruleView) : html`<p class="note">No rules yet. Add one: for example HP below 30 %.</p>`}
     <div class="row"><button class="primary" @click=${() => setRules((x) => { if (x.list.length < 12) x.list.push(normalizeRule({})); })}>Add a rule</button></div>
     <div class="risk" role="note"><label class="opt"><input type="checkbox" .checked=${R.keysEnabled} @change=${(e) => setRules((x) => { x.keysEnabled = /** @type {any} */ (e.target).checked; })}>

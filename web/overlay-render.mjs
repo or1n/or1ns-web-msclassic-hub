@@ -1,4 +1,4 @@
-// Draws the Buff Watch alert exactly as BWatcher's overlay window does (BWatcher/Services/AlertRender.cs follows the same steps).
+// Draws the Maple Watch alert exactly as MWatch's overlay window does (MWatch/Services/AlertRender.cs follows the same steps).
 // Keep the two in step: same layout, effects and animation maths, all sized from the game window (W x H).
 //
 //   design: { text: "Recast {buff} · press {key}", font, weight, italic, size (% of W), color, opacity (%), x, y (% of W/H),

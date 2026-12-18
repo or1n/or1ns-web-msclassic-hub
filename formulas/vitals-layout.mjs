@@ -1,4 +1,4 @@
-// Where the HP, MP and EXP parts of the overlay go. One design (a "layout"), used by every overlay (the web window and BWatcher), so they always agree.
+// Where the HP, MP and EXP parts of the overlay go. One design (a "layout"), used by every overlay (the web window and MWatch), so they always agree.
 // Sizes are in "design pixels" of a 1080-high game window and grow with the window (height / 1080) and the layout's own scale.
 //
 //   const L = normalize(saved);            // any input in, a complete safe layout out

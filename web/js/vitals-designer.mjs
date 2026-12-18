@@ -59,7 +59,7 @@ export function createDesigner({ onChange, getReading, toast }) {
   function card() {
     const r = getReading(), live = r && (r.hp || r.mp || r.exp), W = 1920, H = 1080;
     return html`<section class="card" aria-label="Overlay design"><div class="row"><h2>Overlay design</h2><button type="button" @click=${() => { open = !open; onChange(); }} aria-expanded=${open}>${open ? "Hide" : "Show"} design</button></div>
-      <p class="note">Used by the pop-out overlay and by BWatcher over the game. ${live ? "The preview shows your live numbers." : "The preview shows sample numbers."}</p>
+      <p class="note">Used by the pop-out overlay and by MWatch over the game. ${live ? "The preview shows your live numbers." : "The preview shows sample numbers."}</p>
       ${open ? html`<div class="prevbox" role="img" aria-label="Preview of the overlay on a game window"><div class="prevstage" style="width:${W}px;height:${H}px;transform:scale(var(--ps,.3))">${hudView(L, live ? r : SAMPLE, { w: W, h: H }, { fonts })}</div></div>${panel()}` : nothing}</section>`;
   }
   return { card, init, get layout() { return L; }, defaults: DEFAULT_LAYOUT };
