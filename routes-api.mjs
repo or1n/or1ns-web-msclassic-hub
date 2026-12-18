@@ -12,7 +12,7 @@ import { notFlaggedSql, listFlags } from "./lib/listing-flags.mjs";
 import { clearRefused } from "./lib/game-watch.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
 import { memo as needMemo } from "./lib/memo.mjs";
-import { buildNeed, needVersion, SITES } from "./lib/need.mjs";
+import { buildNeed, buildMarks, needVersion, SITES } from "./lib/need.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
@@ -136,9 +136,14 @@ apiRoutes
     return c.send(req, res, 200, { rows, count: rows.length });
   } });
 apiRoutes
-  .add({ method: "GET", path: "/api/need", summary: "What the hub still needs from one site: ?site=cozy.markets|meso.watch|meowdb.com|kerning.gg|g2g|classicrank|nexon, optional &since=<stamp> (answers { same: true } when nothing changed), &ds=<dataset>&after=<item id> to page, &hours=1..168 (price freshness). Short arrays, at most 2000 per dataset, ETag and 304.", handler: (req, res, c) => {
+  .add({ method: "GET", path: "/api/need", summary: "What the hub still needs from one site: ?site=cozy.markets|meso.watch|meowdb.com|kerning.gg|g2g|classicrank|nexon, optional &since=<stamp> (answers { same: true } when nothing changed), &ds=<dataset>&after=<item id> to page, &hours=1..168 (price freshness; static datasets only: market datasets are never listed fresh), &marks=1&ds=prices|sales|listings|snapshots|history|meso|megaphone for per-item watermarks [item id, newest time, newest signature]. Short arrays, at most 2000 per dataset, ETag and 304.", handler: (req, res, c) => {
     const q = c.url.searchParams, site = q.get("site") || "";
     if (!SITES.includes(site)) return c.send(req, res, 400, { error: "site must be one of " + SITES.join(", ") });
+    if (q.get("marks")) {
+      const mk = needMemo.get(["marks", site, q.get("ds") || "", q.get("after") || ""].join("|"), { ttl: 10000, version: () => needVersion(c.db), volatile: ["t"] }, () => buildMarks(c.db, site, q.get("ds") || "", q.get("after")));
+      if (!mk.value) return c.send(req, res, 400, { error: "ds is not a market dataset of this site" });
+      return c.send(req, res, 200, JSON.stringify(mk.value), "application/json; charset=utf-8", mk.pre);
+    }
     const key = ["need", site, q.get("hours") || "", q.get("ds") || "", q.get("after") || ""].join("|");
     const e = needMemo.get(key, { ttl: 20000, version: () => needVersion(c.db), volatile: ["t"] }, () => buildNeed(c.db, site, { hours: q.get("hours") || 6, ds: q.get("ds"), after: q.get("after"), DATA: c.DATA }));
     const stamp = e.pre.tag.slice(1, -1);

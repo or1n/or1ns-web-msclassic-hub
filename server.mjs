@@ -31,8 +31,9 @@ import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof 
 import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
-import { makeSend, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
+import { makeSend, cachedFile, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { createSuite } from "../../../shared/node/suite-server.mjs";
+import { linkedHtml, fileCacheControl } from "../../../shared/node/asset-links.mjs";
 import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
@@ -145,7 +146,18 @@ async function serveFile(req, res, root, rel) {
     const s = await stat(file);
     if (!s.isFile()) return send(req, res, 404, { error: "not found" });
     if (/^\/?(icons|sprites)\//.test(rel)) res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");   // pictures change rarely: the browser keeps them
-    return send(req, res, 200, await readFile(file), TYPES[extname(file).toLowerCase()] || "application/octet-stream");
+    const ext = extname(file).toLowerCase();
+    if (ext === ".html" && req.method === "GET") {   // links to js/css carry the file's fingerprint, so those files can be kept a year
+      const page = await linkedHtml(file, root, SHARED);
+      res.setHeader("Cache-Control", "no-cache");
+      return send(req, res, 200, page.body, TYPES[ext], page);
+    }
+    if (ext === ".js" || ext === ".mjs" || ext === ".css") {   // kept a year only when ?v is this file's current fingerprint
+      const e = await cachedFile(file);
+      res.setHeader("Cache-Control", fileCacheControl(file, new URL(req.url, "http://x").searchParams.get("v"), e));
+      return send(req, res, 200, e.body, TYPES[ext], e);
+    }
+    return send(req, res, 200, await readFile(file), TYPES[ext] || "application/octet-stream");
   } catch {
     return send(req, res, 404, { error: "not found" });
   }
