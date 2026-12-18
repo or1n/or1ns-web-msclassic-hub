@@ -1,3 +1,4 @@
+import { keepPosition } from "/shared/js/keep-position.mjs";
 import { drawWikiNav } from "./wiki-nav.mjs";
 drawWikiNav(document.querySelector(".hub-tabs"), "scanning");
 // Wiki data page: what the hub holds per kind of item and per source, how fresh it is, and the scan builder. Numbers come from /api/coverage.
@@ -23,7 +24,8 @@ const FILL = new Map();   // the "Get missing" button of each kind of item while
 const sort = { key: "items", dir: -1 };
 let DATA = null;
 
-function draw() {
+function draw() { return keepPosition(document.body, drawNow); }
+function drawNow() {
   const g = DATA.groups, tot = DATA.totals.items;
   const sum = (k) => g.reduce((t, r) => t + (r[k] || 0), 0);
   paint(tableView({ columns: [

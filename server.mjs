@@ -25,7 +25,7 @@ import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mj
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
-import { routeApi } from "./routes-api.mjs";
+import { routeApi, refreshGameVersion } from "./routes-api.mjs";
 import { routeMarket, warmMarket } from "./routes-market.mjs";
 import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof } from "./lib/backup.mjs";
 import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
@@ -144,6 +144,7 @@ async function serveFile(req, res, root, rel) {
   try {
     const s = await stat(file);
     if (!s.isFile()) return send(req, res, 404, { error: "not found" });
+    if (/^\/?(icons|sprites)\//.test(rel)) res.setHeader("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");   // pictures change rarely: the browser keeps them
     return send(req, res, 200, await readFile(file), TYPES[extname(file).toLowerCase()] || "application/octet-stream");
   } catch {
     return send(req, res, 404, { error: "not found" });
@@ -224,6 +225,7 @@ const refreshCrates = () => {
   return r;
 };
 // the crates announced on nexon.com are in the NX Portfolio catalog (checked at each new hub version and after every sale page capture)
+try { refreshGameVersion(DATA); } catch (e) { console.error("[game-version] start-up build failed:", /** @type {any} */ (e).message); }
 if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
 // One-time hand-over of what the old saved captures and saved meowdb api answers held into the database (meso.watch sold lists -> sales, meowdb history and
 // summaries -> daily_prices / meowdb_market). It runs once ever (the marker never expires); afterwards nothing reads those folders and they can be deleted.
@@ -303,6 +305,7 @@ const hubHandler = async (req, res) => {
     if (req.method === "POST" && p === "/api/nexon/post") {
       let b; try { b = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
       const r = savePost(DATA, b); let crates = null;
+      if (r.changed) { try { refreshGameVersion(DATA); } catch (e) { console.error("[nexon] game version pass failed:", /** @type {any} */ (e).message); } }
       if (r.changed) { try { crates = refreshCrates(); } catch (e) { console.error("[nexon] crate pass failed:", /** @type {any} */ (e).message); } }
       return send(req, res, 200, { ok: true, changed: r.changed, crates: crates ? { sales: crates.sales, crates: crates.crates } : null });
     }

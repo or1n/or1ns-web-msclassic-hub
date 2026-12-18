@@ -11,7 +11,10 @@ import { huntStats, parseRules } from "./lib/hunt-stats.mjs";
 import { notFlaggedSql, listFlags } from "./lib/listing-flags.mjs";
 import { clearRefused } from "./lib/game-watch.mjs";
 import { availability, hiddenIds, setOverride } from "./lib/availability.mjs";
+import { memo as needMemo } from "./lib/memo.mjs";
+import { buildNeed, needVersion, SITES } from "./lib/need.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
+import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
@@ -133,9 +136,36 @@ apiRoutes
     return c.send(req, res, 200, { rows, count: rows.length });
   } });
 apiRoutes
+  .add({ method: "GET", path: "/api/need", summary: "What the hub still needs from one site: ?site=cozy.markets|meso.watch|meowdb.com|kerning.gg|g2g|classicrank|nexon, optional &since=<stamp> (answers { same: true } when nothing changed), &ds=<dataset>&after=<item id> to page, &hours=1..168 (price freshness). Short arrays, at most 2000 per dataset, ETag and 304.", handler: (req, res, c) => {
+    const q = c.url.searchParams, site = q.get("site") || "";
+    if (!SITES.includes(site)) return c.send(req, res, 400, { error: "site must be one of " + SITES.join(", ") });
+    const key = ["need", site, q.get("hours") || "", q.get("ds") || "", q.get("after") || ""].join("|");
+    const e = needMemo.get(key, { ttl: 20000, version: () => needVersion(c.db), volatile: ["t"] }, () => buildNeed(c.db, site, { hours: q.get("hours") || 6, ds: q.get("ds"), after: q.get("after"), DATA: c.DATA }));
+    const stamp = e.pre.tag.slice(1, -1);
+    if (q.get("since") === stamp) return c.send(req, res, 200, { site, same: true, stamp });
+    return c.send(req, res, 200, JSON.stringify({ ...e.value, stamp }), "application/json; charset=utf-8", e.pre);
+  } });
+
+apiRoutes
   .add({ method: "GET", path: "/api/game/status", summary: "The game files: version and extract time, whether the game changed since, items the sites showed that the game does not have (refused), the last extract's changes.", handler: (req, res, c) => c.send(req, res, 200, c.watch.status(gameNameSet(c.db))) })
+  .add({ method: "GET", path: "/api/game/triage", summary: "The owner's stored decisions about unmatched names: ignored (not in game / not an item) and spelling aliases.", handler: (req, res, c) => c.send(req, res, 200, c.watch.decisions()) })
+  .add({ method: "POST", path: "/api/game/triage", summary: "Decide one unmatched name: { kind: ignore | not_item | alias | undo, name, item_id? (alias: a game id), reason? }. Stored additively and reversible with undo; logged.", limit: 2048, body: s.object({ kind: s.string({ oneOf: ["ignore", "not_item", "alias", "undo"] }), name: s.string({ min: 1, max: 120 }), item_id: s.optional(s.int({ min: 1, max: 1e9 })), reason: s.optional(s.string({ max: 200 })) }), handler: (req, res, c) => {
+    const out = c.watch.triage(c.body, (id) => { try { return c.db.prepare("SELECT name FROM game_items WHERE game_id = ?").get(id)?.name ?? null; } catch { return null; } });
+    return c.send(req, res, out.ok ? 200 : 400, out);
+  } })
   .add({ method: "POST", path: "/api/game/extract", summary: "Run the game extract again from the installed game (needs the local write token when sent without an Origin); the new, edited and removed items are reported in /api/game/status.", limit: 1024, handler: (req, res, c) => { const r = c.watch.startExtract(); return c.send(req, res, r.ok ? 202 : 409, r); } })
   .add({ method: "POST", path: "/api/game/refused/clear", summary: "Forget the list of refused items (the pop-up's dismiss).", limit: 1024, handler: (req, res, c) => { clearRefused(); return c.send(req, res, 200, { ok: true }); } });
+
+apiRoutes
+  .add({ method: "GET", path: "/api/game/version", summary: "Game version and maintenance: our extract (build, date, inferred version), the newest update post, up_to_date true/false/null with a reason, next/current/recent maintenance, last 30 updates.", handler: (req, res, c) => {
+    const e = needMemo.get("game-version", { ttl: 60000, version: () => gameVersionRev(), volatile: ["generated_at"] }, () => describeGameVersion(gameStore(c.DATA)));
+    return c.send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
+  } });
+let storeCache = null;
+/** The parsed store, built once per hub run and again after a post is saved (see refreshGameVersion). */
+function gameStore(DATA) { return (storeCache ??= rebuildGameVersion(DATA)); }
+/** Called when /api/nexon/post saves a changed post and at hub start: rebuilds data/game/version.json and the answer. */
+export function refreshGameVersion(DATA) { storeCache = rebuildGameVersion(DATA); return storeCache; }
 
 export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, watch, extTokens }) {
   if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch, extTokens })) return true;

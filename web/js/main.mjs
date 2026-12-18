@@ -1,6 +1,7 @@
 // Data Hub: the physical form of the hub's database. Browse every item by the game's own categories, look at every parameter and source,
 // the meowdb card, the market (listings, sales, history), buffs and the reference pages captured from other sites.
 // Drawn with lit-html: each view is drawn fresh when it opens (fresh), its tables redraw in place on sort or filter (draw).
+import { keepPosition } from "/shared/js/keep-position.mjs";
 import { initShell } from "/shared/js/shell.mjs";
 import { drawWikiNav } from "./wiki-nav.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
@@ -429,7 +430,7 @@ document.addEventListener("click", async (e) => {
   else if (b.dataset.unKind === "cat") { UN.category = b.dataset.unV; UN.sub = ""; }
   else if (b.dataset.unKind === "sub") UN.sub = b.dataset.unV;
   else if (b.dataset.unKind === "only") UN.only = UN.only === b.dataset.unV ? "" : b.dataset.unV;
-  renderUnavailable();
+  await keepPosition(document.body, () => renderUnavailable(), { key: b.dataset.unAvail });
 });
 document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.matches?.("[data-un-q]")) { clearTimeout(/** @type {any} */ (window).__unT); /** @type {any} */ (window).__unT = setTimeout(() => { UN.q = t.value; renderUnavailable(); }, 250); } });
 
