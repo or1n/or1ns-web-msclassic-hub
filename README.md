@@ -70,6 +70,9 @@ The hub never reads or saves a page capture. The extension posts declared fields
 | All-items index | `POST /api/item-index` `{ rows?: [{ top, sub, name, level }], links?: [{ id, name }] }` | database `items` (category, level, meowdb id) |
 | meowdb price answers | `POST /api/meowdb/api-capture` `{ url, json, name?, world? }` (history or market summary) | database `daily_prices` and `meowdb_market`; shown on the item page (`meowdb_market`) |
 | meso.watch sold lists | `POST /api/mesowatch/sold` | database `sales` |
+| meso.watch world list | `POST /api/mesowatch/list` `{ world?, rows: [{ id: "basil:<game id>", name, category, price, p25, p75, low, high, trend, sold, askMedian, asks, sellThrough, lastSold, listingShops, lowData, history: [{ date, median, low, high, sold }] }] }` (max 5000 rows; ids are matched to items by game id, unmatched are counted, never guessed) | database `mesowatch_market` (latest row per item and world) and `daily_prices` (source `mesowatch`); item page field `mesowatch_market` |
+| kerning.gg megaphone feed | `POST /api/megaphone/feed` `{ world?, rows: [{ name, level, stat_line, side: SELLING\|BUYING, price, vs_recent, seller, shouted_at (ISO), world }] }` (max 300 rows per post; de-duplicated on world, name, seller, price, shouted_at) | database `megaphone_feed`; the 7-day medians stay on `POST /api/megaphone` |
+| cozy.markets public item list | the extension pages `/api/items` itself and posts `POST /api/price-points` (source `cozy.markets`) | as before |
 | Nexon posts, megaphone, meso prices, cozy sales and prices | their existing routes (`/api/nexon/post`, `/api/megaphone`, `/api/meso-prices`, `/api/sales`, `/api/price-points`) | as before |
 
 Each file is written atomically (temp file, then rename). `data/reference/<site>/pages/` holds readable pages that were saved earlier; they are served by `/api/reference` and read by the crate index, but nothing writes new ones.

@@ -27,6 +27,7 @@ import { ownIcons } from "./lib/own-icons.mjs";
 import { memo } from "./lib/memo.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
 import { saveMegaphone, megaphoneFor, megaphoneAll, megaphoneHistory } from "./lib/megaphone.mjs";
+import { fileMegaphoneFeed } from "./lib/megaphone-feed.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
 import { variantData } from "./lib/variants-data.mjs";
@@ -111,6 +112,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
   if (req.method === "POST" && p === "/api/megaphone") { const b = await json(); if (!b?.text) return send(req, res, 400, { error: "expected { url, text }" }); return send(req, res, 200, saveMegaphone(db, b)); }
+  if (req.method === "POST" && p === "/api/megaphone/feed") { const b = await json(); if (!b || !Array.isArray(b.rows)) return send(req, res, 400, { error: "expected { world?, rows: [...] }" }); return send(req, res, 200, fileMegaphoneFeed(db, b)); }
   if (req.method === "GET" && p === "/api/megaphone/history") return send(req, res, 200, { history: megaphoneHistory(db, url.searchParams.get("item_id"), url.searchParams.get("days")) });
   if (req.method === "GET" && p === "/api/megaphone") { const n = url.searchParams.get("name"); return send(req, res, 200, n ? { item: megaphoneFor(db, n) } : { items: megaphoneAll(db) }); }
   if (req.method === "POST" && p === "/api/classicrank/refresh") return send(req, res, 200, await refreshWorn(db, { force: url.searchParams.get("force") === "1" }));

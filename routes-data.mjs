@@ -1,6 +1,7 @@
 // Hub routes for rules, alerts, data gaps and meowdb item cards.
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
+import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { fileCrafting, fileNpcShops, fileLooksAvailable } from "./lib/direct-ingest.mjs";
 import { applyItemIndex, applyItemLinks, relinkToCozyIds } from "./lib/item-index.mjs";
@@ -588,6 +589,8 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     }
     return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
   }
+  // The per-world list the meso.watch page loads (price, spread, trend, sold, asks, history per item), filed as declared fields.
+  if (req.method === "POST" && p === "/api/mesowatch/list") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, fileMesoWatchList(db, b)); }
   if (req.method === "POST" && p === "/api/mesowatch/sold") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, { ok: true, ...fileMesoWatchSold(db, b.id, b.rows) }); }
   if (req.method === "POST" && p === "/api/aliases/rebuild") return send(req, res, 200, { ok: true, ...rebuildAliases(db) });
   if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }
