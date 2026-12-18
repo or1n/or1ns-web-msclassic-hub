@@ -1,5 +1,5 @@
 import { cols } from "./lib/fields.mjs";
-import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
+import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { hiddenIds } from "./lib/availability.mjs";
 import { notFlaggedSql, flagListing, restoreListing } from "./lib/listing-flags.mjs";
 import { huntOneStat } from "./lib/hunt-compat.mjs";
@@ -15,7 +15,7 @@ let PACES = null, paceT = null;
 const PACE_FILE = new URL("./data/pace.json", import.meta.url);
 async function paces() { if (!PACES) { try { PACES = JSON.parse(await rfPace(PACE_FILE, "utf8")); } catch { PACES = {}; } } return PACES; }
 function savePaces() { clearTimeout(paceT); paceT = setTimeout(() => wfPace(PACE_FILE, JSON.stringify(PACES, null, 1)).catch(() => {}), 1000); }
-import { writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { canonicalId, knownItemId, skipUnknown, upsertItems, insertPricePoints, latestPriceList, createJob, getJob, listJobs, updateJob, upsertItemStats, itemStatsFor, itemStatsForRows, overview, nameKey, saveExternalIds, externalIds } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
@@ -85,12 +85,37 @@ export function jobOpenUrl(job) {
   return u.toString();
 }
 
+const PNG_FULL = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** True when the bytes start with the full 8-byte PNG signature. */
+export const isPng = (buf) => buf.length >= 8 && PNG_FULL.every((b, i) => buf[i] === b);
+const PREF_VALUE_MAX = 2 * 1024 * 1024;   // one saved setting (an app's state is a JSON string) may not be larger than this
+const BULK_ICON_MAX = 64 * 1024;          // one icon in a bulk post, decoded
 const PNG = [0x89, 0x50, 0x4e, 0x47], GIF = [0x47, 0x49, 0x46, 0x38];
 function imageExt(buf) {
   if (PNG.every((b, i) => buf[i] === b)) return "png";
   if (GIF.every((b, i) => buf[i] === b)) return "gif";
   if (buf.length > 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "webp";
   return null;
+}
+
+// name key -> item id for price points from sites without our ids. Rebuilt only when the items table changed (count, highest id, total name length)
+// or after a minute, instead of reading every item on every post.
+const NAME_MAP = { db: null, fp: "", at: 0, map: new Map() };
+export function nameToId(db) {
+  const fp = JSON.stringify(db.prepare("SELECT COUNT(*) c, MAX(id) m, SUM(LENGTH(name)) l FROM items").get());
+  if (NAME_MAP.db === db && NAME_MAP.fp === fp && Date.now() - NAME_MAP.at < 60000) return NAME_MAP.map;
+  const map = new Map();
+  for (const r of db.prepare("SELECT id, name FROM items ORDER BY id").all()) { const k = nameKey(r.name); if (!map.has(k)) map.set(k, r.id); }
+  Object.assign(NAME_MAP, { db, fp, at: Date.now(), map });
+  return map;
+}
+
+/** Adds game ids to data/icons/meowdb/_missing.json (ids cdn.meowdb.com has no icon for); returns how many are listed now. */
+async function addMeowdbMissing(DATA, ids) {
+  const dir = join(DATA, "icons", "meowdb"); await mkdir(dir, { recursive: true });
+  const file = join(dir, "_missing.json"); let miss = []; try { miss = JSON.parse(await readFile(file, "utf8")); } catch { /* new */ }
+  const all = [...new Set([...miss, ...ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)])];
+  await writeFile(file, JSON.stringify(all)); return all.length;
 }
 
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
@@ -127,12 +152,11 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     // fill one item. Nothing new is created from it and the item's own usual price is not overwritten; the price point
     // keeps its source, and /api/prices/list?source=any picks the newest per item.
     if (body.source !== "cozy.markets") {
-      const byName = new Map();
-      for (const r of db.prepare("SELECT id, name FROM items").all()) if (!byName.has(nameKey(r.name))) byName.set(nameKey(r.name), r.id);
-      let unmatched = 0;
-      for (const x of body.points) if (!Number.isInteger(Number(x.id)) || Number(x.id) <= 0) { const id = byName.get(nameKey(x.name)); if (id) x.id = id; else unmatched++; }
+      const byName = nameToId(db);
+      let unmatched = 0; const unmatchedNames = [];
+      for (const x of body.points) if (!Number.isInteger(Number(x.id)) || Number(x.id) <= 0) { const id = byName.get(nameKey(x.name)); if (id) x.id = id; else { unmatched++; if (unmatchedNames.length < 20) unmatchedNames.push(String(x.name ?? "").slice(0, 120)); } }
       const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
-      return send(req, res, 200, { ok: true, saved: n, unmatched });
+      return send(req, res, 200, { ok: true, saved: n, unmatched, unmatched_names: unmatchedNames });
     }
     upsertItems(db, body.points.filter((x) => Number.isInteger(Number(x.id))).map((x) => ({
       id: Number(x.id), name: x.name, site_category: ctx.category ?? null, site_sub: ctx.sub ?? null,
@@ -196,11 +220,30 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // and sends the bytes here; they are kept in data/icons/meowdb/<gameId>.png and every item with that game id uses them.
   if (req.method === "POST" && (m = /^\/api\/icons\/meowdb\/(\d+)$/.exec(p))) {
     const body = await json(); const buf = Buffer.from(String(body?.data_base64 || ""), "base64");
-    if (buf.length < 50 || buf.length > 200 * 1024 || imageExt(buf) !== "png") return send(req, res, 400, { error: "a PNG of 50 bytes to 200 KB required" });
+    if (buf.length < 50 || buf.length > 200 * 1024 || !isPng(buf)) return send(req, res, 400, { error: "a PNG of 50 bytes to 200 KB required" });
     const gid = Number(m[1]), dir = join(DATA, "icons", "meowdb"); await mkdir(dir, { recursive: true });
     await writeFile(join(dir, `${gid}.png`), buf);
     const n = db.prepare("UPDATE items SET icon_url = ?, icon_source = 'meowdb' WHERE game_id = ? AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%')").run(`/data/icons/meowdb/${gid}.png`, gid).changes;
     return send(req, res, 200, { ok: true, items: n, icon_url: `/data/icons/meowdb/${gid}.png` });
+  }
+  // Several meowdb icons in one request: { icons: [{ id, data_base64 }] (max 40, each a PNG of 50 bytes to 64 KB), miss?: [ids meowdb has no icon for] }.
+  // Each icon is checked on its own; the answer lists what was kept and what was refused, so one bad file does not lose the batch.
+  if (req.method === "POST" && p === "/api/icons/meowdb-bulk") {
+    const b = await json(); if (!b || !Array.isArray(b.icons)) return send(req, res, 400, { error: "expected { icons: [{ id, data_base64 }] }" });
+    const dir = join(DATA, "icons", "meowdb"); await mkdir(dir, { recursive: true });
+    const upd = db.prepare("UPDATE items SET icon_url = ?, icon_source = 'meowdb' WHERE game_id = ? AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%')");
+    const saved = [], refused = []; let items = 0;
+    for (const ic of b.icons.slice(0, 40)) {
+      const gid = Number(ic?.id), buf = Buffer.from(String(ic?.data_base64 || ""), "base64");
+      if (!(Number.isInteger(gid) && gid > 0 && gid < 1e9)) { refused.push({ id: ic?.id ?? null, why: "bad id" }); continue; }
+      if (buf.length < 50 || buf.length > BULK_ICON_MAX) { refused.push({ id: gid, why: "size" }); continue; }
+      if (!isPng(buf)) { refused.push({ id: gid, why: "not a PNG" }); continue; }
+      await writeFile(join(dir, `${gid}.png`), buf);
+      items += upd.run(`/data/icons/meowdb/${gid}.png`, gid).changes; saved.push(gid);
+    }
+    let missing = null;
+    if (Array.isArray(b.miss) && b.miss.length) missing = await addMeowdbMissing(DATA, b.miss.slice(0, 200));
+    return send(req, res, 200, { ok: true, saved: saved.length, items, refused, missing });
   }
   // game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)
   if (req.method === "GET" && p === "/api/icons/meowdb-needed") {
@@ -242,11 +285,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       const dir = new URL("./data/icons/skills/", import.meta.url); await mkS(dir, { recursive: true }); await wfS(new URL(m[1] + ".png", dir), buf); return send(req, res, 200, { ok: true }); } }
   // ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json
   if (req.method === "POST" && p === "/api/icons/meowdb-miss") {
-    const { readFile: rfI, writeFile: wfI, mkdir: mkI } = await import("node:fs/promises");
-    const dir = new URL("./data/icons/meowdb/", import.meta.url); await mkI(dir, { recursive: true });
-    const b = await json(); let miss = []; try { miss = JSON.parse(await rfI(new URL("_missing.json", dir), "utf8")); } catch { /* new */ }
-    const all = [...new Set([...miss, ...(Array.isArray(b?.ids) ? b.ids.map(Number).filter(Number.isFinite) : [])])];
-    await wfI(new URL("_missing.json", dir), JSON.stringify(all)); return send(req, res, 200, { ok: true, missing: all.length });
+    const b = await json();
+    return send(req, res, 200, { ok: true, missing: await addMeowdbMissing(DATA, Array.isArray(b?.ids) ? b.ids.slice(0, 2000) : []) });
   }
   if (req.method === "GET" && p === "/api/icons/missing") {
     const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));
@@ -300,6 +340,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   if (req.method === "POST" && p === "/api/prefs") {
     const body = await json();
     if (!body || !PREF_KEYS.has(body.key)) return send(req, res, 400, { error: "unknown preference" });
+    if (JSON.stringify(body.value ?? null).length > PREF_VALUE_MAX) return send(req, res, 413, { error: "preference value too large" });
     setPref(body.key, body.value);
     return send(req, res, 200, { ok: true });
   }
@@ -478,9 +519,14 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   // Equips that have a saved scan (so Scroll Lab can offer them).
   if (req.method === "GET" && p === "/api/scanned-items") {
+    // paged: ?limit= (default 500, at most 5000) and ?offset= (or ?cursor=)
+    const asked = Math.trunc(Number(url.searchParams.get("limit"))), limit = Math.max(1, Math.min(Number.isFinite(asked) && asked > 0 ? asked : 500, 5000));
+    const { offset } = pageParams(url, { loopback: true });
+    const WHERE = "(i.site_category = 'Equip' OR i.site_sub IS NOT NULL)";
+    const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${WHERE} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
     const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
-      FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE i.site_category = 'Equip' OR i.site_sub IS NOT NULL ORDER BY i.name`).all();
-    return send(req, res, 200, { items: rows });
+      FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE ${WHERE} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
+    return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
   }
 
   // Real-money price of 1000 mesos (g2g.com), newest per currency.

@@ -3,8 +3,6 @@ import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
-import { fileCrafting, fileNpcShops, fileLooksAvailable } from "./lib/direct-ingest.mjs";
-import { applyItemIndex, applyItemLinks, relinkToCozyIds } from "./lib/item-index.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
 import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
@@ -562,18 +560,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     const r = fileApiAnswer(db, body, item?.id);
     return send(req, res, 200, { ok: true, kind: r.kind, filed: r.filed, item_found: !!item });
   }
-  // Datasets the extension posts as declared fields (the hub never reads a saved page): crafting recipes, NPC shops, the meowdb item index, hair and face lists.
-  if (req.method === "POST" && p === "/api/crafting") { const r = fileCrafting(DATA, parseJsonSafe(await readBody(req))); return send(req, res, r.ok ? 200 : 400, r); }
-  if (req.method === "POST" && p === "/api/npc-shops") { const r = fileNpcShops(DATA, parseJsonSafe(await readBody(req))); return send(req, res, r.ok ? 200 : 400, r); }
-  if (req.method === "POST" && p === "/api/looks-available") { const r = fileLooksAvailable(DATA, parseJsonSafe(await readBody(req))); return send(req, res, r.ok ? 200 : 400, r); }
-  if (req.method === "POST" && p === "/api/item-index") {
-    const b = parseJsonSafe(await readBody(req));
-    const rows = (Array.isArray(b.rows) ? b.rows : []).filter((x) => x && typeof x.name === "string" && typeof x.top === "string" && typeof x.sub === "string").map((x) => ({ top: x.top.slice(0, 40), sub: x.sub.slice(0, 80), name: x.name.slice(0, 200), level: Number.isFinite(x.level) ? x.level : null }));
-    const links = (Array.isArray(b.links) ? b.links : []).filter((x) => x && Number.isInteger(x.id) && typeof x.name === "string").map((x) => ({ id: x.id, name: x.name.slice(0, 200) }));
-    if (!rows.length && !links.length) return send(req, res, 400, { ok: false, error: "no rows or links" });
-    const filed = rows.length ? applyItemIndex(db, rows) : 0, ids = links.length ? applyItemLinks(db, links) : 0, rl = relinkToCozyIds(db);
-    return send(req, res, 200, { ok: true, rows: rows.length, filed, links: links.length, meowdb_ids: ids, moved: rl.moved, merged: rl.merged });
-  }
+  // The write routes for crafting, NPC shops, looks, the item index and fashion were removed: nothing posted to them (lib/direct-ingest.mjs files them from the direct readers).
   // One item from meso.watch, read by the extension from the same data files the item page itself loads (live listings and the daily history).
   // The meso.watch id ends in the game's item id ("basil:02044701" = item 2044701), which is how it is matched to the hub's item.
   if (req.method === "POST" && p === "/api/mesowatch/item") {

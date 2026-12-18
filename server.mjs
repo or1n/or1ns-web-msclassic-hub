@@ -22,7 +22,6 @@ import { rebuildCrates } from "./lib/crate-index.mjs";
 import { savePost, listPosts, getPost, parseDyeable } from "./lib/nexon-post.mjs";
 import { itemIdForName } from "./lib/megaphone.mjs";
 import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
-import { fileFashion } from "./lib/direct-ingest.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
@@ -324,13 +323,6 @@ const hubHandler = async (req, res) => {
     }
     const np = /^\/api\/nexon\/post\/(news|general-post)\/(\d+)$/.exec(p);
     if (req.method === "GET" && np) { const j = getPost(DATA, np[1], np[2]); return send(req, res, j ? 200 : 404, j || { error: "no such post" }); }
-    // msclassicfashion data posted as declared fields (items, crate runs, beauty periods): merged into the hub's fashion files, then the hair and face catalog and the crate index follow
-    if (req.method === "POST" && p === "/api/fashion") {
-      let b; try { b = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
-      const r = fileFashion(DATA, b || {});
-      if (r.ok) { try { refreshCrates(); } catch (e) { console.error("[fashion] crate pass failed:", /** @type {any} */ (e).message); } }
-      return send(req, res, r.ok ? 200 : 400, r);
-    }
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
     const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, extTokens: EXT_TOKENS, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
@@ -345,7 +337,10 @@ const hubHandler = async (req, res) => {
     if (handled !== null) return;
     if (req.method === "GET" && p === "/api/db/summary") return send(req, res, 200, itemsSummary(db));
     if (req.method === "GET" && p === "/api/db/latest") { const rows = dbLatest(db), loopback = isHost(clientAddress(req)), pg = pageOf(rows, pageParams(url, { loopback, defaultLimit: 100, maxLoopback: 1000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 }); return send(req, res, 200, { scans: pg.items, total: pg.total, next_cursor: pg.next_cursor }); }
-    if (req.method === "GET" && p === "/api/catalog") return send(req, res, 200, await readCatalog(DATA));
+    if (req.method === "GET" && p === "/api/catalog") {   // paged (default 5000, at most 20000 on this PC, 100 from elsewhere)
+      const cat = await readCatalog(DATA), loopback = isHost(clientAddress(req)), pg = pageOf(cat.items, pageParams(url, { loopback, defaultLimit: 5000, maxLoopback: 20000 }), { budgetBytes: loopback ? 8 * 1024 * 1024 : 256 * 1024 });
+      return send(req, res, 200, { format: cat.format, items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
+    }
     if (req.method === "POST" && p === "/api/catalog") {
       let body;
       try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
