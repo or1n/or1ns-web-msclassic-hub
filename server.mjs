@@ -22,6 +22,7 @@ import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
 import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
 import { parseCrafting } from "./lib/crafting.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
+import { savePost, listPosts, getPost } from "./lib/nexon-post.mjs";
 import { parseBeauty } from "./lib/beauty.mjs";
 import { rebuildFashion, buildLooksCatalog } from "./lib/fashion.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
@@ -298,6 +299,15 @@ const hubHandler = async (req, res) => {
     }
     if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
     if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
+    if (req.method === "POST" && p === "/api/nexon/post") {
+      let b; try { b = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
+      const r = savePost(DATA, b); let crates = null;
+      if (r.changed) { try { crates = refreshCrates(); } catch (e) { console.error("[nexon] crate pass failed:", /** @type {any} */ (e).message); } }
+      return send(req, res, 200, { ok: true, changed: r.changed, crates: crates ? { sales: crates.sales, crates: crates.crates } : null });
+    }
+    if (req.method === "GET" && p === "/api/nexon/posts") { const q = new URL(req.url, "http://x").searchParams; return send(req, res, 200, { posts: listPosts(DATA, { kind: q.get("kind"), q: q.get("q"), limit: Number(q.get("limit")) || 50 }) }); }
+    const np = /^\/api\/nexon\/post\/(news|general-post)\/(\d+)$/.exec(p);
+    if (req.method === "GET" && np) { const j = getPost(DATA, np[1], np[2]); return send(req, res, j ? 200 : 404, j || { error: "no such post" }); }
     if (req.method === "POST" && p === "/api/research/capture") {
       let body;
       try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
