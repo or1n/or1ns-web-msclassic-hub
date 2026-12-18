@@ -26,7 +26,14 @@ Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns
 `node server.mjs` (or `Start MSClassic Hub.cmd`), then open http://127.0.0.1:8770/hub/
 
 ## Built with
-Node.js 22+, SQLite, vanilla JavaScript on the shared UI.
+Node 26 and Node built-ins only on the server (`node:http`, `node:sqlite`, `node:crypto`, no npm packages), vanilla JavaScript drawn with lit-html on the shared UI.
+- **Database**: `node:sqlite` with additive, numbered migrations (`lib/db-schema.mjs`; a fresh database must match `lib/schema.snapshot.txt`, so an unintended schema change fails a test). Rows are only added or collapsed on exact copies; nothing is dropped by a migration.
+- **Fast answers**: heavy GET routes are memoised in `lib/memo.mjs` (ETag, 304, rebuilt when new rows land) and warmed at start (`warmMarket`, reference entry), then served brotli-compressed once per answer by `shared/node/http.mjs`.
+- **Direct ingest, declared shapes**: every extension POST is checked against `lib/ingest-shapes.mjs` (field types, max rows, max bytes) before its route runs; filing code is in `lib/direct-ingest.mjs`, `ingest-mesowatch.mjs`, `megaphone-feed.mjs`, `meowdb-market.mjs`.
+- **What the hub needs**: `GET /api/need` (`lib/need.mjs`, one rule table) so readers skip what the game extract or the hub already holds.
+- **Game data**: our own extract is the truth for names, stats and icons; version and maintenance timeline come from Nexon posts (`lib/game-version.mjs`, `lib/maintenance.mjs`); sites' unmatched names go through a triage store (`ignored-items.json`, `name-aliases.json`).
+- **Tests**: `node --test` files sit next to the code in `lib/` and `formulas/`; the whole suite runs with `node scripts/check.mjs` from `web-apps`.
+- **Security**: server-side only data and maths, no `SELECT *`, paged and capped lists, write guard plus local write token and per-device extension tokens (`lib/ext-token.mjs`).
 
 ## Related repos
 | Repo | Relation |
