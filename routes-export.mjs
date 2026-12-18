@@ -1,0 +1,37 @@
+// Backup export: GET /api/export (download), GET /api/export/status, POST /api/export/verify. This PC only, same origin only.
+import { createReadStream, statSync, existsSync } from "node:fs";
+import { join, basename } from "node:path";
+import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
+import { buildExport, verifyExport, exportStatus, recordVerify, exportDir } from "./lib/export.mjs";
+
+let busy = false;
+export async function routeExport(req, res, p, url, { db, DATA, send, allowedOrigin, hubVersion }) {
+  if (p !== "/api/export" && p !== "/api/export/status" && p !== "/api/export/verify") return null;
+  // a sensitive read: this PC only, and never on behalf of another site's page
+  if (!isHost(clientAddress(req))) return send(req, res, 404, { error: "not found" });
+  const origin = req.headers.origin;
+  if (origin && !allowedOrigin(origin)) return send(req, res, 403, { error: `export from ${origin} is refused` });
+  if (req.headers["sec-fetch-site"] === "cross-site") return send(req, res, 403, { error: "cross-site export is refused" });
+  const dir = exportDir(DATA);
+  if (p === "/api/export/status" && req.method === "GET") return send(req, res, 200, exportStatus(dir));
+  if (p === "/api/export/verify" && req.method === "POST") {
+    const st = exportStatus(dir);
+    if (!st.last) return send(req, res, 404, { error: "no export yet" });
+    const r = await verifyExport(join(dir, basename(st.last.file)));
+    recordVerify(dir, r);
+    return send(req, res, 200, { ok: r.ok, checks: r.checks, error: r.error || null, ms: r.ms });
+  }
+  if (p === "/api/export" && req.method === "GET") {
+    if (busy) return send(req, res, 429, { error: "an export is already running" });
+    busy = true;
+    let made;
+    try { made = await buildExport(db, dir, { hubVersion }); }
+    catch (e) { return send(req, res, /** @type {any} */ (e)?.status === 413 ? 413 : 500, { error: String(/** @type {any} */ (e)?.message || e).slice(0, 200) }); }
+    finally { busy = false; }
+    if (!existsSync(made.file)) return send(req, res, 500, { error: "export file missing" });
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": statSync(made.file).size, "Content-Disposition": `attachment; filename="${basename(made.file)}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Export-Sha256": made.manifest.sha256 });
+    createReadStream(made.file).pipe(res);
+    return true;
+  }
+  return send(req, res, 405, { error: "method not allowed" });
+}

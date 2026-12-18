@@ -23,6 +23,8 @@ import { savePost, listPosts, getPost, parseDyeable } from "./lib/nexon-post.mjs
 import { itemIdForName } from "./lib/megaphone.mjs";
 import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
+import { routePrefs } from "./routes-prefs.mjs";
+import { routeExport } from "./routes-export.mjs";
 import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
 import { routeApi, refreshGameVersion } from "./routes-api.mjs";
@@ -346,6 +348,10 @@ const hubHandler = async (req, res) => {
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (hubdb !== null) return;
     if (p.startsWith("/api/storage") && await storageRoutes(req, res, p, USERSTORE, { send: (r, st, b) => send(req, r, st, b), readJson: async (rq) => JSON.parse(await readBody(rq)) })) return;
+    const prefsDoc = await routePrefs(req, res, p, url, { send: (...a) => send(...a), readBody });
+    if (prefsDoc !== null) return;
+    const exported = await routeExport(req, res, p, url, { db, DATA, send: (...a) => send(...a), allowedOrigin, hubVersion: BOOT_VERSION });
+    if (exported !== null) return;
     const market = await routeMarket(req, res, p, url, { db, DATA, send: (...a) => send(...a), readBody });
     if (market !== null) return;
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody, db });

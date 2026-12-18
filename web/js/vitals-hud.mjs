@@ -7,10 +7,11 @@ import { short, duration } from "/formulas/exp.mjs";
 const BAR = { hp: ["HP", "hp"], mp: ["MP", "mp"], exp: ["EXP", "xp"] };
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
-/** Numbers in the game's pixel font, whole-number scale. */
+/** Numbers in the game's pixel font at any scale, sharp: drawn at the next whole step with hard pixels, then shown at the exact size (the browser smooths only the block edges). */
 function sprite(text, name, k, fonts) {
-  const f = fonts?.[name], s = Math.max(1, Math.floor(k));
+  const f = fonts?.[name], s = Math.max(1, Math.ceil(k - 0.002));
   const paint = (cv) => { if (!cv || !f?.img) return; const by = new Map(f.glyphs.map((g) => [g.ch, g])); let w = 0; for (const c of text) w += by.get(c)?.w || 0;
+    cv.style.width = `${(w * k).toFixed(2)}px`; cv.style.height = `${(f.height * k).toFixed(2)}px`;
     cv.width = Math.max(1, w * s); cv.height = f.height * s; const cx = cv.getContext("2d"); cx.imageSmoothingEnabled = false; let x = 0;
     for (const c of text) { const g = by.get(c); if (!g) continue; cx.drawImage(f.img, g.atlasX, 0, g.w, g.h, x * s, (g.oy || 0) * s, g.w * s, g.h * s); x += g.w; } };
   return html`<canvas role="img" aria-label=${text} ${ref(paint)}></canvas>`;
@@ -19,7 +20,7 @@ function sprite(text, name, k, fonts) {
 const SPRITES = "/data/sprites/hud/gauge/";
 /** The game's own gauge: the real frame (3 slices, so it fits any width) over the real fill, whole-number scale so every pixel is a block. */
 function gameGauge(kind, pct, h) {
-  const s = Math.max(1, Math.round(h / 16));
+  const s = Math.max(0.5, h / 16);
   return html`<div class="gauge" style="--gs:${s};--fill:url(${SPRITES}fill-${kind}.png);--frame:url(${SPRITES}frame-${kind}.png);--rest:${(100 - pct).toFixed(2)}%"><i></i><b></b></div>`;
 }
 

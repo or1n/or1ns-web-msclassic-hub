@@ -2,6 +2,7 @@ import { initShell } from "/shared/js/shell.mjs";
 import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
+import { shareBus } from "/hub/js/watch-bus.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
 import { prepare as prepareCountdown, readCountdown, cellsFromRgb, digitCells } from "/formulas/countdown.mjs";
 import { gameLooks, entryOf, templatesOf, gameBank } from "/hub/js/game-looks.mjs";
@@ -1665,33 +1666,35 @@ $("share").addEventListener("click", async () => {
     if (SIZES[sizeKey()]) useSize(SIZES[sizeKey()]); else for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
     $("share").disabled = true; $("stop").disabled = false; $("recMap").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
-    shareAt = Date.now(); loop = bgTimer.every(tick, TICK_MS);
+    shareAt = Date.now(); loop = bgTimer.every(tick, TICK_MS); shareBus.set(stream);
   } catch { banner("Sharing was not started"); }
 });
 // ends the screen share completely: the capture, the video element and the watch loop
 function endShare() {
   bgTimer.stop(loop); loop = null; stopNags();
   if (stream) stream.getTracks().forEach((t) => { t.removeEventListener("ended", endShare); t.stop(); });
-  video.pause(); video.srcObject = null; stream = null; frameGrey = null; FR?.close(); FR = null;
+  shareBus.set(null); video.pause(); video.srcObject = null; stream = null; frameGrey = null; FR?.close(); FR = null;
   $("share").disabled = false; $("stop").disabled = true; $("recMap").disabled = true; $("shareNote").textContent = "Sharing stopped.";
 }
 $("stop").addEventListener("click", endShare);
+shareBus.ask.share = () => $("share").click(); shareBus.ask.stop = endShare;
 
 // ---- tabs: Alert design opens inside this page, so the screen share keeps running ----
+const TABS = ["watch", "vitals", "rules", "map", "design"];
+const BUFF_CARDS = ["cScreen", "cPreset", "cAdd", "cBuffs"];
 function showTab(which) {
-  const design = which === "design", main = document.querySelector("main"), fr = $("designFrame");
-  for (const el of main.children) if (el.tagName !== "NAV" && el !== fr && el.id !== "banner") /** @type {any} */ (el).hidden = design ? (/** @type {any} */ (el).dataset.wasHidden = String(/** @type {any} */ (el).hidden), true) : /** @type {any} */ (el).dataset.wasHidden === "true";
-  if (design && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
-  fr.hidden = !design;
-  main.style.width = design ? "100%" : "";   // with the Watch cards hidden, main would shrink to the frame's minimum width
-  $("tabWatch").setAttribute("aria-selected", String(!design)); $("tabDesign").setAttribute("aria-selected", String(design));
-  if (design) { $("tabWatch").removeAttribute("aria-current"); $("tabDesign").setAttribute("aria-current", "page"); } else { $("tabDesign").removeAttribute("aria-current"); $("tabWatch").setAttribute("aria-current", "page"); }
-  try { fr.contentWindow?.postMessage({ designVisible: design }, location.origin); } catch {}
+  const fr = $("designFrame");
+  for (const id of BUFF_CARDS) $(id).hidden = which !== "watch";
+  for (const w of ["vitals", "rules", "map"]) $(w + "Host").hidden = which !== w;
+  if (which === "design" && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
+  fr.hidden = which !== "design";
+  document.querySelector("main").style.width = which === "design" ? "100%" : "";
+  for (const w of TABS) { const a = $("tab" + w[0].toUpperCase() + w.slice(1)); a.setAttribute("aria-selected", String(w === which)); if (w === which) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  try { fr.contentWindow?.postMessage({ designVisible: which === "design" }, location.origin); } catch {}
 }
-$("tabWatch").addEventListener("click", (e) => { e.preventDefault(); history.replaceState(null, "", "#watch"); showTab("watch"); });
-$("tabDesign").addEventListener("click", (e) => { e.preventDefault(); history.replaceState(null, "", "#design"); showTab("design"); });
+for (const w of TABS) $("tab" + w[0].toUpperCase() + w.slice(1)).addEventListener("click", (e) => { e.preventDefault(); history.replaceState(null, "", "#" + w); showTab(w); });
 addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.frameHeight) $("designFrame").style.height = e.data.frameHeight + "px"; });
-if (location.hash === "#design") showTab("design");
+{ const w = location.hash.slice(1); if (TABS.includes(w) && w !== "watch") showTab(w); }
 
 drawAll();
 loadLists().then(drawCands);

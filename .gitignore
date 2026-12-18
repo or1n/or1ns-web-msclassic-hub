@@ -46,6 +46,7 @@ data/feedback-queue/
 
 # Database snapshots and restore-check logs stay on this PC (B5)
 /data/backups/
+/data/exports/
 /data/logs/
 
 # Game data read from the local MapleStory Classic files (tools/wz): stays on this PC

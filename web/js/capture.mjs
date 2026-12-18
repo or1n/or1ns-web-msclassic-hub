@@ -11,7 +11,7 @@ export function createCapture() {
   const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
 
   async function pump(track) {
-    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+    const reader = new (/** @type {any} */ (globalThis).MediaStreamTrackProcessor)({ track }).readable.getReader();
     try { for (;;) { const { value, done } = await reader.read(); if (done) break; frame?.close(); frame = value; frames++; frameAt = performance.now(); } }
     finally { frame?.close(); frame = null; useProc = false; }
   }
@@ -26,9 +26,13 @@ export function createCapture() {
     get size() { return size(); },
     /** Asks for the window (the browser shows its picker). Resolves with the size, rejects when it was cancelled. */
     async start(ended) {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include", monitorTypeSurfaces: "exclude" });
+      return this.attach(await navigator.mediaDevices.getDisplayMedia(/** @type {any} */ ({ video: { frameRate: 30 }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include", monitorTypeSurfaces: "exclude" })), ended);
+    },
+    /** Reads a screen share somebody else already asked for (Maple Watch has one share for every reader). Works on its own copy of the track, so stopping the owner ends it too. */
+    async attach(shared, ended) {
+      stream = new MediaStream([shared.getVideoTracks()[0].clone()]);
       const track = stream.getVideoTracks()[0]; onEnd = ended; track.addEventListener("ended", () => { this.stop(); onEnd?.(); });
-      video.srcObject = stream; useProc = typeof MediaStreamTrackProcessor === "function";
+      video.srcObject = stream; useProc = typeof (/** @type {any} */ (globalThis).MediaStreamTrackProcessor) === "function";
       if (useProc) { pump(track).catch(() => { useProc = false; video.play().catch(() => {}); }); for (let n = 0; n < 60 && !frame; n++) await new Promise((r) => setTimeout(r, 40)); }
       if (!useProc || !frame) { useProc = false; await video.play(); }
       return size();

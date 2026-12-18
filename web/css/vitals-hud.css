@@ -17,7 +17,7 @@
 .hud.plain .hp i { background:#e5484d; } .hud.plain .mp i { background:#3b82f6; } .hud.plain .xp i { background:#e8b930; }
 .hud .tag { position:absolute; left:calc(5px * var(--k)); top:0; bottom:0; display:flex; align-items:center; color:#fff6d6; text-shadow:1px 1px 0 #000, -1px 0 #000, 0 -1px #000; font-weight:700; letter-spacing:.02em; }
 .hud .txt { position:absolute; left:calc(40px * var(--k)); right:calc(6px * var(--k)); top:0; bottom:0; display:flex; align-items:center; justify-content:space-between; gap:6px; font-style:normal; color:#fff; text-shadow:1px 1px 0 #000, -1px 0 #000, 0 -1px #000; font-weight:700; font-variant-numeric:tabular-nums; }
-.hud .txt em { font-style:normal; } .hud .txt canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
+.hud .txt em { font-style:normal; } .hud .txt canvas { image-rendering:auto; /* drawn at a whole step with hard pixels in vitals-hud.mjs, shown smooth only where the size is not a whole step: sharp at any scale */ display:block; }
 .hud .cell { display:flex; align-items:center; justify-content:space-between; padding:0 calc(5px * var(--k)); border-bottom:1px dotted rgba(216,200,143,.35); }
 .hud .cell small { color:#d8c88f; font-size:1em; font-weight:400; white-space:nowrap; } .hud .cell b { color:#ffd84a; white-space:nowrap; text-shadow:1px 1px 0 #000; }
 

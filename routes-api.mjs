@@ -15,6 +15,7 @@ import { memo as needMemo } from "./lib/memo.mjs";
 import { buildNeed, buildMarks, needVersion, SITES } from "./lib/need.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
+import { trackerRoutes } from "./routes-trackers.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
@@ -174,5 +175,6 @@ export function refreshGameVersion(DATA) { storeCache = rebuildGameVersion(DATA)
 
 export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, watch, extTokens }) {
   if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch, extTokens })) return true;
+  if (await trackerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   return null;
 }

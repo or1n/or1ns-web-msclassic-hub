@@ -434,6 +434,35 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.matches?.("[data-un-q]")) { clearTimeout(/** @type {any} */ (window).__unT); /** @type {any} */ (window).__unT = setTimeout(() => { UN.q = t.value; renderUnavailable(); }, 250); } });
 
+// Backup: one file with a manifest (schema version, row counts, sha256) made from a consistent snapshot; secrets are left out. Verify re-checks the last file.
+const BK = { status: null, msg: "", busy: false };
+const bytes = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(2) + " GB" : n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+async function drawBackup(host) {
+  let box = host.querySelector("#h-backup");
+  if (!box) { box = document.createElement("div"); box.id = "h-backup"; host.append(box); }
+  try { BK.status = await get("/api/export/status"); } catch { BK.status = null; BK.msg = "The hub did not answer."; }
+  const paint = () => {
+    const l = BK.status?.last, v = BK.status?.verify;
+    draw(tile("Backup", html`
+      <p class="small muted">One file with the hub's own data: a consistent snapshot, a manifest (schema version, row counts, SHA-256) and no tokens or secrets. Made on this PC only.</p>
+      <div class="kpis kpis--block">
+        <div class="kpi"><b>${l ? ago(l.created_at) : "never"}</b><small>last backup</small></div>
+        <div class="kpi"><b>${l ? bytes(l.size) : "—"}</b><small>size</small></div>
+        <div class="kpi"><b>${l ? fmt(l.row_total) : "—"}</b><small>rows</small></div>
+        <div class="kpi"><b>${v ? (v.ok ? "passed" : "FAILED") : "not checked"}</b><small>${v ? "verified " + ago(v.at) : "verify result"}</small></div>
+      </div>
+      <div class="cluster"><a class="btn btn--primary btn--sm" id="bk-dl" href="/api/export" download>Download backup</a><button class="btn btn--sm" id="bk-verify" type="button" ?disabled=${!l || BK.busy}>Verify last backup</button><span class="small muted" id="bk-msg" role="status">${BK.msg}</span></div>`, { sub: l ? l.file : "Press Download to make the first one." }), box);
+    box.querySelector("#bk-dl")?.addEventListener("click", () => { BK.msg = "Making the backup… the download starts when it is ready."; setTimeout(() => drawBackup(host), 6000); paint(); });
+    box.querySelector("#bk-verify")?.addEventListener("click", async () => {
+      BK.busy = true; BK.msg = "Checking hash, integrity and row counts…"; paint();
+      try { const r = await fetch("/api/export/verify", { method: "POST" }).then((x) => x.json()); BK.msg = r.ok ? `Verified in ${r.ms} ms: hash, integrity and counts match.` : "Verify failed: " + (r.error || Object.entries(r.checks || {}).filter(([, ok]) => !ok).map(([k]) => k).join(", ")); }
+      catch (e) { BK.msg = "Verify failed: " + e.message; }
+      BK.busy = false; await drawBackup(host);
+    });
+  };
+  paint();
+}
+
 async function renderHealth() {
   const host = $("#view-health");
   const counts = await Promise.all(["", "priced", "icon", "noicon", "card"].map((o) => get("/api/hub/items?limit=1&only=" + o)));
@@ -443,6 +472,7 @@ async function renderHealth() {
   fresh(tile("Data health", html`<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => html`<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`)}</div>
     <div class="cluster"><button class="btn btn--primary btn--sm" id="h-icons" type="button">Fetch missing icons now (maplestory.io)</button><button class="btn btn--sm" id="h-ing" type="button" title="The extension reads the market price of every crafting ingredient on cozy.markets, so the Sin Builder can tell craft from buy">Get crafting ingredient prices</button><button class="btn btn--sm" id="h-ext" type="button" title="The Chrome extension opens the items without a price on cozy.markets and reads them">Get missing prices with the extension</button><span class="small muted" id="h-msg" role="status"></span></div>
     <h3 class="small">Per category</h3>${tableView({ columns: HEALTH_COLS, rows })}`, { sub: "What the Wiki holds and what is still missing, with a button to fix each part." }), host);
+  drawBackup(host);
   const msg = (t) => { $("#h-msg").textContent = t; };
   const loopIcons = async () => { for (let i = 0; i < 40; i++) { const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: 300 }) }).then((x) => x.json()); msg(`Icons: ${fmt(r.total - r.left)} of ${fmt(r.total)} items have one (${Math.round(100 * (r.total - r.left) / r.total)}%). This round: ${fmt(r.found)} found (${fmt(r.meowdb)} from meowdb), ${fmt(r.missed)} with no match by name on maplestory.io.`); if (!r.tried) break; } };
   const scan = async (top) => { const j = await get(`/api/hub/items?top=${encodeURIComponent(top || "")}&limit=60&only=noprice`); const ids = j.items.map((x) => x.id); if (!ids.length) return msg("Nothing to fetch there."); msg(`The extension reads ${ids.length} items…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the prices are in the hub."); } catch (e) { msg(e.message); } };

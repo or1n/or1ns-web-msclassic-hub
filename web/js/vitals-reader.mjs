@@ -1,20 +1,18 @@
-import { initShell } from "/shared/js/shell.mjs";
 import { html, svg, nothing, draw, ref } from "/shared/js/view.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
 import { createTracker, short, duration } from "/formulas/exp.mjs";
 import { createCapture, ticker } from "/hub/js/capture.mjs";
 import { createDesigner } from "/hub/js/vitals-designer.mjs";
 
-initShell({ appId: "vitals", defaultNav: "left", defaultShape: "soft", footer: { about: "Reads HP, MP and EXP from the status bar of the window you share. Nothing is sent to the game; the numbers stay on this computer." } });
 
 const KEY = "msclassic.vitals.v1", WINDOWS = [[60_000, "1 min"], [300_000, "5 min"], [900_000, "15 min"], [3_600_000, "1 hour"]];
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const saved = load();
-const S = { sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: saved.windowMs || 300_000, sprites: saved.sprites !== false, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
+const S = { sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 300_000, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
 const tracker = createTracker({ windowMs: S.windowMs }); tracker.restore(saved.tracker);
 const cap = createCapture();
 let fonts = null, worker = null, busy = false, id = 0, lastScan = 0, lastGrab = null, lastPost = 0;
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ windowMs: S.windowMs, sprites: S.sprites, tracker: tracker.snapshot() })); } catch { /* storage full: the session just is not kept */ } };
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ tracker: tracker.snapshot() })); } catch { /* storage full: the session just is not kept */ } };
 
 // ---- reading
 async function boot() {
@@ -23,7 +21,7 @@ async function boot() {
     worker = new Worker(workerUrl("/hub/vitals-worker.js"), { type: "module" });
     worker.onmessage = onWorker; worker.onerror = (e) => { S.error = "Reader failed: " + (e.message || "unknown"); busy = false; render(); };
     worker.postMessage({ type: "init", fonts });
-    await Promise.all(Object.values(fonts.fonts).map((f) => new Promise((res) => { const im = new Image(); im.onload = () => { f.img = im; res(); }; im.onerror = res; im.src = f.atlas; })));
+    await Promise.all(Object.values(fonts.fonts).map((f) => new Promise((/** @type {(v?: any) => void} */ res) => { const im = new Image(); im.onload = () => { f.img = im; res(); }; im.onerror = res; im.src = f.atlas; })));
   } catch (e) { S.error = "Could not load the game fonts: " + e.message; }
   render();
 }
@@ -58,20 +56,22 @@ function everySecond() {
   S.stats = tracker.stats(Date.now()); S.series = tracker.series(160);
   if (S.exp && Date.now() - S.lastSeen > 5000 && cap.active) S.status = "No reading for 5 s (is the status bar visible?)";
   if (Date.now() - lastPost > 900) { lastPost = Date.now(); post(); }
-  persist(); render();
+  H.onReading({ hp: S.hp, mp: S.mp, exp: S.exp }, Date.now()); persist(); render();
 }
 function post() {
   fetch("/api/vitals/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sharing: cap.active, hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) }).catch(() => {});
 }
 
 // ---- actions
-async function share() {
-  S.error = "";
-  try { const sz = await cap.start(() => { S.sharing = false; S.status = "Sharing stopped"; S.boxes = null; render(); }); S.sharing = true; S.status = "Looking for the status bar…"; S.boxes = null; S.misses = 0; lastScan = 0; S.size = sz; }
-  catch (e) { S.error = e.name === "NotAllowedError" ? "Sharing was cancelled." : "Could not share: " + e.message; }
+/** The one screen share belongs to Maple Watch (the Buffs tab owns the picker); this reader only reads a copy of it. */
+function share() { S.error = ""; H.requestShare(); }
+export async function attachShare(stream) {
+  try { const sz = await cap.attach(stream, () => { S.sharing = false; S.status = "Sharing stopped"; S.boxes = null; render(); }); S.sharing = true; S.status = "Looking for the status bar…"; S.boxes = null; S.misses = 0; lastScan = 0; S.size = sz; }
+  catch (e) { S.error = "Could not read the share: " + e.message; }
   render();
 }
-function stop() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
+export function detachShare() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
+function stop() { H.requestStop(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
 function findAgain() { S.boxes = null; S.misses = 0; lastScan = 0; S.status = "Looking for the status bar…"; render(); }
 function popOut() { const w = window.open("/hub/vitals-overlay.html", "vitals-overlay", "popup,width=960,height=540"); if (!w) { S.error = "The pop-up was blocked. Allow pop-ups for this page."; render(); } }
@@ -122,10 +122,10 @@ function view() {
     ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}
     ${S.mp ? bar("mp", "MP", S.mp.cur, S.mp.max, null, "mainbar-gauge") : nothing}
     ${S.exp ? bar("xp", "EXP", S.exp.cur, null, S.exp.pct, "mainbar-exp") : html`<p class="note">EXP not found yet.</p>`}
-    <label class="opt"><input type="checkbox" .checked=${S.sprites} @change=${(e) => { S.sprites = /** @type {any} */ (e.target).checked; persist(); render(); }}> Show numbers in the game's font</label>
+    <label class="opt"><input type="checkbox" .checked=${S.sprites} @change=${(e) => { S.sprites = /** @type {any} */ (e.target).checked; H.setVitals({ sprites: S.sprites }); persist(); render(); }}> Show numbers in the game's font</label>
   </section>
   <section class="card" aria-label="EXP rate"><div class="row"><h2>EXP rate</h2><div class="row">
-      <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +/** @type {any} */ (e.target).value; tracker.setWindow(S.windowMs); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
+      <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +/** @type {any} */ (e.target).value; tracker.setWindow(S.windowMs); H.setVitals({ windowMs: S.windowMs }); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
       <button @click=${popOut} title="A small always-readable window with HP, MP, EXP and the rate. Keep this page open: it feeds the overlay.">Open overlay</button><button @click=${resetSession}>Reset session</button><button @click=${csv} ?disabled=${!st || !st.gained}>Export CSV</button></div></div>
     <dl class="stats" aria-live="polite">
       <div><dt>Per hour</dt><dd>${short(st?.perHour)}<br><small>session ${short(st?.perHourSession)}</small></dd></div>
@@ -138,9 +138,14 @@ function view() {
   ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>` : nothing}${designer.card()}`;
 }
 const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
-const app = document.getElementById("app");
-function render() { draw(view(), app); }
+let app = null;
+/** What the host page gives this reader: its share request, the saved options and who wants to know the latest numbers. */
+let H = { requestShare() {}, requestStop() {}, setVitals() {}, vitals: () => ({ windowMs: 300_000, sprites: true }), onReading() {} };
+export function mountVitals(root, hooks) {
+  H = { ...H, ...hooks }; app = root;
+  const o = H.vitals(); S.windowMs = o.windowMs; S.sprites = o.sprites; tracker.setWindow(S.windowMs);
+  boot(); designer.init(); render();
+  ticker(step, 250); ticker(everySecond, 1000);
+}
+function render() { if (app) draw(view(), app); }
 
-window.addEventListener("error", (e) => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ app: "vitals", msg: String(e.message) }) }).catch(() => {}));
-boot(); designer.init(); render();
-ticker(step, 250); ticker(everySecond, 1000);

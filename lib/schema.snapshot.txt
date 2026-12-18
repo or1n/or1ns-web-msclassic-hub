@@ -39,4 +39,6 @@ table sales(id INTEGER PK1, item_id INTEGER NOT NULL, sold_at TEXT NOT NULL, pri
 table scans(id INTEGER PK1, item_id INTEGER NOT NULL, window_label TEXT NOT NULL, window_seconds INTEGER, captured_at TEXT NOT NULL, source TEXT, raw_file TEXT, listing_count INTEGER NOT NULL, filter_json TEXT)
 table schema_migrations(name TEXT PK1, applied_at TEXT NOT NULL)
 table sold_points(id INTEGER PK1, item_id INTEGER NOT NULL, source TEXT NOT NULL, day TEXT NOT NULL, price_avg REAL, price_min INTEGER, price_max INTEGER, sold_count INTEGER, captured_at TEXT NOT NULL)
+table source_state(source TEXT PK1, etag TEXT, last_modified TEXT, next_ok_at TEXT, last_changed_at TEXT, last_checked_at TEXT, checks INTEGER, changes INTEGER, interval_s INTEGER)
 table sources(id TEXT PK1, name TEXT NOT NULL, url TEXT NOT NULL, robots TEXT, terms TEXT, access TEXT, notes TEXT, checked_at TEXT)
+table watch_map_time(profile TEXT NOT NULL PK1, map_id INTEGER NOT NULL PK2, day TEXT NOT NULL PK3, seconds INTEGER NOT NULL)

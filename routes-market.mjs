@@ -10,6 +10,7 @@ import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 // Hub routes for market data: price lists read from list pages, jobs, icons, item stats and the overview.
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { freshPace, nextPace } from "./lib/pace.mjs";
+import { getState, recordPoll, validSource } from "./lib/source-state.mjs";
 import { readFile as rfPace, writeFile as wfPace } from "node:fs/promises";
 let PACES = null, paceT = null;
 const PACE_FILE = new URL("./data/pace.json", import.meta.url);
@@ -549,6 +550,14 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       const all = await paces(), h = b.host.slice(0, 80);
       all[h] = nextPace(freshPace(all[h], Date.now(), 3, h), b.kind, b.status ?? null, Date.now(), Number(b.wait_ms) || 0, { parallel: b.parallel, ms: b.ms }); savePaces();
       return send(req, res, 200, { host: h, pace: all[h] });
+    }
+  }
+  // Per-source poll state: GET ?source= says when the source may be read again (ok_now, next_ok_at) with its validators; POST records one poll result and returns the next interval.
+  if (p === "/api/source-state") {
+    if (req.method === "GET") { const src = url.searchParams.get("source") || ""; return validSource(src) ? send(req, res, 200, getState(db, src)) : send(req, res, 400, { error: "source required" }); }
+    if (req.method === "POST") {
+      const b = await json(); if (!b || !validSource(b.source) || !Number.isFinite(Number(b.status))) return send(req, res, 400, { error: "source and status required" });
+      return send(req, res, 200, recordPoll(db, { source: b.source, status: Number(b.status), etag: b.etag, last_modified: b.last_modified, changed: b.changed, retry_after_s: Number(b.retry_after_s) || 0 }));
     }
   }
   // Everything the extension logs (every request with its status, time and headers, every step, error and pace change), one JSON
