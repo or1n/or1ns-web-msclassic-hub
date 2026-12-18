@@ -14,6 +14,7 @@ const PRESETS = {
 };
 const ANCHOR_TIP = (a) => a.replace("-", " ");
 
+/** @param {{ onChange: () => void, getReading: () => any, toast?: (msg: string) => void }} o */
 export function createDesigner({ onChange, getReading, toast }) {
   let L = normalize({}), fonts = null, timer = 0, open = true, saving = "";
   const set = (fn) => { fn(L); L = normalize(L); view.changed(); schedule(); };

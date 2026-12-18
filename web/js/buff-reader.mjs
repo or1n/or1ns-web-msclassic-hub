@@ -87,7 +87,9 @@ function play(notes) {
 if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (openSet.size) drawBuffs(); });
 const playChosen = () => play(SOUNDS[soundSel.value] || SOUNDS.chime);
 const playTone = (tone) => { if (tone !== "none") play(SOUNDS[tone] || SOUNDS.chime); };
-function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(banner.t); banner.t = setTimeout(() => b.classList.remove("on"), 8000); }
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let bannerTimer;
+function banner(text) { const b = $("banner"); b.textContent = text; b.classList.add("on"); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove("on"), 8000); }
 const nags = {};
 const nagFn = {}, stops = {};
 function endAlert(i) { const had = i in nags || i in voices; clearInterval(nags[i]); delete nags[i]; clearTimeout(voices[i]); delete voices[i]; if (had) { try { speechSynthesis.cancel(); } catch {} clearAlert(preset().buffs[i]?.name || ""); } delete nagFn[i]; clearTimeout(stops[i]); delete stops[i]; }
@@ -996,7 +998,7 @@ function followOn(b, i) {
   /* a fade over it: a map change, keep it as if seen. Otherwise gone at once after two looks in a row with other content there
      (screen not dark just now); the wait below stays for the last 15 s, when an icon blinks before its end */
   const fc = t.prev ? fadedCopy(t.prev, t.pos.x, t.pos.y, w) : null;
-  if (fc?.faded) { perf.fadeHeld = (perf.fadeHeld || 0) + 1; t.lastAt = now; seenAt[i] = now; lastDarkAt = now; t.miss = 0; return true; }
+  if (fc && fc.faded) { perf.fadeHeld = (perf.fadeHeld || 0) + 1; t.lastAt = now; seenAt[i] = now; lastDarkAt = now; t.miss = 0; return true; }
   /* gone: one look when the spot is plainly something else (error over 0.3: the icon removed), two looks when it is only partly
      different (the cursor or a window over it); a blink near the end counts as gone too, it is time to recast anyway */
   // a black spot where the icon was is not a faded icon: the icon is blinking out (its last seconds) or gone, and a new one has to be cast. That is decided at the first black look, no waiting.
@@ -1485,7 +1487,9 @@ $("reviewGrid").addEventListener("change", (e) => { const k = /** @type {any} */
 $("rvAll").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = true); drawReview(); });
 $("rvMatch").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = f.match); drawReview(); });
 $("rvSave").addEventListener("click", () => { if (review) saveReview(); });
-for (const [id, fn] of [["rvTrim", rvTrim], ["rvRepeats", rvRepeats], ["rvOdd", rvOddOnes]]) $(id).addEventListener("click", () => { if (review) { fn(); drawReview(); } });
+/** @type {[string, () => void][]} */
+const REVIEW_BUTTONS = [["rvTrim", rvTrim], ["rvRepeats", rvRepeats], ["rvOdd", rvOddOnes]];
+for (const [id, fn] of REVIEW_BUTTONS) $(id).addEventListener("click", () => { if (review) { fn(); drawReview(); } });
 $("rvSync").addEventListener("click", async () => { if (review) { await rvSync(); drawReview(); } });
 $("rvOpen").addEventListener("click", () => postJson("/api/buffwatch/open", { session: review?.session || "" }));
 $("recOpenAll").addEventListener("click", () => postJson("/api/buffwatch/open", { session: "" }));

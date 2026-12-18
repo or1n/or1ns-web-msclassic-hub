@@ -32,7 +32,7 @@ const S = { open: new Set(["Equip"]), top: "Equip", sub: null, q: "", job: "", l
 // ---------- items ----------
 async function loadTree() { S.tree = await get("/api/hub/tree"); }
 async function loadItems(append = false) {
-  const q = new URLSearchParams({ top: S.top || "", sub: S.sub || "", q: S.q, job: S.job, lvmin: S.lvmin, lvmax: S.lvmax, only: S.only, sort: S.sort, dir: S.dir, limit: S.limit, offset: append ? S.offset : 0 });
+  const q = new URLSearchParams({ top: S.top || "", sub: S.sub || "", q: S.q, job: S.job, lvmin: S.lvmin, lvmax: S.lvmax, only: S.only, sort: S.sort, dir: S.dir, limit: String(S.limit), offset: String(append ? S.offset : 0) });
   const j = await get("/api/hub/items?" + q);
   S.rows = append ? S.rows.concat(j.items) : j.items; S.total = j.total; S.offset = S.rows.length;
 }
@@ -74,6 +74,7 @@ const PARAM_RULES = {
 };
 // the scan panel: how many items, and for each parameter the share that has it. An item that does not hold a parameter at all
 // (a potion has no level or class) counts as complete for that parameter, so it never drags the share down.
+/** @type {[string, string, (r: any) => boolean, (r: any) => boolean][]} */
 const PARAMS = [
   ["icon", "Icon", (r) => !!r.icon_url, () => true],
   ["level", "Level", (r) => r.level != null, (r) => PARAM_RULES.level(r)],
@@ -332,6 +333,7 @@ async function renderMarket() {
 // The scan panel for any table: how many rows, and the share of rows that have each field. A row that does not hold a field counts as complete.
 // The "Get missing data" button of a scan panel: what it fetches is set by `missing` (see the click handler below).
 const missingBtn = (missing) => (missing ? html`<button class="btn btn--sm" data-missing=${missing} type="button">Get missing data</button>` : nothing);
+/** @param {string} title @param {any[]} rows @param {number} total @param {any[]} fields @param {string | { names?: string[], ids?: any[], no_price?: string[] }} [missing] */
 function scanPanel(title, rows, total, fields, missing = "") {
   const n = rows.length;
   // `missing` is a scope ({ names } or { ids }) for the per-table buttons, or a word for a source with no automatic fetch (skills);

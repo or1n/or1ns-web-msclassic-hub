@@ -140,6 +140,7 @@ function view() {
 const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
 let app = null;
 /** What the host page gives this reader: its share request, the saved options and who wants to know the latest numbers. */
+/** @type {{ requestShare: (...a: any[]) => any, requestStop: (...a: any[]) => any, setVitals: (v?: any) => void, vitals: () => any, onReading: (r?: any, now?: number) => void, [k: string]: any }} */
 let H = { requestShare() {}, requestStop() {}, setVitals() {}, vitals: () => ({ windowMs: 300_000, sprites: true }), onReading() {} };
 export function mountVitals(root, hooks) {
   H = { ...H, ...hooks }; app = root;

@@ -14,6 +14,7 @@ import { potionsMath } from "/formulas/math/potions.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
+/** @type {[string, string, string, () => Promise<any>][]} */
 const APPS = [
   ["compass", "Market", "Inflation, crate forecast, what to do with each item", async () => compassMath(await hub("/api/inflation", { ttl: 0 }))],
   ["lab", "Scroll Lab", "Scroll value, merching, hot ways, risk", async () => { let cal = null; try { cal = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } return labMath(cal); }],

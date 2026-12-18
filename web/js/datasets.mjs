@@ -3,6 +3,7 @@
 import { fmt } from "/shared/js/bento.mjs";
 import { html, nothing, draw as render } from "/shared/js/view.mjs";
 
+/** @type {[string, [string, string, string?][]][]} */
 export const DATASETS = [
   ["Items and catalog", [
     ["/api/items", "Every item the hub knows: name, icon, category"],
