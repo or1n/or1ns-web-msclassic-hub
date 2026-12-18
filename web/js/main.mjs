@@ -239,8 +239,11 @@ async function openItem(id) {
 // What the market pages know of one item: Cash Shop insight (worn, sold ever, NX rate, forecast, advice), or the scrolls seen used on it.
 let _ci = null, _su = null;
 async function itemExtras(it) {
-  const mg = (await get("/api/megaphone?name=" + encodeURIComponent(it.name)).catch(() => null))?.item;
-  const mh = mg ? html`<h3 class="small">Megaphones (kerning.gg)</h3><p class="small">7-day median: selling ${mg.sell_median ? meso(mg.sell_median) : "—"} (${mg.sell_players} players), buying ${mg.buy_median ? meso(mg.buy_median) : "—"} (${mg.buy_players} players); shouted by ${fmt(mg.shouted_by)} players. Read ${ago(mg.captured_at)}.</p>` : nothing;
+  const [mgr, mhr] = await Promise.all([get("/api/megaphone?name=" + encodeURIComponent(it.name)).catch(() => null), get("/api/megaphone/history?days=14&item_id=" + encodeURIComponent(it.id)).catch(() => null)]);
+  const mg = mgr?.item, days = mhr?.history || [];
+  // its own list next to the free market: what players ask and offer in megaphones (kerning.gg), per day
+  const mh = mg ? html`<h3 class="small">Megaphone market (kerning.gg)</h3><p class="small">7-day median: selling ${mg.sell_median ? meso(mg.sell_median) : "—"} (${mg.sell_players} players), buying ${mg.buy_median ? meso(mg.buy_median) : "—"} (${mg.buy_players} players); shouted by ${fmt(mg.shouted_by)} players. Read ${ago(mg.captured_at)}.</p>
+    ${days.length > 1 ? html`<table class="small"><thead><tr><th>Day</th><th>Selling</th><th>Buying</th></tr></thead><tbody>${days.slice(0, 7).map((d) => html`<tr><td>${d.day}</td><td>${d.sell_median ? meso(d.sell_median) : "—"}</td><td>${d.buy_median ? meso(d.buy_median) : "—"}</td></tr>`)}</tbody></table>` : nothing}` : nothing;
   return html`${mh}${await itemExtras2(it)}`;
 }
 async function itemExtras2(it) {
