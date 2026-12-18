@@ -31,6 +31,14 @@
 | 99-light | `docs/screenshots/99-light.png` | Light theme |
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
+Maple Watch page tabs: Watch, HP/MP/EXP, Rules, Map, Visual alert design.
+
+![Maple Watch: Watch](docs/screenshots/maple-watch-1-watch.png)
+![Maple Watch: HP, MP and EXP](docs/screenshots/maple-watch-2-vitals.png)
+![Maple Watch: Rules](docs/screenshots/maple-watch-3-rules.png)
+![Maple Watch: Map](docs/screenshots/maple-watch-4-map.png)
+![Maple Watch: Visual alert design](docs/screenshots/maple-watch-5-design.png)
+
 <!-- screenshot slot: uncomment when the files exist
 ![01-items.png](docs/screenshots/01-items.png)
 ![02-data-health.png](docs/screenshots/02-data-health.png)
