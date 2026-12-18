@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { htmlToText, pageText, savePost, listPosts, getPost } from "../lib/nexon-post.mjs";
+import { parseDyeable, htmlToText, pageText, savePost, listPosts, getPost } from "../lib/nexon-post.mjs";
 import { parseSalePage } from "../lib/nexon-sales.mjs";
 import { parseRatesPage } from "../lib/nexon-rates.mjs";
 
@@ -22,4 +22,5 @@ assert.equal(savePost(dir, sale).changed, true); assert.equal(savePost(dir, sale
 savePost(dir, rates);
 assert.ok(existsSync(join(dir, "reference", "www.nexon.com", "pages", "maplestory-general-post-49178.json")));
 assert.equal(listPosts(dir).length, 2); assert.equal(listPosts(dir, { kind: "general-post" })[0].id, 49178); assert.equal(getPost(dir, "news", 49468).name, sale.name); assert.equal(getPost(dir, "news", 1), null);
+assert.deepEqual(parseDyeable("DYEABLE ITEMS\n\nIntro sentence.\n\nITEMS DYEABLE WITH PALETTES\n\nSanta Sack\nBlue Cap\n\nSanta Sack"), ["Santa Sack", "Blue Cap"]);
 console.log("ok");

@@ -35,3 +35,8 @@
 /* crafting: each ingredient with its own icon */
 .icon-sm { width: 1.1rem; height: 1.1rem; vertical-align: middle; }
 .icon-cell--sm { gap: .25rem; font-size: var(--text-xs); }
+
+/* patch history badges (Nexon patch notes): buff / nerf / new / removed / fix / change */
+.badge.ph-buff { color: var(--good); } .badge.ph-nerf { color: var(--bad, #e5484d); }
+.badge.ph-new { color: var(--accent); } .badge.ph-removed { color: var(--warn); }
+.badge.ph-fix, .badge.ph-change { color: var(--muted); }

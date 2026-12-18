@@ -23,6 +23,8 @@ import { fitCalibration } from "./lib/market-calibration.mjs";
 import { getPrefs, setPref } from "./lib/prefs-file.mjs";
 import { buildInflation } from "./lib/market-inflation.mjs";
 import { refreshWorn, wornByGameId, saveFashionPage } from "./lib/classicrank.mjs";
+import { ownIcons } from "./lib/own-icons.mjs";
+import { memo } from "./lib/memo.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
 import { saveMegaphone, megaphoneFor, megaphoneAll, megaphoneHistory } from "./lib/megaphone.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
@@ -45,7 +47,22 @@ export function activeHoldings(DATA) {
     return JSON.parse(readFileSync(join(dir, "profiles", prof, "portfolio.json"), "utf8")).holdings || [];
   } catch { return []; }
 }
-const CAL = { at: 0, data: null }, INF = { at: 0, data: null };
+const TTL = 600000;
+/** Memoised builds (lib/memo.mjs): shared by the routes and by the warm-up at hub start. */
+export const infEntry = (db, DATA, refresh = false) => memo.get("inflation", { ttl: TTL, volatile: ["updated", "updated_at"], refresh }, () => ownIcons(buildInflation(db, DATA)));
+export const infBest = (db, DATA, refresh = false) => memo.get("inflation-best", { ttl: TTL, volatile: ["updated", "updated_at"], refresh }, () => { const { updated, lastDay, tax, best, buyWindow } = infEntry(db, DATA, refresh).value; return { updated, lastDay, tax, best, buyWindow }; });
+export const calEntry = (db, refresh = false) => memo.get("calibration", { ttl: TTL, volatile: ["updated_at"], refresh }, () => fitCalibration(db));
+export const cashEntry = (db, DATA) => memo.get("cash-insights", { ttl: 120000, volatile: ["at"] }, () => {
+  const forecast = new Map((infEntry(db, DATA).value.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why }]));
+  return ownIcons(cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast }));
+});
+/** Builds the slow answers in the background after the hub starts (never blocks start). */
+/** @param {any} db @param {string} DATA @param {(m: string) => void} [log] */
+export function warmMarket(db, DATA, log = (_m) => {}) {
+  for (const [name, fn] of /** @type {[string, () => any][]} */ ([["inflation", () => infBest(db, DATA)], ["calibration", () => calEntry(db)], ["cash-insights", () => cashEntry(db, DATA)]])) {
+    setTimeout(() => { const t = Date.now(); try { fn(); log(`warmed ${name} in ${Date.now() - t} ms`); } catch (e) { log(`warm ${name} failed: ${e.message}`); } }, 1500).unref?.();
+  }
+}
 
 const PREF_KEYS = new Set(["theme", "nav", "shape", "cursor", "livereload", "collapsed", "cursorScale", "sinState", "labState", "gender"]);
 const SOURCE_HOSTS = new Set(["cozy.markets", "meso.watch", "meowdb.com", "www.g2g.com"]);
@@ -80,9 +97,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "GET" && p === "/api/cash-insights") {
-    if (!INF.at || Date.now() - INF.at > 600000) { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
-    const forecast = new Map((INF.data.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why }]));
-    return send(req, res, 200, cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast }));
+    const e = cashEntry(db, DATA);
+    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   }
   if (req.method === "GET" && p === "/api/market-by-type") return send(req, res, 200, { types: marketByType(db) });
   if (req.method === "GET" && p === "/api/scroll-prices") return send(req, res, 200, scrollPrices(db));
@@ -91,7 +107,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const d = variantData(db, id, { stat: url.searchParams.get("stat") || null, days: Number(url.searchParams.get("days")) || 30, withObs: url.searchParams.get("obs") === "1" });
     return d ? send(req, res, 200, d) : send(req, res, 404, { error: "no such item" });
   }
-  if (req.method === "GET" && p === "/api/scroll-usage") return send(req, res, 200, scrollUsage(db));
+  if (req.method === "GET" && p === "/api/scroll-usage") { const e = memo.get("scroll-usage", { ttl: 60000, volatile: ["at"] }, () => scrollUsage(db)); return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre); }
   if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
   if (req.method === "POST" && p === "/api/megaphone") { const b = await json(); if (!b?.text) return send(req, res, 400, { error: "expected { url, text }" }); return send(req, res, 200, saveMegaphone(db, b)); }
@@ -255,7 +271,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE (site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?)) AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all(category, category)
       : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all();   // cash equips cannot be scrolled
     const stats = itemStatsForRows(db, rows);
-    const hideSet = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), loopback = isHost(clientAddress(req)), pg = pageOf(rows.filter((r) => !hideSet.has(r.id)).map((r) => ({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
+    const hideSet = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), loopback = isHost(clientAddress(req)), want = (url.searchParams.get("fields") || "").split(",").map((f) => f.trim()).filter((f) => /^[a-z_]+$/.test(f)), slim = (o) => (want.length ? Object.fromEntries(want.filter((f) => f in o).map((f) => [f, o[f]]).concat([["id", o.id]])) : o), pg = pageOf(rows.filter((r) => !hideSet.has(r.id)).map((r) => slim({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
     return send(req, res, 200, { items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
   }
 
@@ -397,14 +413,14 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // What the sales and the listings say about the market: sold against asked per item, sales per day, how long listings last.
   // Drift (inflation) per day from several baskets, when crate items hit their low, and which items beat drift.
   if (req.method === "GET" && p === "/api/inflation") {
-    if (!INF.at || Date.now() - INF.at > 600000 || url.searchParams.get("refresh") === "1") { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
-    return send(req, res, 200, INF.data);
+    const e = url.searchParams.get("best") === "1" ? infBest(db, DATA, url.searchParams.get("refresh") === "1") : infEntry(db, DATA, url.searchParams.get("refresh") === "1");
+    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   }
   // The look-alike forecast for a few items (by id or name), from the same build as /api/inflation: for apps that show one
   // column of it (NX Portfolio, Sin Builder, Scroll Lab). Each: call (buy/hold/sell) and why, price in 30 days with the bad to
   // extreme range, growth a day and an hour, and the share of look-alikes that rose.
   if (req.method === "GET" && p === "/api/forecast") {
-    if (!INF.at || Date.now() - INF.at > 600000) { INF.data = buildInflation(db, DATA); INF.at = Date.now(); }
+    const INF = { data: infEntry(db, DATA).value, at: Date.now() };
     const ids = new Set(String(url.searchParams.get("ids") || "").split(",").map(Number).filter(Boolean));
     const names = new Set(String(url.searchParams.get("names") || "").split("|").map((n) => n.trim().toLowerCase()).filter(Boolean));
     const pick = (o) => ({ id: o.id, name: o.name, price: o.price, call: o.call30?.call || null, why: o.call30?.why || null, f30: o.f30 ?? null, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, perHour: o.rate?.hour ?? null, up: o.analog?.up ?? null, n: o.analog?.n ?? 0, extreme: !!o.extreme });
@@ -413,8 +429,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { at: new Date(INF.at).toISOString(), horizon: 30, items });
   }
   if (req.method === "GET" && p === "/api/market-calibration") {
-    if (!CAL.at || Date.now() - CAL.at > 600000 || url.searchParams.get("refresh") === "1") { CAL.data = fitCalibration(db); CAL.at = Date.now(); }
-    return send(req, res, 200, CAL.data);
+    const e = calEntry(db, url.searchParams.get("refresh") === "1");
+    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   }
   if (req.method === "GET" && p === "/api/history-batch") {
     const names = String(url.searchParams.get("names") || "").split("|").map((n) => n.trim()).filter(Boolean).slice(0, 200);

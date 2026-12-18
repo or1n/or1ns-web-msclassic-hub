@@ -1,3 +1,4 @@
+import { memo } from "./lib/memo.mjs";
 import { cols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { readBody } from "../../../shared/node/http.mjs";
@@ -51,12 +52,14 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const q = url.searchParams;
     const top = q.get("top"), sub = q.get("sub"), text = (q.get("q") || "").toLowerCase().trim(), job = q.get("job"), minLv = Number(q.get("lvmin")) || 0, maxLv = Number(q.get("lvmax")) || 0;
     const only = q.get("only"), sort = q.get("sort") || "name", dir = q.get("dir") === "desc" ? -1 : 1, limit = Math.min(Number(q.get("limit")) || 100, 500), offset = Number(q.get("offset")) || 0;
+    let rows = memo.get("hub-items-base", { ttl: 30000 }, () => {
     const stats = new Map();
     for (const s of db.prepare("SELECT name_key, stat, value FROM item_stats WHERE stat IN ('req_level','npc_price','npc_sell_back_per_unit','nx_price') ORDER BY source").all()) { const o = stats.get(s.name_key) || {}; if (s.value != null) o[s.stat] = s.value; stats.set(s.name_key, o); }
     const key = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    }).value.slice();   // a copy: the sort below must not reorder the shared list
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => r.sub === sub);
     if (text) rows = rows.filter((r) => r.name.toLowerCase().includes(text));

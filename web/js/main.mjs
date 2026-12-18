@@ -10,6 +10,8 @@ import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { listingInfoView } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
+import { patchHistory, patchHistoryView } from "./patch-history.mjs";
+import { startLoad } from "/shared/js/loader.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
@@ -244,7 +246,8 @@ async function itemExtras(it) {
   // its own list next to the free market: what players ask and offer in megaphones (kerning.gg), per day
   const mh = mg ? html`<h3 class="small">Megaphone market (kerning.gg)</h3><p class="small">7-day median: selling ${mg.sell_median ? meso(mg.sell_median) : "—"} (${mg.sell_players} players), buying ${mg.buy_median ? meso(mg.buy_median) : "—"} (${mg.buy_players} players); shouted by ${fmt(mg.shouted_by)} players. Read ${ago(mg.captured_at)}.</p>
     ${days.length > 1 ? html`<table class="small"><thead><tr><th>Day</th><th>Selling</th><th>Buying</th></tr></thead><tbody>${days.slice(0, 7).map((d) => html`<tr><td>${d.day}</td><td>${d.sell_median ? meso(d.sell_median) : "—"}</td><td>${d.buy_median ? meso(d.buy_median) : "—"}</td></tr>`)}</tbody></table>` : nothing}` : nothing;
-  return html`${mh}${await itemExtras2(it)}`;
+  const ph = await patchHistory({ kind: "item", id: it.id }).catch(() => null);
+  return html`${mh}${await itemExtras2(it)}${patchHistoryView(ph)}`;
 }
 async function itemExtras2(it) {
   const k = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -481,7 +484,14 @@ async function main() {
   await initShell({ appId: "wiki", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Everything the MSClassic hub holds, read-only. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Items, prices, listings, sales" }, { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item cards, formulas, guides, player-gathered drops" }, { name: "MapleStory Classic client (Nexon, originally Wizet)", url: "/hub/game.html#credit", used: "MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). Extracted from the MapleStory Classic client at C:/Nexon/Library/maplestorycw with our own extractor (msclassic/apps/hub/tools/wz: PKG1 .wz reader and encrypted .ms packs, ms-file.mjs ported from WzComparerR2, MIT), by or1n. Used non-commercially; all rights Nexon." }] } });
   drawWikiNav(document.querySelector(".hub-tabs"), "items", switchView);
   status("Loading…");
-  try { await loadTree(); await loadItems(); renderItems(); status(`${fmt(S.tree.total)} items in the hub.`); } catch (e) { status("The hub is off or too old: " + e.message); }
+  // the first screen needs only the category tree and the first page of items; everything else loads when its tab opens
+  const load = startLoad({ label: "Loading the wiki" });
+  try {
+    let n = 0; const tick = (what) => (v) => { n++; load.step(`Loading ${what} (${n} of 2)`, n, 2); return v; };
+    load.step("Loading categories (0 of 2)", 0, 2);
+    await Promise.all([loadTree().then(tick("categories")), loadItems().then(tick("items"))]);
+    renderItems(); load.done(); status(`${fmt(S.tree.total)} items in the hub.`);
+  } catch (e) { load.fail(e); status("The hub is off or too old: " + e.message); }
   const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills", "unavailable"].includes(h)) switchView(h);
 }
 main().catch((e) => { console.error(e); status("Error: " + e.message); });

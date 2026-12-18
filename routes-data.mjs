@@ -63,6 +63,9 @@ export const NAME_ALIAS = { "White Bandage": "White Bandage (Alt)" };
 /** What a meowdb item card says about an item (category, type, level, class) fills what the hub has empty or marked "Other": the accurate place comes from meowdb. */
 import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
 import { releasedSkills } from "./lib/released.mjs";
+import { ownIcons } from "./lib/own-icons.mjs";
+import { memo as hubMemo } from "./lib/memo.mjs";
+import { statSync, readdirSync } from "node:fs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
 export function applyCard(db, card) {
   const lvl = Number.isFinite(card.requirements?.level) ? card.requirements.level : null, job = card.requirements?.job ? String(card.requirements.job) : null;
@@ -73,7 +76,29 @@ export function applyCard(db, card) {
     WHERE meowdb_id = ? OR LOWER(name) = LOWER(?)`).run(card.category || null, card.category || null, card.subtype || null, card.subtype || null, lvl, job, card.item_id, card.item_id, card.name || "");
 }
 
-export async function routeData(req, res, p, { DATA, send, readBody, db }) {
+/** The list of saved reference pages: read once, rebuilt when a page folder changes (or after 5 min). */
+export const referenceEntry = (DATA) => hubMemo.getAsync("reference", {
+  ttl: 300000,
+  version: () => { try { const base = join(DATA, "reference"); return readdirSync(base).map((site) => { try { return site + statSync(join(base, site, "pages")).mtimeMs; } catch { return site; } }).join("|"); } catch { return ""; } },
+}, async () => {
+  const out = [], base = join(DATA, "reference");
+  for (const site of await readdir(base).catch(() => [])) for (const f of await readdir(join(base, site, "pages")).catch(() => [])) {
+    if (!f.endsWith(".json")) continue;
+    const j = JSON.parse(await readFile(join(base, site, "pages", f), "utf8"));
+    out.push({ site, slug: f.replace(/[.]json$/, ""), url: j.url, title: j.title, captured_at: j.captured_at, headings: (j.headings || []).filter((h) => h.level <= 3).map((h) => h.text), chars: (j.text || "").length, sources: (j.sources || []).length });
+  }
+  return { pages: out };
+});
+
+/** Reference answers that only change when a capture or an extract is filed: the page keeps them a minute and may show an old copy while it checks. */
+const STATIC_GET = new Set(["/api/buffs", "/api/buffs/catalog", "/api/crafting", "/api/npc-shops", "/api/looks-catalog", "/api/looks-available", "/api/skills", "/api/crate-index", "/api/reference"]);
+const JSON_TYPE = "application/json; charset=utf-8";
+export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
+  // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
+  const send = (rq, rs, status, body, type, pre) => {
+    if (status === 200 && rq.method === "GET" && STATIC_GET.has(p)) rs.setHeader("Cache-Control", "private, max-age=60, stale-while-revalidate=300");
+    return sendBase(rq, rs, status, body, type, pre);
+  };
   const rulesFile = join(DATA, "rules", "rules.json");
   if (req.method === "GET" && p === "/api/rules") return send(req, res, 200, await json(rulesFile, { rules: [] }));
   if (req.method === "POST" && p === "/api/rules") {
@@ -297,14 +322,8 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   // Reference pages saved from other sites (formulas, classes, guides): the readable text of each page, its headings, and its scripts and styles.
   if (req.method === "GET" && p === "/api/reference") {
-    const out = [];
-    const base = join(DATA, "reference");
-    for (const site of await readdir(base).catch(() => [])) for (const f of await readdir(join(base, site, "pages")).catch(() => [])) {
-      if (!f.endsWith(".json")) continue;
-      const j = JSON.parse(await readFile(join(base, site, "pages", f), "utf8"));
-      out.push({ site, slug: f.replace(/[.]json$/, ""), url: j.url, title: j.title, captured_at: j.captured_at, headings: (j.headings || []).filter((h) => h.level <= 3).map((h) => h.text), chars: (j.text || "").length, sources: (j.sources || []).length });
-    }
-    return send(req, res, 200, { pages: out });
+    const e = await referenceEntry(DATA);
+    return send(req, res, 200, e.text, JSON_TYPE, e.pre);
   }
   const refM = p.match(/^[/]api[/]reference[/]([a-z0-9.-]+)[/]([a-z0-9-]+)$/i);
   if (req.method === "GET" && refM) {
@@ -345,6 +364,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
     return send(req, res, 200, { grp, ...r, pct });
   }
   if (req.method === "GET" && p === "/api/coverage") {
+    const ce = hubMemo.get("coverage", { ttl: 30000, volatile: ["updated"] }, () => {
     const rows = db.prepare(`SELECT COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') AS grp, i.site_category AS cat,
         COUNT(*) AS items,
         SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
@@ -373,7 +393,9 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       { source: "sales", what: "individual sales (cozy.markets)", last: one("SELECT MAX(captured_at) AS t FROM sales")?.t, rows: one("SELECT COUNT(*) AS n FROM sales")?.n },
       { source: "listings", what: "shop listings per scan", last: one("SELECT MAX(captured_at) AS t FROM scans")?.t, rows: one("SELECT COUNT(*) AS n FROM listings")?.n },
     ];
-    return send(req, res, 200, { updated: new Date().toISOString(), groups: rows, sources, totals: one("SELECT COUNT(*) AS items FROM items") });
+    return { updated: new Date().toISOString(), groups: rows, sources, totals: one("SELECT COUNT(*) AS items FROM items") };
+    });
+    return send(req, res, 200, ce.text, JSON_TYPE, ce.pre);
   }
   // One cell of the coverage table: the items of one kind that miss one field, with the ids each source needs.
   //   /api/gap-ids?grp=Gloves&field=icons   (grp "All items" = every kind)
@@ -500,6 +522,7 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
   }
   if (req.method === "GET" && p === "/api/buffs") {
     const EFFECT = { attack_power: { stat: "ap", label: "Attack power" }, m_atk: { stat: "matk", label: "Magic attack" }, acc: { stat: "acc", label: "Accuracy" }, avoid: { stat: "avoid", label: "Avoidability" }, speed: { stat: "speed", label: "Speed" }, jump: { stat: "jump", label: "Jump" }, crit: { stat: "critRate", label: "Critical rate", pct: true }, cdmg: { stat: "critDmg", label: "Critical damage", pct: true }, w_atk: { stat: "watk", label: "Weapon attack" }, w_def: { stat: "wdef", label: "Weapon defense" }, m_def: { stat: "mdef", label: "Magic defense" } };
+    const be = await hubMemo.getAsync("buffs", { ttl: 60000 }, async () => {
     const out = [];
     // old captures kept the page's escapes (Drake&#x27;s Meat): decoded here, so the same item from the game files is not listed a second time
     const unesc = (s) => (typeof s === "string" ? s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : s);
@@ -519,7 +542,9 @@ export async function routeData(req, res, p, { DATA, send, readBody, db }) {
       out.push({ id: e.id, meowdb_id: null, game_id: e.id, name: e.name, category: "Use", subtype: "Buff", description: e.description || null, effects: e.effects, duration_min: Math.round((e.timeSec / 60) * 100) / 100, npc_sell_back: null, max_per_stack: null,
         tradeable: null, slot: null, conflicts_with: [], stacking_rule: null, buy: [], drops: [], price: null, icon_url: `/data/icons/game/${e.id}.png`, links: {}, source: "game files" });
     }
-    return send(req, res, 200, { buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });
+    return ownIcons({ buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });
+    });
+    return send(req, res, 200, be.text, JSON_TYPE, be.pre);
   }
   // The JSON behind meowdb's price charts, saved as it came (url, page, body) so the format can be read and filed; one file per call.
   if (req.method === "POST" && p === "/api/meowdb/api-capture") {

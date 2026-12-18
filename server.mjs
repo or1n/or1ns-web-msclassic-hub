@@ -22,14 +22,16 @@ import { parseNpcShops, npcPrices } from "./lib/npc-shops.mjs";
 import { parsePriceChart, parseChartNotes } from "./lib/meowdb-chart.mjs";
 import { parseCrafting } from "./lib/crafting.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
-import { savePost, listPosts, getPost } from "./lib/nexon-post.mjs";
+import { savePost, listPosts, getPost, parseDyeable } from "./lib/nexon-post.mjs";
+import { itemIdForName } from "./lib/megaphone.mjs";
+import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
 import { parseBeauty } from "./lib/beauty.mjs";
 import { rebuildFashion, buildLooksCatalog } from "./lib/fashion.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
-import { routeData } from "./routes-data.mjs";
+import { routeData, referenceEntry } from "./routes-data.mjs";
 import { routeApi } from "./routes-api.mjs";
-import { routeMarket } from "./routes-market.mjs";
+import { routeMarket, warmMarket } from "./routes-market.mjs";
 import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof } from "./lib/backup.mjs";
 import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
@@ -133,7 +135,7 @@ function allowedOrigin(origin) {
 
 const baseSend = makeSend({ allowOrigin: allowedOrigin });
 // Every picture address in an answer is moved to the game extract (data/icons/game, data/sprites/skills) when it has it.
-const send = (req, res, status, body, type) => baseSend(req, res, status, status < 400 && body && typeof body === "object" ? ownIcons(body) : body, type);
+const send = (req, res, status, body, type, pre = null) => baseSend(req, res, status, status < 400 && body && typeof body === "object" ? ownIcons(body) : body, type, pre);
 
 // Files under a root only; `..` and absolute paths are refused.
 function safePath(root, rel) {
@@ -306,6 +308,20 @@ const hubHandler = async (req, res) => {
       return send(req, res, 200, { ok: true, changed: r.changed, crates: crates ? { sales: crates.sales, crates: crates.crates } : null });
     }
     if (req.method === "GET" && p === "/api/nexon/posts") { const q = new URL(req.url, "http://x").searchParams; return send(req, res, 200, { posts: listPosts(DATA, { kind: q.get("kind"), q: q.get("q"), limit: Number(q.get("limit")) || 50 }) }); }
+    if (req.method === "GET" && p === "/api/nexon/changes") {
+      const q = new URL(req.url, "http://x").searchParams, jf = (/** @type {string} */ r) => { try { return JSON.parse(readFileSync(join(DATA, r), "utf8")); } catch { return null; } };
+      const sk = jf("reference/skills-catalog.json")?.skills || [];
+      const index = buildNameIndex({ items: db.prepare("SELECT id, name FROM items WHERE game_id IS NOT NULL").all(), skills: sk.map((/** @type {any} */ s, /** @type {number} */ i) => ({ id: i, name: s.name })), npcs: jf("game/npcs.json") || [], quests: jf("game/quests.json") || [], maps: jf("game/maps.json") || [], mobs: jf("game/mobs.json") || [], jobs: [...new Set(sk.map((/** @type {any} */ s) => s.job))] });
+      const want = (/** @type {string} */ k) => q.get(k) || null, text = (want("q") || "").toLowerCase(), limit = Math.min(Math.max(Number(q.get("limit")) || 200, 1), 1000), skip = Math.max(Number(q.get("offset")) || 0, 0);
+      const all = allChanges(DATA, index).filter((r) => (!want("type") || r.type === want("type")) && (!want("kind") || r.entity_kind === want("kind")) && (!want("domain") || r.domain === want("domain")) && (!want("since") || r.date >= /** @type {string} */ (want("since"))) && (!want("entity_id") || String(r.entity_id) === want("entity_id")) && (!text || r.text.toLowerCase().includes(text) || (r.entity || "").toLowerCase().includes(text) || (r.subject || "").toLowerCase().includes(text)));
+      const counts = {}; for (const r of all) counts[r.type] = (counts[r.type] || 0) + 1;
+      return send(req, res, 200, { total: all.length, counts, rows: all.slice(skip, skip + limit).map((r) => Object.fromEntries(PATCH_FIELDS.map((k) => [k, /** @type {any} */ (r)[k] ?? null]))) });
+    }
+    if (req.method === "GET" && p === "/api/nexon/dyeable") {
+      const post = listPosts(DATA, { kind: "general-post", q: "Dyeable" })[0]; const full = post && getPost(DATA, "general-post", post.id);
+      const names = full ? parseDyeable(full.text) : []; const items = names.map((name) => ({ name, item_id: itemIdForName(db, name) }));
+      return send(req, res, 200, { updated: full?.live_date || null, url: full?.url || null, count: items.length, matched: items.filter((i) => i.item_id).length, items });
+    }
     const np = /^\/api\/nexon\/post\/(news|general-post)\/(\d+)$/.exec(p);
     if (req.method === "GET" && np) { const j = getPost(DATA, np[1], np[2]); return send(req, res, j ? 200 : 404, j || { error: "no such post" }); }
     if (req.method === "POST" && p === "/api/research/capture") {
@@ -421,4 +437,7 @@ const suite = createSuite({
   fallback: hubHandler,
 });
 await suite.listen();
+// build the slow market answers in the background, so the first page after a start is not the one that waits
+warmMarket(db, DATA, (m) => console.log(m));
+setTimeout(() => { const t = Date.now(); referenceEntry(DATA).then(() => console.log(`warmed reference in ${Date.now() - t} ms`)).catch(() => {}); }, 3000).unref?.();
 console.log(`Data folder: ${DATA}`);

@@ -1,10 +1,12 @@
 // Wiki game page: monsters, NPCs, quests, skills, maps and scrolls as the game client holds them (hub /api/game/*), the nameless
 // items and sprites (Showcase) and the "Game data" credit block from game_meta. Drawn with lit-html; no cell is parsed as HTML.
+import { startLoad } from "/shared/js/loader.mjs";
 import { drawWikiNav } from "./wiki-nav.mjs";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { mountPatchHistory } from "./patch-history.mjs";
 import { html, render, fresh, nothing } from "/shared/js/view.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
@@ -55,7 +57,9 @@ async function showTable(part) {
   $("#status").textContent = `${r.total.toLocaleString()} ${P.title.toLowerCase()} from the game client`;
   const open = async (id) => {
     const box = $("#g-detail"); render(html`<p class="muted small">Loading…</p>`, box);
-    try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, detailView(d), { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" }); }
+    try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, html`${detailView(d)}<div class="g-patch"></div>`, { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" });
+      const pk = { mobs: "mob", npcs: "npc", quests: "quest", skills: "skill", maps: "map" }[P.api];
+      if (pk) mountPatchHistory(box.querySelector(".g-patch"), pk === "skill" ? { kind: pk, q: d.name } : { kind: pk, id }); }
     catch (e) { render(html`<p class="empty">Could not load: ${e.message}</p>`, box); }
   };
   $("#g-table").onclick = (e) => { const tr = /** @type {any} */ (e.target).closest("tr[data-id]"); if (tr) open(tr.dataset.id); };
@@ -100,7 +104,8 @@ async function main() {
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: {
     about: "Monsters, NPCs, quests, skills, maps and scrolls as the game client holds them.",
     sources: [{ name: "MapleStory Classic client (Nexon, originally Wizet)", url: "/hub/game.html#credit", used: GAME_CREDIT }] } });
-  await pick(location.hash.slice(1) || "monsters");
+  const load = startLoad({ label: "Loading game data" }); load.step("Loading the game list (1 of 1)", 0, 1);
+  try { await pick(location.hash.slice(1) || "monsters"); load.done(); } catch (e) { load.fail(e); throw e; }
   window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h && h !== current) pick(h); });
   setTimeout(() => loading.done(), 80);
 }

@@ -12,7 +12,7 @@ const GROUPS = [
     { id: "showcase", label: "Showcase", href: "/hub/game.html#showcase" }, { id: "credit", label: "Game data", href: "/hub/game.html#credit" }] },
   { id: "data", label: "Data", icon: "◔", parts: [
     { id: "reference", label: "Reference" }, { id: "health", label: "Data health" },
-    { id: "scanning", label: "Scanning", href: "/hub/data.html" }, { id: "algorithms", label: "Algorithms", href: "/hub/algorithms.html" }] },
+    { id: "scanning", label: "Scanning", href: "/hub/data.html" }, { id: "nexon", label: "Nexon", href: "/hub/nexon.html" }, { id: "algorithms", label: "Algorithms", href: "/hub/algorithms.html" }] },
 ];
 export const groupOf = (part) => GROUPS.find((g) => g.parts.some((p) => p.id === part))?.id || "items";
 const onIndex = () => location.pathname.replace(/\/index\.html$/, "/") === "/hub/";

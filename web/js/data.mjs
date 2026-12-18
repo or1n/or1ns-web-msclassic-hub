@@ -8,6 +8,7 @@ import { html, draw as paint } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { mountScanBuilder } from "/shared/js/scan-builder.mjs";
+import { startLoad } from "/shared/js/loader.mjs";
 import { mountDatasets } from "./datasets.mjs";
 import { enableCollapse } from "/shared/js/collapse.mjs";
 
@@ -59,7 +60,8 @@ async function main() {
     ${tile("2 · Scan a custom set", html`<div id="scan"></div>`, { sub: "Pick scrolls or equipment by slot, stat, class and level; the buttons show how much of it is already done." })}
     ${tile("3 · Sources", html`<div id="sources"></div>`, { sub: "Latest prices and listings come from cozy.markets and meso.watch; meowdb supplies the long history and fills gaps." })}
     ${tile("4 · Every dataset", html`<div id="datasets"></div>`, { sub: "Everything the hub serves to the apps. Open one to see its rows (first 100); the ones for one item take its id." })}`, $("#page"));
-  try { DATA = await hub("/api/coverage", { ttl: 0 }); } catch (e) { $("#status").textContent = "The hub is off: " + e.message; loading.done(); return; }
+  const load = startLoad({ label: "Loading coverage" }); load.step("Loading coverage (1 of 1)", 0, 1);
+  try { DATA = await hub("/api/coverage", { ttl: 0 }); load.done(); } catch (e) { load.fail(e); $("#status").textContent = "The hub is off: " + e.message; loading.done(); return; }
   draw(); bindSort($("#coverage"), sort, draw);
   // one cell: the items of that kind missing that field, fetched from the source that has it
   $("#coverage").addEventListener("click", async (e) => {
