@@ -1,6 +1,6 @@
 /* Maple Watch: the look of the HP / MP / EXP, Rules and Map tabs. Generated once from vitals.css with every rule scoped to .mw-host,
    so it cannot touch the Buffs tab. Sprites are drawn with image-rendering: pixelated: sharp at any scale, whole steps not required. */
-.mw-host { --hp:#e5484d; --mp:#3b82f6; --xp:#e8b930; display:grid; gap:1rem; }
+.mw-host { --hp:var(--ms-bad); --mp:var(--ms-info); --xp:var(--ms-gold); display:grid; gap:1rem; }
 .mw-host[hidden] { display:none; }
 .mw-host .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.75rem; display:grid; gap:.6rem; }
 .mw-host .row { display:flex; flex-wrap:wrap; gap:.5rem .8rem; align-items:center; justify-content:space-between; }
@@ -14,7 +14,7 @@
 .mw-host .bar { display:grid; gap:.25rem; }
 .mw-host .bar__top { display:flex; justify-content:space-between; align-items:baseline; gap:.6rem; }
 .mw-host .bar__name { font-weight:700; letter-spacing:.04em; font-size:.8rem; color:var(--muted); }
-.mw-host .bar__track { height:.9rem; background:#0e1011; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.mw-host .bar__track { height:.9rem; background:var(--ms-bg-2); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
 .mw-host .bar__fill { height:100%; transform-origin:left; transition:transform .3s; }
 .mw-host .bar--hp .bar__fill { background:var(--hp); } .mw-host .bar--mp .bar__fill { background:var(--mp); } .mw-host .bar--xp .bar__fill { background:var(--xp); }
 .mw-host canvas.sprite { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
@@ -27,12 +27,12 @@
 .mw-host .spark { width:100%; height:5rem; display:block; }
 .mw-host .spark path { fill:none; stroke:var(--xp); stroke-width:2; vector-effect:non-scaling-stroke; }
 .mw-host .prev { display:grid; gap:.3rem; }
-.mw-host .prev canvas { width:100%; image-rendering:pixelated; border:1px solid var(--line); border-radius:6px; background:#000; }
+.mw-host .prev canvas { width:100%; image-rendering:pixelated; border:1px solid var(--line); border-radius:6px; background:var(--ms-bg); }
 .mw-host label.opt { display:inline-flex; gap:.4rem; align-items:center; }
 .mw-host .empty { text-align:center; padding:1.5rem .5rem; display:grid; gap:.6rem; justify-items:center; }
 .mw-host .err { color:var(--hp); }
 
-.mw-host .prevbox { position:relative; width:100%; aspect-ratio:16/9; background:#10131c; border:1px solid var(--line); border-radius:8px; overflow:hidden; container-type:inline-size; }
+.mw-host .prevbox { position:relative; width:100%; aspect-ratio:16/9; background:var(--ms-surface); border:1px solid var(--line); border-radius:8px; overflow:hidden; container-type:inline-size; }
 .mw-host .prevstage { position:absolute; left:0; top:0; transform-origin:0 0; --ps:.3; }
 @container (min-width:1px) { .mw-host .prevstage { transform:scale(calc(100cqw / 1920px)); } }
 .mw-host .dz { display:grid; gap:.7rem; } .mw-host .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(13rem,1fr)); gap:.5rem .9rem; align-items:end; }
