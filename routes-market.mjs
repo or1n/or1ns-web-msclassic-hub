@@ -179,10 +179,182 @@ export const marketWriteRoutes = createRouteTable()
       c.send(req, res, 200, { ok: true, saved: saveExternalIds(c.db, body.source, rows) });
     } });
 
+/** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
+export const marketGetRoutes = createRouteTable()
+  .add({ method: "GET", path: "/api/prices/list", summary: "Read /api/prices/list", handler: async (req, res, c) => {
+    const { send, DATA, db, url } = c;
+      const q = url.searchParams;
+      const hideSet = new Set(q.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), all = latestPriceList(db, { source: q.get("source") || "cozy.markets", category: q.get("category"), crate: q.get("crate"), sub: q.get("sub") }), loopback = isHost(clientAddress(req));
+      const pg = pageOf(all.items.filter((r) => !hideSet.has(r.id)), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
+      return send(req, res, 200, { ...all, items: pg.items, total: pg.total, next_cursor: pg.next_cursor });   // count stays the size of the whole list
+  } })
+  .add({ method: "GET", path: "/api/jobs", summary: "Read /api/jobs", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      return send(req, res, 200, { jobs: listJobs(db, { status: url.searchParams.get("status"), limit: Math.min(Number(url.searchParams.get("limit")) || 30, 200) }) });
+  } })
+  .add({ method: "GET", path: "/api/icons/meowdb-needed", summary: "game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)", handler: async (req, res, c) => {
+    const { send, db } = c;
+      // use items (2xxxxxx: potions, buffs, scrolls) first: the apps show them most
+      const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY (game_id / 1000000 = 2) DESC, game_id").all();
+      // skip ids already saved on disk and ids meowdb does not have (remembered in _missing.json), so each run moves on
+      const { readdir, readFile: rfI } = await import("node:fs/promises");
+      const dir = new URL("./data/icons/meowdb/", import.meta.url);
+      const have = new Set((await readdir(dir).catch(() => [])).map((f) => Number(f.replace(/\.png$/, ""))));
+      let miss = []; try { miss = JSON.parse(await rfI(new URL("_missing.json", dir), "utf8")); } catch { /* none yet */ }
+      const skip = new Set([...have, ...miss.map(Number)]);
+      const ids = rows.map((r) => r.game_id).filter((g) => !skip.has(Number(g)));
+      return send(req, res, 200, { ids, saved: have.size, missing: miss.length });
+  } })
+  .add({ method: "GET", path: "/api/icon", summary: "One address for any game picture: /api/icon?src=<url> sends the MSClassic copy saved in the hub when there is one (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Mapl", handler: async (req, res, c) => {
+    const { send, url } = c;
+      const { access } = await import("node:fs/promises"); const src = String(url.searchParams.get("src") || "");
+      const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb|game)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);
+      // the game extract first, then the hub's own saved copies; never another site
+      const own = ownIconFor(src);
+      for (const local of [typeof own === "string" && own, sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
+        try { await access(new URL("." + local, import.meta.url)); res.writeHead(302, { Location: local, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not saved */ }
+      }
+      if (src.startsWith("/") && !src.startsWith("//")) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
+      return send(req, res, 404, { error: "no picture" });
+  } })
+  .add({ method: "GET", path: "/api/icons/missing", summary: "Read /api/icons/missing", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));
+      return send(req, res, 200, { ids: rows.map((r) => r.id) });
+  } })
+  .add({ method: "GET", path: "/api/item-stats", summary: "Item stats by name", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 300);
+      return send(req, res, 200, { stats: itemStatsFor(db, names) });
+  } })
+  .add({ method: "GET", path: "/api/equip", summary: "Equipment for a slot: items in the database with their stats, price and icon, ready for a picker.", handler: async (req, res, c) => {
+    const { send, DATA, db, url } = c;
+      const category = url.searchParams.get("category");
+      const rows = category
+        // the site's own sub-category wins (Dark Pilfer is saved under "Equip" and Dark Cleave under "Claw", but both say Hat / Gloves on the site)
+        ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE (site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?)) AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all(category, category)
+        : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all();   // cash equips cannot be scrolled
+      const stats = itemStatsForRows(db, rows);
+      const hideSet = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), loopback = isHost(clientAddress(req)), want = (url.searchParams.get("fields") || "").split(",").map((f) => f.trim()).filter((f) => /^[a-z_]+$/.test(f)), slim = (o) => (want.length ? Object.fromEntries(want.filter((f) => f in o).map((f) => [f, o[f]]).concat([["id", o.id]])) : o), pg = pageOf(rows.filter((r) => !hideSet.has(r.id)).map((r) => slim({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
+      return send(req, res, 200, { items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
+  } })
+  .add({ method: "GET", path: "/api/prefs", summary: "Read /api/prefs", handler: async (req, res, c) => {
+    const { send, url } = c;
+      const keys = (url.searchParams.get("keys") || "").split(",").filter((k) => PREF_KEYS.has(k));
+      return send(req, res, 200, { prefs: getPrefs(keys) });
+  } })
+  .add({ method: "GET", path: "/api/hunt", summary: "Re-filter saved scans without scanning again: cheapest listings with at least +min of a stat.", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const q = url.searchParams;
+      if (!q.get("category")) return send(req, res, 400, { error: "category required (and stat, or stats=luk>=5,dex<=3 with match=all|any; none means every listing)" });
+      const rules = parseRules(q.get("stats"));
+      // the same engine as the extension's Hunt tab (lib/hunt-stats.mjs), one stat in this form
+      return send(req, res, 200, huntOneStat(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), rules, match: q.get("match") === "any" ? "any" : "all", within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 5000), sort: q.get("sort") || "price", job: q.get("job") || null }));
+  } })
+  .add({ method: "GET", path: "/api/items/lookup", summary: "Items by exact name (case-insensitive), with their newest usual price: for pages that know items by name.", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 200);
+      if (!names.length) return send(req, res, 400, { error: "names=a|b|c required" });
+      const rows = db.prepare(`SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE LOWER(name) IN (${names.map(() => "?").join(",")})`).all(...names.map((n) => n.toLowerCase()));
+      return send(req, res, 200, { items: rows });
+  } })
+  .add({ method: "GET", path: "/api/price-by-stat", summary: "Price tiers of one item by a stat (for example Steel Slain by W.ATT), from its newest scan: rows of { value, slots, count, min, p25, median } where slots is the upgrade slots left.", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const id = Number(url.searchParams.get("item_id")), stat = url.searchParams.get("stat");
+      if (!id || !stat) return send(req, res, 400, { error: "item_id and stat required" });
+      const scan = db.prepare("SELECT id, captured_at, window_label FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
+      if (!scan) return send(req, res, 200, { item_id: id, stat, scan: null, rows: [] });
+      const groups = new Map();
+      for (const l of db.prepare(`SELECT l.price, l.slots, l.stats_json FROM listings l WHERE l.scan_id = ? AND ${notFlaggedSql("l")}`).all(scan.id)) {
+        const st = l.stats_json ? JSON.parse(l.stats_json) : {};
+        if (!Number.isFinite(st[stat])) continue;
+        const slots = l.slots ?? st.slots ?? null;
+        const key = st[stat] + "|" + slots;
+        (groups.get(key) || groups.set(key, { value: st[stat], slots, prices: [] }).get(key)).prices.push(l.price);
+      }
+      const q = (a, f) => { const s = [...a].sort((x, y) => x - y); const pos = (s.length - 1) * f; const lo = Math.floor(pos), hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); };
+      const rows = [...groups.values()].map((g) => ({ value: g.value, slots: g.slots, count: g.prices.length, min: Math.min(...g.prices), p25: Math.round(q(g.prices, 0.25)), median: Math.round(q(g.prices, 0.5)) })).sort((a, b) => a.value - b.value || (a.slots ?? 99) - (b.slots ?? 99));
+      return send(req, res, 200, { item_id: id, stat, scan, rows });
+  } })
+  .add({ method: "GET", path: "/api/listings", summary: "Newest scan's listings of one item, with stats: what Scroll Lab prices states from.", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const id = Number(url.searchParams.get("item_id"));
+      if (!id) return send(req, res, 400, { error: "item_id required" });
+      const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
+      const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub, game_id FROM items WHERE id = ?").get(id);
+      if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
+      const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room, shop, shop_title, map_name, was FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
+        .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, shop: l.shop, shop_title: l.shop_title, map_name: l.map_name, was: l.was, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
+      // listings you marked unavailable stay out, even when a later scan brings the same one back
+      const sigOf = (l) => `${l.price}|${l.listed_at}|${l.channel}|${l.room}`;
+      const flags = new Map(db.prepare("SELECT sig, reason, flagged_at, detail_json FROM listing_flags WHERE item_id = ?").all(id).map((f) => [f.sig, f]));
+      const kept = [], removed = [];
+      for (const l of listings) { const f = flags.get(sigOf(l)); if (f) removed.push({ ...l, sig: sigOf(l), reason: f.reason, flagged_at: f.flagged_at }); else kept.push({ ...l, sig: sigOf(l) }); }
+      return send(req, res, 200, { item, scan, listings: kept, removed });
+  } })
+  .add({ method: "GET", path: "/api/history", summary: "The history of one item: market snapshots over time and the sales seen.", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const id = Number(url.searchParams.get("item_id"));
+      if (!Number.isInteger(id)) return send(req, res, 400, { error: "item_id required" });
+      const limit = Math.min(Number(url.searchParams.get("limit")) || 500, 5000);
+      const snaps = db.prepare(`SELECT ${cols("market_snapshots")} FROM market_snapshots WHERE item_id = ? ORDER BY captured_at DESC LIMIT ?`).all(id, limit).reverse();
+      const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
+      return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
+  } })
+  .add({ method: "GET", path: "/api/inflation", summary: "Price over time for several items by name (cozy.markets and meso.watch together): one point a day, the median of the day's sales or snapshots. What the sales and the listings say about the market: sol", handler: async (req, res, c) => {
+    const { send, DATA, db, url } = c;
+      const e = url.searchParams.get("best") === "1" ? infBest(db, DATA, url.searchParams.get("refresh") === "1") : infEntry(db, DATA, url.searchParams.get("refresh") === "1");
+      return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
+  } })
+  .add({ method: "GET", path: "/api/forecast", summary: "The look-alike forecast for a few items (by id or name), from the same build as /api/inflation: for apps that show one column of it (NX Portfolio, Sin Builder, Scroll Lab). Each: call (buy/hold/sell) ", handler: async (req, res, c) => {
+    const { send, DATA, db, url } = c;
+      const INF = { data: infEntry(db, DATA).value, at: Date.now() };
+      const ids = new Set(String(url.searchParams.get("ids") || "").split(",").map(Number).filter(Boolean));
+      const names = new Set(String(url.searchParams.get("names") || "").split("|").map((n) => n.trim().toLowerCase()).filter(Boolean));
+      const pick = (o) => ({ id: o.id, name: o.name, price: o.price, call: o.call30?.call || null, why: o.call30?.why || null, f30: o.f30 ?? null, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, perHour: o.rate?.hour ?? null, up: o.analog?.up ?? null, n: o.analog?.n ?? 0, extreme: !!o.extreme });
+      const all = url.searchParams.get("all") === "1";
+      const items = (INF.data.items || []).filter((o) => all || ids.has(o.id) || names.has(String(o.name).toLowerCase())).map(pick);
+      return send(req, res, 200, { at: new Date(INF.at).toISOString(), horizon: 30, items });
+  } })
+  .add({ method: "GET", path: "/api/market-calibration", summary: "Read /api/market-calibration", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const e = calEntry(db, url.searchParams.get("refresh") === "1");
+      return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
+  } })
+  .add({ method: "GET", path: "/api/history-batch", summary: "Read /api/history-batch", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      const names = String(url.searchParams.get("names") || "").split("|").map((n) => n.trim()).filter(Boolean).slice(0, 200);
+      const out = {};
+      const sales = db.prepare("SELECT substr(sold_at, 1, 10) AS d, price FROM sales WHERE item_id = ? ORDER BY sold_at");
+      const snaps = db.prepare("SELECT d, price FROM (SELECT substr(captured_at, 1, 10) AS d, median AS price FROM market_snapshots WHERE item_id = ?1 AND median IS NOT NULL UNION ALL SELECT day AS d, median AS price FROM daily_prices WHERE item_id = ?1 AND median IS NOT NULL) ORDER BY d");
+      for (const n of names) {
+        const it = db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(n === "White Bandage" ? "White Bandage (Alt)" : n); if (!it) continue;
+        const days = new Map();
+        for (const r of [...sales.all(it.id), ...snaps.all(it.id)]) { if (!days.has(r.d)) days.set(r.d, []); days.get(r.d).push(r.price); }
+        out[n] = [...days.entries()].sort().map(([d, a]) => { a.sort((x, y) => x - y); return { t: d, price: a[Math.floor(a.length / 2)], n: a.length }; });
+      }
+      return send(req, res, 200, { series: out });
+  } })
+  .add({ method: "GET", path: "/api/scanned-items", summary: "Equips that have a saved scan (so Scroll Lab can offer them).", handler: async (req, res, c) => {
+    const { send, db, url } = c;
+      // paged: ?limit= (default 500, at most 5000) and ?offset= (or ?cursor=)
+      const asked = Math.trunc(Number(url.searchParams.get("limit"))), limit = Math.max(1, Math.min(Number.isFinite(asked) && asked > 0 ? asked : 500, 5000));
+      const { offset } = pageParams(url, { loopback: true });
+      const WHERE = "(i.site_category = 'Equip' OR i.site_sub IS NOT NULL)";
+      const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${WHERE} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
+      const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
+        FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE ${WHERE} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
+      return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
+  } })
+  .add({ method: "GET", path: "/api/meso-prices", summary: "Read /api/meso-prices", handler: async (req, res, c) => {
+    const { send, db } = c;
+      return send(req, res, 200, { latest: db.prepare(`SELECT ${cols("meso_prices", "m")} FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency`).all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
+  } });
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
   const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
   if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketWriteRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await marketGetRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
@@ -215,12 +387,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
     return send(req, res, 200, { ok: true, saved: n });
   }
-  if (req.method === "GET" && p === "/api/prices/list") {
-    const q = url.searchParams;
-    const hideSet = new Set(q.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), all = latestPriceList(db, { source: q.get("source") || "cozy.markets", category: q.get("category"), crate: q.get("crate"), sub: q.get("sub") }), loopback = isHost(clientAddress(req));
-    const pg = pageOf(all.items.filter((r) => !hideSet.has(r.id)), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
-    return send(req, res, 200, { ...all, items: pg.items, total: pg.total, next_cursor: pg.next_cursor });   // count stays the size of the whole list
-  }
 
   // Jobs
   if (req.method === "POST" && p === "/api/jobs") {
@@ -232,9 +398,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (!allowed) return send(req, res, 400, { error: "this job has no allowed page to open (only https cozy.markets, meso.watch, meowdb.com)" });
     const job = createJob(db, { kind: body.kind, params: body.params, returnUrl: body.return_url, createdBy: body.created_by });
     return send(req, res, 200, { job, open_url: jobOpenUrl(job) });
-  }
-  if (req.method === "GET" && p === "/api/jobs") {
-    return send(req, res, 200, { jobs: listJobs(db, { status: url.searchParams.get("status"), limit: Math.min(Number(url.searchParams.get("limit")) || 30, 200) }) });
   }
   let m = /^\/api\/jobs\/([0-9a-f]{10})$/.exec(p);
   if (m && req.method === "GET") {
@@ -293,32 +456,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (Array.isArray(b.miss) && b.miss.length) missing = await addMeowdbMissing(DATA, b.miss.slice(0, 200));
     return send(req, res, 200, { ok: true, saved: saved.length, items, refused, missing });
   }
-  // game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)
-  if (req.method === "GET" && p === "/api/icons/meowdb-needed") {
-    // use items (2xxxxxx: potions, buffs, scrolls) first: the apps show them most
-    const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY (game_id / 1000000 = 2) DESC, game_id").all();
-    // skip ids already saved on disk and ids meowdb does not have (remembered in _missing.json), so each run moves on
-    const { readdir, readFile: rfI } = await import("node:fs/promises");
-    const dir = new URL("./data/icons/meowdb/", import.meta.url);
-    const have = new Set((await readdir(dir).catch(() => [])).map((f) => Number(f.replace(/\.png$/, ""))));
-    let miss = []; try { miss = JSON.parse(await rfI(new URL("_missing.json", dir), "utf8")); } catch { /* none yet */ }
-    const skip = new Set([...have, ...miss.map(Number)]);
-    const ids = rows.map((r) => r.game_id).filter((g) => !skip.has(Number(g)));
-    return send(req, res, 200, { ids, saved: have.size, missing: miss.length });
-  }
-  // One address for any game picture: /api/icon?src=<url> sends the MSClassic copy saved in the hub when there is one
-  // (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Maple Watch, its design page and MWatch use it.
-  if (req.method === "GET" && p === "/api/icon") {
-    const { access } = await import("node:fs/promises"); const src = String(url.searchParams.get("src") || "");
-    const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb|game)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);
-    // the game extract first, then the hub's own saved copies; never another site
-    const own = ownIconFor(src);
-    for (const local of [typeof own === "string" && own, sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
-      try { await access(new URL("." + local, import.meta.url)); res.writeHead(302, { Location: local, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not saved */ }
-    }
-    if (src.startsWith("/") && !src.startsWith("//")) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
-    return send(req, res, 404, { error: "no picture" });
-  }
   // Skill icons (meowdb.com/msclassic/classes/icons/<id>.png) saved by the extension into data/icons/skills/<id>.png
   if (req.method === "GET" && p === "/api/icons/skills-needed") {
     const { readdir, readFile: rfS } = await import("node:fs/promises");
@@ -336,16 +473,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const b = await json();
     return send(req, res, 200, { ok: true, missing: await addMeowdbMissing(DATA, Array.isArray(b?.ids) ? b.ids.slice(0, 2000) : []) });
   }
-  if (req.method === "GET" && p === "/api/icons/missing") {
-    const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));
-    return send(req, res, 200, { ids: rows.map((r) => r.id) });
-  }
 
-  // Item stats by name
-  if (req.method === "GET" && p === "/api/item-stats") {
-    const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 300);
-    return send(req, res, 200, { stats: itemStatsFor(db, names) });
-  }
   if (req.method === "POST" && p === "/api/item-stats") {
     const body = await json();
     if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [{ name, source, stats }] }" });
@@ -353,17 +481,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { ok: true, count: body.items.length });
   }
 
-  // Equipment for a slot: items in the database with their stats, price and icon, ready for a picker.
-  if (req.method === "GET" && p === "/api/equip") {
-    const category = url.searchParams.get("category");
-    const rows = category
-      // the site's own sub-category wins (Dark Pilfer is saved under "Equip" and Dark Cleave under "Claw", but both say Hat / Gloves on the site)
-      ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE (site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?)) AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all(category, category)
-      : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all();   // cash equips cannot be scrolled
-    const stats = itemStatsForRows(db, rows);
-    const hideSet = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), loopback = isHost(clientAddress(req)), want = (url.searchParams.get("fields") || "").split(",").map((f) => f.trim()).filter((f) => /^[a-z_]+$/.test(f)), slim = (o) => (want.length ? Object.fromEntries(want.filter((f) => f in o).map((f) => [f, o[f]]).concat([["id", o.id]])) : o), pg = pageOf(rows.filter((r) => !hideSet.has(r.id)).map((r) => slim({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
-    return send(req, res, 200, { items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
-  }
 
   // Settings that follow you across apps. Only a fixed list of keys is accepted.
   // Every app's saved state, in one place (shared/js/central-store.mjs keeps each app's localStorage keys in step with this)
@@ -381,10 +498,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       return send(req, res, 200, { ok: true });
     }
   }
-  if (req.method === "GET" && p === "/api/prefs") {
-    const keys = (url.searchParams.get("keys") || "").split(",").filter((k) => PREF_KEYS.has(k));
-    return send(req, res, 200, { prefs: getPrefs(keys) });
-  }
   if (req.method === "POST" && p === "/api/prefs") {
     const body = await json();
     if (!body || !PREF_KEYS.has(body.key)) return send(req, res, 400, { error: "unknown preference" });
@@ -393,14 +506,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { ok: true });
   }
 
-  // Re-filter saved scans without scanning again: cheapest listings with at least +min of a stat.
-  if (req.method === "GET" && p === "/api/hunt") {
-    const q = url.searchParams;
-    if (!q.get("category")) return send(req, res, 400, { error: "category required (and stat, or stats=luk>=5,dex<=3 with match=all|any; none means every listing)" });
-    const rules = parseRules(q.get("stats"));
-    // the same engine as the extension's Hunt tab (lib/hunt-stats.mjs), one stat in this form
-    return send(req, res, 200, huntOneStat(db, { minSlots: q.get("slots") ? Number(q.get("slots")) : null, cleanOnly: q.get("clean") === "1", category: q.get("category"), stat: q.get("stat"), min: Number(q.get("min") ?? 1), rules, match: q.get("match") === "any" ? "any" : "all", within: q.get("within") ? Number(q.get("within")) : null, maxLevel: (q.get("maxlevel") || q.get("maxLevel")) ? Number(q.get("maxlevel") || q.get("maxLevel")) : null, limit: Math.min(Number(q.get("limit")) || 50, 5000), sort: q.get("sort") || "price", job: q.get("job") || null }));
-  }
   // Base stats, level, stat ranges and the game's item id for one item (from the site's item data).
   if (req.method === "POST" && p === "/api/item-detail") {
     const body = await json();
@@ -417,49 +522,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { ok: true });
   }
 
-  // Items by exact name (case-insensitive), with their newest usual price: for pages that know items by name.
-  if (req.method === "GET" && p === "/api/items/lookup") {
-    const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 200);
-    if (!names.length) return send(req, res, 400, { error: "names=a|b|c required" });
-    const rows = db.prepare(`SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE LOWER(name) IN (${names.map(() => "?").join(",")})`).all(...names.map((n) => n.toLowerCase()));
-    return send(req, res, 200, { items: rows });
-  }
-  // Price tiers of one item by a stat (for example Steel Slain by W.ATT), from its newest scan:
-  // rows of { value, slots, count, min, p25, median } where slots is the upgrade slots left.
-  if (req.method === "GET" && p === "/api/price-by-stat") {
-    const id = Number(url.searchParams.get("item_id")), stat = url.searchParams.get("stat");
-    if (!id || !stat) return send(req, res, 400, { error: "item_id and stat required" });
-    const scan = db.prepare("SELECT id, captured_at, window_label FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
-    if (!scan) return send(req, res, 200, { item_id: id, stat, scan: null, rows: [] });
-    const groups = new Map();
-    for (const l of db.prepare(`SELECT l.price, l.slots, l.stats_json FROM listings l WHERE l.scan_id = ? AND ${notFlaggedSql("l")}`).all(scan.id)) {
-      const st = l.stats_json ? JSON.parse(l.stats_json) : {};
-      if (!Number.isFinite(st[stat])) continue;
-      const slots = l.slots ?? st.slots ?? null;
-      const key = st[stat] + "|" + slots;
-      (groups.get(key) || groups.set(key, { value: st[stat], slots, prices: [] }).get(key)).prices.push(l.price);
-    }
-    const q = (a, f) => { const s = [...a].sort((x, y) => x - y); const pos = (s.length - 1) * f; const lo = Math.floor(pos), hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); };
-    const rows = [...groups.values()].map((g) => ({ value: g.value, slots: g.slots, count: g.prices.length, min: Math.min(...g.prices), p25: Math.round(q(g.prices, 0.25)), median: Math.round(q(g.prices, 0.5)) })).sort((a, b) => a.value - b.value || (a.slots ?? 99) - (b.slots ?? 99));
-    return send(req, res, 200, { item_id: id, stat, scan, rows });
-  }
 
-  // Newest scan's listings of one item, with stats: what Scroll Lab prices states from.
-  if (req.method === "GET" && p === "/api/listings") {
-    const id = Number(url.searchParams.get("item_id"));
-    if (!id) return send(req, res, 400, { error: "item_id required" });
-    const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
-    const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub, game_id FROM items WHERE id = ?").get(id);
-    if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
-    const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room, shop, shop_title, map_name, was FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
-      .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, shop: l.shop, shop_title: l.shop_title, map_name: l.map_name, was: l.was, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
-    // listings you marked unavailable stay out, even when a later scan brings the same one back
-    const sigOf = (l) => `${l.price}|${l.listed_at}|${l.channel}|${l.room}`;
-    const flags = new Map(db.prepare("SELECT sig, reason, flagged_at, detail_json FROM listing_flags WHERE item_id = ?").all(id).map((f) => [f.sig, f]));
-    const kept = [], removed = [];
-    for (const l of listings) { const f = flags.get(sigOf(l)); if (f) removed.push({ ...l, sig: sigOf(l), reason: f.reason, flagged_at: f.flagged_at }); else kept.push({ ...l, sig: sigOf(l) }); }
-    return send(req, res, 200, { item, scan, listings: kept, removed });
-  }
   // Mark a listing unavailable (gone, sold, fake) or bring it back.
   // Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.
   if (req.method === "POST" && p === "/api/sales") {
@@ -482,51 +545,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     db.prepare("INSERT INTO market_snapshots (item_id, captured_at, source, listed, low, p25, median, high, last_price, sold, sold_median, last_sold, day_listed, day_listed_avg, day_sold, day_sold_avg, day_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run(id, new Date().toISOString(), b.source || "cozy.markets", s.count ?? null, s.low ?? null, s.p25 ?? null, s.median ?? null, s.high ?? null, s.last ?? null, s.sold ?? null, s.sold_median ?? null, s.last_sold ?? null, s.day_listed ?? null, s.day_listed_avg ?? null, s.day_sold ?? null, s.day_sold_avg ?? null, s.day_volume ?? null);
     return send(req, res, 200, { ok: true });
-  }
-  // The history of one item: market snapshots over time and the sales seen.
-  if (req.method === "GET" && p === "/api/history") {
-    const id = Number(url.searchParams.get("item_id"));
-    if (!Number.isInteger(id)) return send(req, res, 400, { error: "item_id required" });
-    const limit = Math.min(Number(url.searchParams.get("limit")) || 500, 5000);
-    const snaps = db.prepare(`SELECT ${cols("market_snapshots")} FROM market_snapshots WHERE item_id = ? ORDER BY captured_at DESC LIMIT ?`).all(id, limit).reverse();
-    const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
-    return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
-  }
-  // Price over time for several items by name (cozy.markets and meso.watch together): one point a day, the median of the day's sales or snapshots.
-  // What the sales and the listings say about the market: sold against asked per item, sales per day, how long listings last.
-  // Drift (inflation) per day from several baskets, when crate items hit their low, and which items beat drift.
-  if (req.method === "GET" && p === "/api/inflation") {
-    const e = url.searchParams.get("best") === "1" ? infBest(db, DATA, url.searchParams.get("refresh") === "1") : infEntry(db, DATA, url.searchParams.get("refresh") === "1");
-    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
-  }
-  // The look-alike forecast for a few items (by id or name), from the same build as /api/inflation: for apps that show one
-  // column of it (NX Portfolio, Sin Builder, Scroll Lab). Each: call (buy/hold/sell) and why, price in 30 days with the bad to
-  // extreme range, growth a day and an hour, and the share of look-alikes that rose.
-  if (req.method === "GET" && p === "/api/forecast") {
-    const INF = { data: infEntry(db, DATA).value, at: Date.now() };
-    const ids = new Set(String(url.searchParams.get("ids") || "").split(",").map(Number).filter(Boolean));
-    const names = new Set(String(url.searchParams.get("names") || "").split("|").map((n) => n.trim().toLowerCase()).filter(Boolean));
-    const pick = (o) => ({ id: o.id, name: o.name, price: o.price, call: o.call30?.call || null, why: o.call30?.why || null, f30: o.f30 ?? null, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, perHour: o.rate?.hour ?? null, up: o.analog?.up ?? null, n: o.analog?.n ?? 0, extreme: !!o.extreme });
-    const all = url.searchParams.get("all") === "1";
-    const items = (INF.data.items || []).filter((o) => all || ids.has(o.id) || names.has(String(o.name).toLowerCase())).map(pick);
-    return send(req, res, 200, { at: new Date(INF.at).toISOString(), horizon: 30, items });
-  }
-  if (req.method === "GET" && p === "/api/market-calibration") {
-    const e = calEntry(db, url.searchParams.get("refresh") === "1");
-    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
-  }
-  if (req.method === "GET" && p === "/api/history-batch") {
-    const names = String(url.searchParams.get("names") || "").split("|").map((n) => n.trim()).filter(Boolean).slice(0, 200);
-    const out = {};
-    const sales = db.prepare("SELECT substr(sold_at, 1, 10) AS d, price FROM sales WHERE item_id = ? ORDER BY sold_at");
-    const snaps = db.prepare("SELECT d, price FROM (SELECT substr(captured_at, 1, 10) AS d, median AS price FROM market_snapshots WHERE item_id = ?1 AND median IS NOT NULL UNION ALL SELECT day AS d, median AS price FROM daily_prices WHERE item_id = ?1 AND median IS NOT NULL) ORDER BY d");
-    for (const n of names) {
-      const it = db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(n === "White Bandage" ? "White Bandage (Alt)" : n); if (!it) continue;
-      const days = new Map();
-      for (const r of [...sales.all(it.id), ...snaps.all(it.id)]) { if (!days.has(r.d)) days.set(r.d, []); days.get(r.d).push(r.price); }
-      out[n] = [...days.entries()].sort().map(([d, a]) => { a.sort((x, y) => x - y); return { t: d, price: a[Math.floor(a.length / 2)], n: a.length }; });
-    }
-    return send(req, res, 200, { series: out });
   }
   // Fill in the game id and picture of items that have none (from maplestory.io, saved locally). Body: { limit, item_id }.
   if (req.method === "POST" && p === "/api/icons/resolve") {
@@ -557,17 +575,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     try { for (const r of b.rows) if (Number.isInteger(Number(r.id))) n += Number(up.run(r.cat ?? null, r.sub ?? null, r.job ?? null, Number.isFinite(r.lvl) ? r.lvl : null, Number(r.id)).changes); txCommit(db); } catch (e) { txRollback(db); throw e; }
     return send(req, res, 200, { ok: true, updated: n });
   }
-  // Equips that have a saved scan (so Scroll Lab can offer them).
-  if (req.method === "GET" && p === "/api/scanned-items") {
-    // paged: ?limit= (default 500, at most 5000) and ?offset= (or ?cursor=)
-    const asked = Math.trunc(Number(url.searchParams.get("limit"))), limit = Math.max(1, Math.min(Number.isFinite(asked) && asked > 0 ? asked : 500, 5000));
-    const { offset } = pageParams(url, { loopback: true });
-    const WHERE = "(i.site_category = 'Equip' OR i.site_sub IS NOT NULL)";
-    const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${WHERE} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
-    const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
-      FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE ${WHERE} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
-    return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
-  }
 
   // Real-money price of 1000 mesos (g2g.com), newest per currency.
   if (req.method === "POST" && p === "/api/meso-prices") {
@@ -575,9 +582,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (!b || !Number.isFinite(Number(b.per_1k)) || !/^[A-Z]{3}$/.test(b.currency || "")) return send(req, res, 400, { error: "per_1k and currency required" });
     db.prepare("INSERT INTO meso_prices (source, server, currency, per_1k, sort, url, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(String(b.source || "g2g.com").slice(0, 40), String(b.server || "").slice(0, 40), b.currency, Number(b.per_1k), String(b.sort || "").slice(0, 30), String(b.url || "").slice(0, 300), b.captured_at || new Date().toISOString());
     return send(req, res, 200, { ok: true });
-  }
-  if (req.method === "GET" && p === "/api/meso-prices") {
-    return send(req, res, 200, { latest: db.prepare(`SELECT ${cols("meso_prices", "m")} FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency`).all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
   }
   // The extension's learned pace per site (lib/pace.mjs). GET gives it; POST { host, kind, status } reports one answer and gives
   // the new pace back. Kept in memory and saved to data/pace.json, so what it learned stays.
