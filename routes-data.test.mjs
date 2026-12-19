@@ -37,3 +37,11 @@ test("market read routes are in a table too", async () => {
   const paths = marketGetRoutes.list().map((r) => r.path);
   for (const p of ["/api/listings", "/api/history", "/api/inflation", "/api/prefs"]) assert.ok(paths.includes(p), p);
 });
+
+test("write routes sit in tables with their body limit documented", async () => {
+  const { dataPostRoutes } = await import("./routes-data.mjs");
+  const { marketPostRoutes } = await import("./routes-market.mjs");
+  assert.ok(dataPostRoutes.list().every((r) => r.limit > 0));
+  assert.ok(marketPostRoutes.list().some((r) => r.path === "/api/sales"));
+  assert.ok(dataPostRoutes.list().some((r) => r.path === "/api/overlay/live"));
+});

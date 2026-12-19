@@ -329,6 +329,99 @@ export const dataGetRoutes = createRouteTable()
       });
       return send(req, res, 200, be.text, JSON_TYPE, be.pre);
   } });
+/** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
+export const dataPostRoutes = createRouteTable()
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/overlay/live", summary: "live preview while designing: MWatch draws the design over the game until 'on' is false", handler: async (req, res, c) => {
+    const { send } = c;
+      const body = c.body;
+      const icon = String(body?.icon ?? "");
+      broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "" });
+      return send(req, res, 200, { ok: true });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/overlay/alert", summary: "Buff alerts: the Maple Watch page posts one when a buff is gone; the overlay window polls the latest one.", handler: async (req, res, c) => {
+    const { send } = c;
+      const body = c.body;
+      const text = String(body?.text ?? "").slice(0, 120), clear = !!body?.clear;
+      if (!text && !clear) return send(req, res, 400, { error: "text required" });
+      const icon = String(body?.icon ?? "");
+      // hold: stays on the game until a clear for the same buff comes
+      overlayAlert = { id: ++overlayAlertSeq, text, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "", hold: !!body?.hold, clear, at: Date.now() };
+      broadcast("app", "alert", overlayAlert);
+      return send(req, res, 200, { ok: true, id: overlayAlert.id });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/nx-teach", summary: "a recording's own notes (the map-change recorder: brightness and match scores per look) next to its pictures NX reader: an icon you named after it was not recognised (its picture and how the matching ", handler: async (req, res, c) => {
+    const { send, DATA } = c;
+      const body = c.body; if (!body?.name) return send(req, res, 400, { error: "name required" });
+      const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
+      return send(req, res, 200, { ok: true });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/buffwatch/sendkey", summary: "Key send request (W3): the page asks, MWatch decides. Off by default in MWatch; this route only checks the key name and the rate.", handler: async (req, res, c) => {
+    const { send } = c;
+      const body = c.body;
+      const key = canonicalKey(body?.key), rule = String(body?.rule ?? "").slice(0, 40);
+      if (!key) return send(req, res, 400, { error: "key not allowed" });
+      const ok = keyLimiter.allow(rule, Date.now());
+      if (!ok.ok) return send(req, res, 429, { error: ok.reason });
+      const apps = [...buffClients].filter((c) => c.who === "app").length;
+      if (!apps) return send(req, res, 503, { error: "MWatch is not running" });
+      broadcast("app", "sendkey", { id: ++keySendSeq, key, rule, at: Date.now() });
+      return send(req, res, 200, { ok: true, id: keySendSeq, key });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/meowdb/api-capture", summary: "The JSON behind meowdb's price charts: the daily history (asking prices as 'meowdb', sold prices as 'meowdb-sold') and the market summary are filed straight into the database (daily_prices, meowdb_mar", handler: async (req, res, c) => {
+    const { send, db } = c;
+      const body = c.body, d = body.json;
+      if (!db || !d || typeof d !== "object") return send(req, res, 200, { ok: true, filed: 0, item_found: false });
+      if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, skipped: "world is not Windia" });
+      const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
+      const item = (d.itemId && itemByMeowdbId(db, d.itemId)) || (nm ? findItem(db, nm) : null);   // by id, else by name or any known spelling of it
+      if (item && nm) addAlias(db, item.id, nm, "meowdb");
+      const r = fileApiAnswer(db, body, item?.id);
+      return send(req, res, 200, { ok: true, kind: r.kind, filed: r.filed, item_found: !!item });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/mesowatch/item", summary: "The write routes for crafting, NPC shops, looks, the item index and fashion were removed: nothing posted to them (lib/direct-ingest.mjs files them from the direct readers). One item from meso.watch, r", handler: async (req, res, c) => {
+    const { send, db } = c;
+      const b = c.body;
+      const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;
+      if (!item) return send(req, res, 200, { ok: true, matched: false });
+      const at = new Date().toISOString(); let days = 0, listings = 0;
+      if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, 'meso.watch', ?, ?, ?, ?, ?)"); for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } }
+      if (Array.isArray(b.rows) && b.rows.length) {
+        const scan = db.prepare("INSERT INTO scans (item_id, window_label, window_seconds, captured_at, source, listing_count) VALUES (?, ?, ?, ?, ?, ?)").run(item.id, "meso.watch live", 86400, at, "meso.watch", b.rows.length);
+        const ins = db.prepare("INSERT INTO listings (scan_id, item_id, price, qty, channel, room, shop, map_name, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        for (const r of b.rows) { if (r.price > 0) { ins.run(scan.lastInsertRowid, item.id, r.price, r.qty ?? 1, r.channel ?? null, r.room ?? null, r.seller ?? null, r.map ?? null, r.seen ?? null); listings++; } }
+      }
+      return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/fix-categories", summary: "Read /api/fix-categories", handler: async (req, res, c) => {
+    const { send, db } = c;
+      let n = 0; for (const r of db.prepare("SELECT json FROM cards").all()) { try { applyCard(db, JSON.parse(r.json)); n++; } catch { /* skip */ } }
+      const { sortUnsorted } = await import("./lib/sort-other.mjs"); const sorted = sortUnsorted(db);
+      return send(req, res, 200, { ok: true, cards: n, sorted, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
+  } })
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/meowdb/card", summary: "Read /api/meowdb/card", handler: async (req, res, c) => {
+    const { send, DATA, db } = c;
+      const body = c.body;
+      /** @type {any} */
+      const card = parseItemCard(body.html, { url: body.url || null, capturedAt: new Date().toISOString() });
+      if (!card.item_id) return send(req, res, 400, { error: "could not find the item number on the card" });
+      // meowdb asks for permission and credit before its data is used. Stored with that status until you confirm.
+      card.permission_status = "unconfirmed: email meowdb.com before use, and credit meowdb";
+      await writeJson(join(DATA, "reference", "meowdb", `item-${card.item_id}.json`), card);
+      if (db) {
+        db.prepare("INSERT OR REPLACE INTO cards (item_id, name, json, source_url, captured_at, permission_status) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(card.item_id, card.name, JSON.stringify(card), card.source_url, card.captured_at, card.permission_status);
+        // Requirements and stats by name: the same item has a different id on every site.
+        const stats = {};
+        for (const [k, v] of Object.entries(card.requirements || {})) if (v !== null && v !== undefined) stats[`req_${k}`] = typeof v === "number" ? v : { value: null, raw: String(v) };
+        for (const [k, v] of Object.entries(card.stats || {})) stats[k] = { value: v.value, raw: v.raw };
+        if (card.category) stats.category_meowdb = { value: null, raw: [card.category, card.subtype].filter(Boolean).join(" / ") };
+        { const own = db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?)").all(card.item_id, card.name || ""); const pick = own.length === 1 ? own[0].id : (db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(site_sub, '')) = LOWER(?)").get(card.item_id, card.name || "", card.subtype || "")?.id ?? null); if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats, itemId: pick }); }
+        if (card.name) db.prepare("UPDATE items SET meowdb_id = ?, icon_source = COALESCE(icon_source, ?) WHERE LOWER(name) = LOWER(?)").run(card.item_id, card.icon_url, card.name);
+        applyCard(db, card);
+      }
+      return send(req, res, 200, { ok: true, item_id: card.item_id, name: card.name, missing: card.missing });
+  } });
 const JSON_TYPE = "application/json; charset=utf-8";
 export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
   // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
@@ -337,37 +430,11 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     return sendBase(rq, rs, status, body, type, pre);
   };
   const rulesFile = join(DATA, "rules", "rules.json");
-  if (await dataRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataGetRoutes.dispatch(req, res, p, { send, DATA, db })) return true;
-  // live preview while designing: MWatch draws the design over the game until "on" is false
-  if (req.method === "POST" && p === "/api/overlay/live") {
-    const body = parseJsonSafe(await readBody(req));
-    const icon = String(body?.icon ?? "");
-    broadcast("app", "live", { on: !!body?.on, design: body?.design ?? null, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "" });
-    return send(req, res, 200, { ok: true });
-  }
-  // Buff alerts: the Maple Watch page posts one when a buff is gone; the overlay window polls the latest one.
-  if (req.method === "POST" && p === "/api/overlay/alert") {
-    const body = parseJsonSafe(await readBody(req));
-    const text = String(body?.text ?? "").slice(0, 120), clear = !!body?.clear;
-    if (!text && !clear) return send(req, res, 400, { error: "text required" });
-    const icon = String(body?.icon ?? "");
-    // hold: stays on the game until a clear for the same buff comes
-    overlayAlert = { id: ++overlayAlertSeq, text, buff: String(body?.buff ?? "").slice(0, 60), key: String(body?.key ?? "").slice(0, 20), icon: icon.length < 200000 ? icon : "", hold: !!body?.hold, clear, at: Date.now() };
-    broadcast("app", "alert", overlayAlert);
-    return send(req, res, 200, { ok: true, id: overlayAlert.id });
-  }
+  if (await dataRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataGetRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataPostRoutes.dispatch(req, res, p, { send, DATA, db })) return true;
   // ---- Maple Watch recordings: frames as PNG files in data/buffwatch/recordings/<session>/, to check and delete by hand ----
   const recRoot = join(DATA, "buffwatch", "recordings");
   const safeSession = (s) => String(s || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
   const safeFile = (s) => String(s || "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80);
-  // a recording's own notes (the map-change recorder: brightness and match scores per look) next to its pictures
-  // NX reader: an icon you named after it was not recognised (its picture and how the matching ranked it), for improving the reader
-  if (req.method === "POST" && p === "/api/nx-teach") {
-    const body = parseJsonSafe(await readBody(req)); if (!body?.name) return send(req, res, 400, { error: "name required" });
-    const dir = join(DATA, "nx-teach"); await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${Date.now()}-${String(body.name).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60)}.json`), JSON.stringify(body));
-    return send(req, res, 200, { ok: true });
-  }
   // How the overlays are laid out (shared by the web overlay and MWatch). GET gives the layout, and with ?w=&h= the real rectangles for a window of that size.
   if (p === "/api/vitals/layout") {
     const file = join(DATA, "vitals-layout.json");
@@ -467,18 +534,6 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     if (buffArm.armed) { buffPress = { id: buffPress.id + 1, at: Date.now() }; broadcast("page", "press", buffPress); }
     return send(req, res, 200, { ok: true, press: buffPress });
   }
-  // Key send request (W3): the page asks, MWatch decides. Off by default in MWatch; this route only checks the key name and the rate.
-  if (req.method === "POST" && p === "/api/buffwatch/sendkey") {
-    const body = parseJsonSafe(await readBody(req));
-    const key = canonicalKey(body?.key), rule = String(body?.rule ?? "").slice(0, 40);
-    if (!key) return send(req, res, 400, { error: "key not allowed" });
-    const ok = keyLimiter.allow(rule, Date.now());
-    if (!ok.ok) return send(req, res, 429, { error: ok.reason });
-    const apps = [...buffClients].filter((c) => c.who === "app").length;
-    if (!apps) return send(req, res, 503, { error: "MWatch is not running" });
-    broadcast("app", "sendkey", { id: ++keySendSeq, key, rule, at: Date.now() });
-    return send(req, res, 200, { ok: true, id: keySendSeq, key });
-  }
   // Live link between the Maple Watch page and the MWatch window: the page posts its state, MWatch posts commands the page runs.
   // Server-Sent Events: MWatch gets every state change at once ("state"), the page gets every command at once ("command").
   if (req.method === "GET" && p === "/api/buffwatch/events") {
@@ -561,65 +616,10 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     const s2 = isGroup ? gscan(groupRows[i - nC]) : scan(c), all = sp.get("all") === "1";
     return send(req, res, 200, { crate: c.crate, start: c.start, urls: all ? [...s2.todo, ...s2.done] : s2.todo, skipped: all ? 0 : s2.done.length, missing: s2.missing });
   }
-  // The JSON behind meowdb's price charts: the daily history (asking prices as "meowdb", sold prices as "meowdb-sold") and the market summary are filed
-  // straight into the database (daily_prices, meowdb_market); nothing is saved as a file. Windia only: nothing is filed when the account is on another world.
-  if (req.method === "POST" && p === "/api/meowdb/api-capture") {
-    const body = parseJsonSafe(await readBody(req)), d = body.json;
-    if (!db || !d || typeof d !== "object") return send(req, res, 200, { ok: true, filed: 0, item_found: false });
-    if (body.world && !/windia/i.test(String(body.world))) return send(req, res, 200, { ok: true, skipped: "world is not Windia" });
-    const nm = String(body.name || "").trim() || (db.prepare("SELECT name FROM external_ids WHERE source = 'meowdb' AND ext_id = ?").get(String(d.itemId)) || {}).name || (db.prepare("SELECT name FROM cards WHERE item_id = ?").get(d.itemId) || {}).name;
-    const item = (d.itemId && itemByMeowdbId(db, d.itemId)) || (nm ? findItem(db, nm) : null);   // by id, else by name or any known spelling of it
-    if (item && nm) addAlias(db, item.id, nm, "meowdb");
-    const r = fileApiAnswer(db, body, item?.id);
-    return send(req, res, 200, { ok: true, kind: r.kind, filed: r.filed, item_found: !!item });
-  }
-  // The write routes for crafting, NPC shops, looks, the item index and fashion were removed: nothing posted to them (lib/direct-ingest.mjs files them from the direct readers).
-  // One item from meso.watch, read by the extension from the same data files the item page itself loads (live listings and the daily history).
-  // The meso.watch id ends in the game's item id ("basil:02044701" = item 2044701), which is how it is matched to the hub's item.
-  if (req.method === "POST" && p === "/api/mesowatch/item") {
-    const b = parseJsonSafe(await readBody(req));
-    const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;
-    if (!item) return send(req, res, 200, { ok: true, matched: false });
-    const at = new Date().toISOString(); let days = 0, listings = 0;
-    if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, 'meso.watch', ?, ?, ?, ?, ?)"); for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } }
-    if (Array.isArray(b.rows) && b.rows.length) {
-      const scan = db.prepare("INSERT INTO scans (item_id, window_label, window_seconds, captured_at, source, listing_count) VALUES (?, ?, ?, ?, ?, ?)").run(item.id, "meso.watch live", 86400, at, "meso.watch", b.rows.length);
-      const ins = db.prepare("INSERT INTO listings (scan_id, item_id, price, qty, channel, room, shop, map_name, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      for (const r of b.rows) { if (r.price > 0) { ins.run(scan.lastInsertRowid, item.id, r.price, r.qty ?? 1, r.channel ?? null, r.room ?? null, r.seller ?? null, r.map ?? null, r.seen ?? null); listings++; } }
-    }
-    return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
-  }
   // The per-world list the meso.watch page loads (price, spread, trend, sold, asks, history per item), filed as declared fields.
   if (req.method === "POST" && p === "/api/mesowatch/list") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, fileMesoWatchList(db, b)); }
   if (req.method === "POST" && p === "/api/mesowatch/sold") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, { ok: true, ...fileMesoWatchSold(db, b.id, b.rows) }); }
   if (req.method === "POST" && p === "/api/aliases/rebuild") return send(req, res, 200, { ok: true, ...rebuildAliases(db) });
   if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }
-  if (req.method === "POST" && p === "/api/fix-categories") {
-    let n = 0; for (const r of db.prepare("SELECT json FROM cards").all()) { try { applyCard(db, JSON.parse(r.json)); n++; } catch { /* skip */ } }
-    const { sortUnsorted } = await import("./lib/sort-other.mjs"); const sorted = sortUnsorted(db);
-    return send(req, res, 200, { ok: true, cards: n, sorted, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
-  }
-  if (req.method === "POST" && p === "/api/meowdb/card") {
-    const body = parseJsonSafe(await readBody(req));
-    /** @type {any} */
-    const card = parseItemCard(body.html, { url: body.url || null, capturedAt: new Date().toISOString() });
-    if (!card.item_id) return send(req, res, 400, { error: "could not find the item number on the card" });
-    // meowdb asks for permission and credit before its data is used. Stored with that status until you confirm.
-    card.permission_status = "unconfirmed: email meowdb.com before use, and credit meowdb";
-    await writeJson(join(DATA, "reference", "meowdb", `item-${card.item_id}.json`), card);
-    if (db) {
-      db.prepare("INSERT OR REPLACE INTO cards (item_id, name, json, source_url, captured_at, permission_status) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(card.item_id, card.name, JSON.stringify(card), card.source_url, card.captured_at, card.permission_status);
-      // Requirements and stats by name: the same item has a different id on every site.
-      const stats = {};
-      for (const [k, v] of Object.entries(card.requirements || {})) if (v !== null && v !== undefined) stats[`req_${k}`] = typeof v === "number" ? v : { value: null, raw: String(v) };
-      for (const [k, v] of Object.entries(card.stats || {})) stats[k] = { value: v.value, raw: v.raw };
-      if (card.category) stats.category_meowdb = { value: null, raw: [card.category, card.subtype].filter(Boolean).join(" / ") };
-      { const own = db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?)").all(card.item_id, card.name || ""); const pick = own.length === 1 ? own[0].id : (db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(site_sub, '')) = LOWER(?)").get(card.item_id, card.name || "", card.subtype || "")?.id ?? null); if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats, itemId: pick }); }
-      if (card.name) db.prepare("UPDATE items SET meowdb_id = ?, icon_source = COALESCE(icon_source, ?) WHERE LOWER(name) = LOWER(?)").run(card.item_id, card.icon_url, card.name);
-      applyCard(db, card);
-    }
-    return send(req, res, 200, { ok: true, item_id: card.item_id, name: card.name, missing: card.missing });
-  }
   return null;
 }
