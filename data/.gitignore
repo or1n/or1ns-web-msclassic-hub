@@ -1,13 +1,4 @@
-# Game data (items, parameters, prices, history, formulas) is shared across my apps. Personal things and raw site captures stay local.
-*.db
-*.db-shm
-*.db-wal
-/research/captures/
-/cash-portfolio-market/profiles/
-/cash-portfolio-market/profiles.json
-/cash-portfolio-market/portfolio.json
-/cash-portfolio-market/settings.json
-/cash-portfolio-market/imports/
-/cash-portfolio-market/raw/
-/cash-portfolio-market/logs/
-*.log
+# The data folder is private and local: only this file and README.md are tracked (game art, scraped data, databases stay on this PC).
+*
+!.gitignore
+!README.md
