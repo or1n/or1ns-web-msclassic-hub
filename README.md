@@ -105,6 +105,31 @@ The Wiki in the light theme.
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
 
+## Features
+
+### Wiki
+- Browse every item, parameter, price, sale, buff, crate and reference page.
+- NPC shops with a Citizenship / Regular filter and an Area (town) filter.
+- Items that share a name keep their own stats, so each one shows the right numbers.
+- Game version and maintenance timeline from Nexon posts, with times in your own time zone.
+
+### Data page
+- Coverage per kind of item and source, with how long ago each was last seen.
+- A scan builder to pick a custom set of items to read.
+- Shows what the hub is still missing.
+
+### Maple Watch
+- One page for the buff reader, the HP, MP and EXP reader, rules and the map clock.
+- Reads only the game window you choose to share, then turns it into recast alerts.
+- Rules alert below a percent or value; key presses are off by default behind a stop switch.
+
+### Backup and settings
+- A backup tile and a one-file export of the database, with anything secret-looking removed.
+- Your settings are saved per app and profile, and the newest copy wins.
+
+### Game maths
+- Scroll value and routes, Sin damage and gear search, inflation, EXP, growth and kill odds, all worked out on the server.
+
 <!-- credits:begin -->
 
 ## Thanks and credits
