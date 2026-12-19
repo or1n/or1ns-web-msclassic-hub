@@ -1,5 +1,5 @@
 // Scroll Lab: the equations and decision rules behind routes, merching and the Hot tab.
-import { mathLogicHtml } from "/shared/js/math-logic.mjs";
+const mathLogicHtml = (spec) => spec;   // the server returns the panel as data; the page draws it with mathLogicHtml
 
 export function labMath(cal) {
   const p = cal?.priors?._all, ps = cal?.priors?.Scrolls;

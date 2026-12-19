@@ -1,5 +1,5 @@
 // Market: the equations behind inflation, the crate forecast and the plays, with live values from /api/inflation.
-import { mathLogicHtml } from "/shared/js/math-logic.mjs";
+const mathLogicHtml = (spec) => spec;   // the server returns the panel as data; the page draws it with mathLogicHtml
 
 export function compassMath(INF) {
   const pc = (v, d = 1) => (v == null ? "n/a" : (v * 100).toFixed(d) + "%");

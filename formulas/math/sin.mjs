@@ -1,5 +1,5 @@
 // Sin Builder: the equations behind the damage numbers, the upgrade ranking and the whole-build search.
-import { mathLogicHtml } from "/shared/js/math-logic.mjs";
+const mathLogicHtml = (spec) => spec;   // the server returns the panel as data; the page draws it with mathLogicHtml
 import { RESALE } from "../sin/build.mjs";
 
 export function sinMath() {

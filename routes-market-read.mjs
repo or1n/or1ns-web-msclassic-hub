@@ -14,6 +14,21 @@ import { getPrefs } from "./lib/prefs-file.mjs";
 import { ownIconFor } from "./lib/own-icons.mjs";
 import { infEntry, infBest, calEntry, PREF_KEYS } from "./routes-market-lib.mjs";
 
+import { compassMath } from "./formulas/math/compass.mjs";
+import { labMath } from "./formulas/math/lab.mjs";
+import { sinMath } from "./formulas/math/sin.mjs";
+import { nxMath } from "./formulas/math/nx.mjs";
+import { potionsMath } from "./formulas/math/potions.mjs";
+
+/** Panel id to a builder returning plain data; the live figures come from the same cached builds as /api/inflation and /api/market-calibration. */
+const MATH_PANELS = {
+  compass: (db, DATA) => compassMath(infEntry(db, DATA).value),
+  lab: (db) => labMath(calEntry(db).value),
+  sin: () => sinMath(),
+  nx: (db, DATA) => nxMath(infBest(db, DATA).value),
+  potions: () => potionsMath(),
+};
+
 export const marketGetRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/prices/list", summary: "Read /api/prices/list", handler: async (req, res, c) => {
     const { send, DATA, db, url } = c;
@@ -149,6 +164,12 @@ export const marketGetRoutes = createRouteTable()
       const all = url.searchParams.get("all") === "1";
       const items = (INF.data.items || []).filter((o) => all || ids.has(o.id) || names.has(String(o.name).toLowerCase())).map(pick);
       return send(req, res, 200, { at: new Date(INF.at).toISOString(), horizon: 30, items });
+  } })
+  .add({ method: "GET", path: "/api/math-panel/:id", summary: "A Math and logic panel as data ({ intro, sections }); the live numbers are filled in on the server", handler: async (req, res, c) => {
+    const { send, DATA, db, params } = c;
+    const id = String(params.id);
+    if (!Object.hasOwn(MATH_PANELS, id)) return send(req, res, 404, { error: "unknown panel" });
+    return send(req, res, 200, MATH_PANELS[id](db, DATA));
   } })
   .add({ method: "GET", path: "/api/market-calibration", summary: "Read /api/market-calibration", handler: async (req, res, c) => {
     const { send, db, url } = c;

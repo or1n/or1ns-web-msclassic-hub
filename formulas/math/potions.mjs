@@ -1,5 +1,5 @@
 // Potion Market: the equations behind the ranking.
-import { mathLogicHtml } from "/shared/js/math-logic.mjs";
+const mathLogicHtml = (spec) => spec;   // the server returns the panel as data; the page draws it with mathLogicHtml
 
 export function potionsMath() {
   return mathLogicHtml({

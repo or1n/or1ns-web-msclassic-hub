@@ -1,9 +1,7 @@
 // NX Portfolio: the equations behind every number, with the live inflation figures from the hub.
-import { mathLogicHtml } from "/shared/js/math-logic.mjs";
+const mathLogicHtml = (spec) => spec;   // the server returns the panel as data; the page draws it with mathLogicHtml
 
-export async function nxMath() {
-  let inf = null;
-  try { const r = await fetch("/api/inflation"); if (r.ok) inf = await r.json(); } catch { /* hub off */ }
+export function nxMath(inf) {
   const b = inf?.best, t = inf?.forecast?.timing?.all;
   const pc = (v, d = 1) => (v == null ? "n/a" : (v * 100).toFixed(d) + "%");
   return mathLogicHtml({

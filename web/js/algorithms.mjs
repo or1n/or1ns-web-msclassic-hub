@@ -6,21 +6,17 @@ import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { html, render, fresh } from "/shared/js/view.mjs";
-import { compassMath } from "/formulas/math/compass.mjs";
-import { sinMath } from "/formulas/math/sin.mjs";
-import { labMath } from "/formulas/math/lab.mjs";
-import { nxMath } from "/formulas/math/nx.mjs";
-import { potionsMath } from "/formulas/math/potions.mjs";
+import { mathPanelView } from "/shared/js/math-logic.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
 /** @type {[string, string, string, () => Promise<any>][]} */
 const APPS = [
-  ["compass", "Market", "Inflation, crate forecast, what to do with each item", async () => compassMath(await hub("/api/inflation", { ttl: 0 }))],
-  ["lab", "Scroll Lab", "Scroll value, merching, hot ways, risk", async () => { let cal = null; try { cal = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } return labMath(cal); }],
-  ["sin", "Sin Builder", "Damage, upgrade ranking, whole-build search", async () => sinMath()],
-  ["nx", "NX Portfolio", "Portfolio value, crate expected value, inflation line", async () => nxMath()],
-  ["potions", "Potion Market", "Meso per HP and MP", async () => potionsMath()],
+  ["compass", "Market", "Inflation, crate forecast, what to do with each item", async () => mathPanelView("compass")],
+  ["lab", "Scroll Lab", "Scroll value, merching, hot ways, risk", async () => mathPanelView("lab")],
+  ["sin", "Sin Builder", "Damage, upgrade ranking, whole-build search", async () => mathPanelView("sin")],
+  ["nx", "NX Portfolio", "Portfolio value, crate expected value, inflation line", async () => mathPanelView("nx")],
+  ["potions", "Potion Market", "Meso per HP and MP", async () => mathPanelView("potions")],
 ];
 
 async function main() {
