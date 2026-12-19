@@ -1,3 +1,4 @@
+import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { cols } from "./lib/fields.mjs";
 import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { hiddenIds } from "./lib/availability.mjs";
@@ -119,28 +120,36 @@ async function addMeowdbMissing(DATA, ids) {
   await writeFile(file, JSON.stringify(all)); return all.length;
 }
 
+/** Read-only market routes on the route table (documented in docs/API-ROUTE-TABLE.md). */
+const JSON_UTF8 = "application/json; charset=utf-8";
+export const marketRoutes = createRouteTable()
+  .add({ method: "GET", path: "/api/cash-insights", summary: "Cash Shop insights: worn (ClassicRank), totals listed and sold, volume, NX rate, crates, prediction and buy/hold/sell per item.", handler: (req, res, c) => { const e = cashEntry(c.db, c.DATA); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } })
+  .add({ method: "GET", path: "/api/market-by-type", summary: "Market totals per item type.", handler: (req, res, c) => c.send(req, res, 200, { types: marketByType(c.db) }) })
+  .add({ method: "GET", path: "/api/scroll-prices", summary: "Scroll prices.", handler: (req, res, c) => c.send(req, res, 200, scrollPrices(c.db)) })
+  .add({ method: "GET", path: "/api/variants", summary: "Price variants of one item: ?item_id=, ?stat=, ?days= (default 30), ?obs=1.", handler: (req, res, c) => {
+    const q = c.url.searchParams, id = Number(q.get("item_id")); if (!id) return c.send(req, res, 400, { error: "item_id required" });
+    const d = variantData(c.db, id, { stat: q.get("stat") || null, days: Number(q.get("days")) || 30, withObs: q.get("obs") === "1" });
+    return d ? c.send(req, res, 200, d) : c.send(req, res, 404, { error: "no such item" });
+  } })
+  .add({ method: "GET", path: "/api/scroll-usage", summary: "Scroll usage (cached 60 s).", handler: (req, res, c) => { const e = memo.get("scroll-usage", { ttl: 60000, volatile: ["at"] }, () => scrollUsage(c.db)); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } })
+  .add({ method: "GET", path: "/api/worn", summary: "Worn counts per game id (ClassicRank).", handler: (req, res, c) => c.send(req, res, 200, { items: [...wornByGameId(c.db).values()] }) })
+  .add({ method: "GET", path: "/api/megaphone/history", summary: "Megaphone price history: ?item_id=, ?days=.", handler: (req, res, c) => c.send(req, res, 200, { history: megaphoneHistory(c.db, c.url.searchParams.get("item_id"), c.url.searchParams.get("days")) }) })
+  .add({ method: "GET", path: "/api/megaphone", summary: "Megaphone listings: ?name= for one item, else all.", handler: (req, res, c) => { const n = c.url.searchParams.get("name"); c.send(req, res, 200, n ? { item: megaphoneFor(c.db, n) } : { items: megaphoneAll(c.db) }); } })
+  .add({ method: "GET", path: "/api/rate-limits", summary: "Rate limits the hub met in the last 24 hours and the 20 latest.", handler: (req, res, c) => {
+    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    c.send(req, res, 200, { last24h: c.db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: c.db.prepare("SELECT host, path, wait_ms, at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
+  } })
+  .add({ method: "GET", path: "/api/external-ids", summary: "Ids other sites use per source: ?source=, ?q=, ?limit= (up to 5000).", handler: (req, res, c) => { const q = c.url.searchParams; c.send(req, res, 200, { rows: externalIds(c.db, { source: q.get("source") || undefined, q: q.get("q") || undefined, limit: Math.min(5000, Number(q.get("limit")) || 500) }) }); } })
+  .add({ method: "GET", path: "/api/overview", summary: "Overview counts.", handler: (req, res, c) => c.send(req, res, 200, overview(c.db)) });
+
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
   const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
+  if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
-  if (req.method === "GET" && p === "/api/cash-insights") {
-    const e = cashEntry(db, DATA);
-    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
-  }
-  if (req.method === "GET" && p === "/api/market-by-type") return send(req, res, 200, { types: marketByType(db) });
-  if (req.method === "GET" && p === "/api/scroll-prices") return send(req, res, 200, scrollPrices(db));
-  if (req.method === "GET" && p === "/api/variants") {
-    const id = Number(url.searchParams.get("item_id")); if (!id) return send(req, res, 400, { error: "item_id required" });
-    const d = variantData(db, id, { stat: url.searchParams.get("stat") || null, days: Number(url.searchParams.get("days")) || 30, withObs: url.searchParams.get("obs") === "1" });
-    return d ? send(req, res, 200, d) : send(req, res, 404, { error: "no such item" });
-  }
-  if (req.method === "GET" && p === "/api/scroll-usage") { const e = memo.get("scroll-usage", { ttl: 60000, volatile: ["at"] }, () => scrollUsage(db)); return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre); }
-  if (req.method === "GET" && p === "/api/worn") return send(req, res, 200, { items: [...wornByGameId(db).values()] });
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
   if (req.method === "POST" && p === "/api/megaphone") { const b = await json(); if (!b?.text) return send(req, res, 400, { error: "expected { url, text }" }); return send(req, res, 200, saveMegaphone(db, b)); }
   if (req.method === "POST" && p === "/api/megaphone/feed") { const b = await json(); if (!b || !Array.isArray(b.rows)) return send(req, res, 400, { error: "expected { world?, rows: [...] }" }); return send(req, res, 200, fileMegaphoneFeed(db, b)); }
-  if (req.method === "GET" && p === "/api/megaphone/history") return send(req, res, 200, { history: megaphoneHistory(db, url.searchParams.get("item_id"), url.searchParams.get("days")) });
-  if (req.method === "GET" && p === "/api/megaphone") { const n = url.searchParams.get("name"); return send(req, res, 200, n ? { item: megaphoneFor(db, n) } : { items: megaphoneAll(db) }); }
   if (req.method === "POST" && p === "/api/classicrank/refresh") return send(req, res, 200, await refreshWorn(db, { force: url.searchParams.get("force") === "1" }));
 
   // Price points from a list page (usual price, listed, sold, trend, last seen). Partial reads are fine.
@@ -578,10 +587,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     db.prepare("INSERT INTO rate_limits (host, path, wait_ms, at) VALUES (?, ?, ?, ?)").run(b.host.slice(0, 80), String(b.path || "").slice(0, 200), Number(b.wait_ms) || null, b.at || new Date().toISOString());
     return send(req, res, 200, { ok: true });
   }
-  if (req.method === "GET" && p === "/api/rate-limits") {
-    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    return send(req, res, 200, { last24h: db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: db.prepare("SELECT host, path, wait_ms, at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
-  }
   // Ids from other sites, per source (game ids from kerning.gg / msclassicfashion.com ...).
   if (req.method === "POST" && p === "/api/external-ids") {
     const body = await json();
@@ -589,8 +594,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     const rows = body.rows.filter((x) => x && x.id != null).slice(0, 100000);
     return send(req, res, 200, { ok: true, saved: saveExternalIds(db, body.source, rows) });
   }
-  if (req.method === "GET" && p === "/api/external-ids") return send(req, res, 200, { rows: externalIds(db, { source: url.searchParams.get("source") || undefined, q: url.searchParams.get("q") || undefined, limit: Math.min(5000, Number(url.searchParams.get("limit")) || 500) }) });
 
-  if (req.method === "GET" && p === "/api/overview") return send(req, res, 200, overview(db));
   return null;
 }
