@@ -39,12 +39,13 @@ Maple Watch page tabs: Watch, HP/MP/EXP, Rules, Map, Visual alert design.
 ![Maple Watch: Map](docs/screenshots/maple-watch-4-map.png)
 ![Maple Watch: Visual alert design](docs/screenshots/maple-watch-5-design.png)
 
-<!-- screenshot slot: uncomment when the files exist
-![01-items.png](docs/screenshots/01-items.png)
-![02-data-health.png](docs/screenshots/02-data-health.png)
-![03-maple-watch.png](docs/screenshots/03-maple-watch.png)
-![99-light.png](docs/screenshots/99-light.png)
--->
+![Items](docs/screenshots/01-items.png)
+![Data health](docs/screenshots/02-data-health.png)
+![Backup](docs/screenshots/03-backup.png)
+![Maple Watch, watched area (demo picture)](docs/screenshots/03-maple-watch.png)
+![UI gallery](docs/screenshots/gallery.png)
+![Settings](docs/screenshots/settings.png)
+![Light theme](docs/screenshots/99-light.png)
 
 <!-- showcase:end -->
 
