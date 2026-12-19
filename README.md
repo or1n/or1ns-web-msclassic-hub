@@ -23,40 +23,90 @@
 
 ### Screenshots
 
-| Screenshot | File | What it shows |
-| --- | --- | --- |
-| 01-items | `docs/screenshots/01-items.png` | Wiki: items with prices |
-| 02-data-health | `docs/screenshots/02-data-health.png` | Data health |
-| 03-backup | `docs/screenshots/03-backup.png` | Backup tile |
-| 03-maple-watch | `docs/screenshots/03-maple-watch.png` | Maple Watch page |
-| 04-buffs | `docs/screenshots/04-buffs.png` | Wiki: buffs |
-| 05-crates | `docs/screenshots/05-crates.png` | Wiki: crates |
-| 06-nexon-version | `docs/screenshots/06-nexon-version.png` | Nexon game version and maintenance |
-| 07-maple-watch-buffs | `docs/screenshots/07-maple-watch-buffs.png` | Maple Watch: buffs in a preset |
-| 08-maple-watch-vitals | `docs/screenshots/08-maple-watch-vitals.png` | Maple Watch: HP, MP and EXP |
-| 09-maple-watch-rules | `docs/screenshots/09-maple-watch-rules.png` | Maple Watch: rules |
-| 11-data-missing | `docs/screenshots/11-data-missing.png` | Data page: what is missing |
-| 12-data-scan | `docs/screenshots/12-data-scan.png` | Data page: scan a custom set |
-| 99-light | `docs/screenshots/99-light.png` | Light theme |
+**Stack.** Back end: Node 26 with `node:http` and `node:sqlite`, a worker thread for export and backup, Server-Sent Events for live updates. Front end: ES modules with lit-html and the shared pixel UI library; the maths lives in `formulas/` on the server.
+
+#### Wiki: items with prices
+
+The Wiki item table with live prices, listings and sold history from the hub's database.
+
+<img src="docs/screenshots/01-items.png" width="900" alt="Wiki: items with prices">
+
+#### Data health
+
+What data is fresh, stale or missing, read from the database by the server.
+
+<img src="docs/screenshots/02-data-health.png" width="900" alt="Data health">
+
+#### Backup tile
+
+The backup tile: size, rows, and the result of the last verified restore check.
+
+<img src="docs/screenshots/03-backup.png" width="900" alt="Backup tile">
+
+#### Maple Watch page
+
+The Maple Watch page with the shared screen preview (a demo picture here).
+
+<img src="docs/screenshots/03-maple-watch.png" width="456" alt="Maple Watch page">
+
+#### Wiki: buffs
+
+Buffs with durations and sources.
+
+<img src="docs/screenshots/04-buffs.png" width="900" alt="Wiki: buffs">
+
+#### Wiki: crates
+
+Cash crates with their contents and odds.
+
+<img src="docs/screenshots/05-crates.png" width="900" alt="Wiki: crates">
+
+#### Nexon game version and maintenance
+
+The game version and maintenance notices the hub reads from the official site.
+
+<img src="docs/screenshots/06-nexon-version.png" width="900" alt="Nexon game version and maintenance">
+
+#### Maple Watch: buffs in a preset
+
+Buff timers of one preset, with recast alerts.
+
+<img src="docs/screenshots/07-maple-watch-buffs.png" width="531" alt="Maple Watch: buffs in a preset">
+
+#### Maple Watch: HP, MP and EXP
+
+HP, MP and EXP read from the shared game screen, with the overlay design options.
+
+<img src="docs/screenshots/08-maple-watch-vitals.png" width="900" alt="Maple Watch: HP, MP and EXP">
+
+#### Maple Watch: rules
+
+Alert and key rules, each with its own limits.
+
+<img src="docs/screenshots/09-maple-watch-rules.png" width="900" alt="Maple Watch: rules">
+
+#### Data page: what is missing
+
+The list of items the hub still needs data for.
+
+<img src="docs/screenshots/11-data-missing.png" width="900" alt="Data page: what is missing">
+
+#### Data page: scan a custom set
+
+Choosing a custom set of items to scan.
+
+<img src="docs/screenshots/12-data-scan.png" width="900" alt="Data page: scan a custom set">
+
+#### Light theme
+
+The Wiki in the light theme.
+
+<img src="docs/screenshots/99-light.png" width="900" alt="Light theme">
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
 
-![01-items.png](docs/screenshots/01-items.png)
-![02-data-health.png](docs/screenshots/02-data-health.png)
-![03-backup.png](docs/screenshots/03-backup.png)
-![03-maple-watch.png](docs/screenshots/03-maple-watch.png)
-![04-buffs.png](docs/screenshots/04-buffs.png)
-![05-crates.png](docs/screenshots/05-crates.png)
-![06-nexon-version.png](docs/screenshots/06-nexon-version.png)
-![07-maple-watch-buffs.png](docs/screenshots/07-maple-watch-buffs.png)
-![08-maple-watch-vitals.png](docs/screenshots/08-maple-watch-vitals.png)
-![09-maple-watch-rules.png](docs/screenshots/09-maple-watch-rules.png)
-![11-data-missing.png](docs/screenshots/11-data-missing.png)
-![12-data-scan.png](docs/screenshots/12-data-scan.png)
-![99-light.png](docs/screenshots/99-light.png)
-
-
 <!-- credits:begin -->
+
 ## Thanks and credits
 
 MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
@@ -122,7 +172,6 @@ A male and a female "Black Cloth Vest", or the "Blue Moon" earring and the "Blue
 ## Direct filing, no page captures (December 2026)
 The hub never reads or saves a page capture. The extension posts declared fields and the hub files them in its own stores. `POST /api/research/capture` is gone, with its blob store, de-duplication script, readable-page rebuild and the capture scan of sold lists.
 | Data | Route (body) | Stored in |
-| --- | --- | --- |
 | meowdb price answers | `POST /api/meowdb/api-capture` `{ url, json, name?, world? }` (history or market summary) | database `daily_prices` and `meowdb_market`; shown on the item page (`meowdb_market`) |
 | meso.watch sold lists | `POST /api/mesowatch/sold` | database `sales` |
 | meso.watch world list | `POST /api/mesowatch/list` `{ world?, rows: [{ id: "basil:<game id>", name, category, price, p25, p75, low, high, trend, sold, askMedian, asks, sellThrough, lastSold, listingShops, lowData, history: [{ date, median, low, high, sold }] }] }` (max 5000 rows; ids are matched to items by game id, unmatched are counted, never guessed) | database `mesowatch_market` (latest row per item and world) and `daily_prices` (source `mesowatch`); item page field `mesowatch_market` |
