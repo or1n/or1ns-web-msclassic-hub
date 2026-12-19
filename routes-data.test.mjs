@@ -62,3 +62,19 @@ test("/api/items: site_sub filters, and % or _ in a search are plain letters", a
   assert.equal((await get("/api/items?q=%25")).b.items.length, 1);   // only the name that really holds a percent sign
   assert.equal((await get("/api/items?q=_")).b.items.length, 0);
 });
+
+test("buffwatch arm: the start key is cut to 20 characters and echoed", async () => {
+  const { dataMoreRoutes } = await import("./routes-data.mjs");
+  const { Readable } = await import("node:stream");
+  const out = await new Promise((resolve) => {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ key: "F".repeat(40), armed: true }))]), { method: "POST", url: "/api/buffwatch/arm", headers: {} });
+    dataMoreRoutes.dispatch(req, {}, "/api/buffwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
+  });
+  assert.equal(out.st, 200);
+  assert.deepEqual(out.b, { ok: true, key: "F".repeat(20), armed: true });
+  const bad = await new Promise((resolve) => {
+    const req = Object.assign(Readable.from([Buffer.from("{nope")]), { method: "POST", url: "/api/buffwatch/arm", headers: {} });
+    dataMoreRoutes.dispatch(req, {}, "/api/buffwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
+  });
+  assert.equal(bad.st, 400);
+});
