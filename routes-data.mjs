@@ -1,4 +1,5 @@
 // Hub routes for rules, alerts, data gaps and meowdb item cards.
+import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
@@ -97,6 +98,33 @@ export const referenceEntry = (DATA) => hubMemo.getAsync("reference", {
 
 /** Reference answers that only change when a capture or an extract is filed: the page keeps them a minute and may show an old copy while it checks. */
 const STATIC_GET = new Set(["/api/buffs", "/api/buffs/catalog", "/api/crafting", "/api/npc-shops", "/api/looks-catalog", "/api/looks-available", "/api/skills", "/api/crate-index", "/api/reference"]);
+const jsonObj = (key, msg) => (v) => (v && typeof v === "object" && !Array.isArray(v) && (key === "design" ? v.design && typeof v.design === "object" && !Array.isArray(v.design) : true) ? { ok: true, value: v } : { ok: false, error: msg });
+const SKILL_LIMIT = 2 * 1024 * 1024;
+/** Reference and design routes on the route table (size limit, body check and the generated API docs come with it). */
+export const dataRoutes = createRouteTable()
+  .add({ method: "GET", path: "/api/rules", summary: "The saved alert rules.", handler: async (req, res, c) => c.send(req, res, 200, await json(join(c.DATA, "rules", "rules.json"), { rules: [] })) })
+  .add({ method: "POST", path: "/api/rules", summary: "Save the alert rules: { rules: [...] }.", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.rules) ? { ok: true, value: v } : { ok: false, error: "expected { rules: [...] }" }), handler: async (req, res, c) => { const rules = /** @type {any} */ (c.body).rules; await writeJson(join(c.DATA, "rules", "rules.json"), { rules }); c.send(req, res, 200, { ok: true, count: rules.length }); } })
+  .add({ method: "GET", path: "/api/skills", summary: "The full skill catalog of the Classic world (3rd and 4th job are parked until the game has them).", handler: async (req, res, c) => {
+    const j = await json(join(c.DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
+    const skills = await releasedSkills(c.DATA, j.skills);
+    c.send(req, res, 200, { ...j, count: skills.length, skills });
+  } })
+  .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
+  .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } })
+  .add({ method: "GET", path: "/api/overlay", summary: "The saved overlay design.", handler: async (req, res, c) => c.send(req, res, 200, await json(join(c.DATA, "overlay.json"), { design: null })) })
+  .add({ method: "POST", path: "/api/overlay", summary: "Save the overlay design: { design: {...} }; MWatch uses it at once.", limit: 256 * 1024, body: jsonObj("design", "design (an object) required"), handler: async (req, res, c) => {
+    await writeFile(join(c.DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: /** @type {any} */ (c.body).design }, null, 1));
+    broadcast("app", "design", /** @type {any} */ (c.body).design);
+    c.send(req, res, 200, { ok: true });
+  } })
+  .add({ method: "POST", path: "/api/skills", summary: "File the skill catalog from meowdb: { skills: [...] } (up to 2000).", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.skills) && v.skills.length ? { ok: true, value: v } : { ok: false, error: "skills (a list) required" }), handler: async (req, res, c) => {
+    const body = /** @type {any} */ (c.body);
+    const skills = body.skills.slice(0, 2000).map((x) => ({ name: String(x.name || "").slice(0, 80), job: String(x.job || "").slice(0, 40), rank: String(x.rank || "").slice(0, 20), max_level: Number(x.max_level) || null, cooldown: x.cooldown ? String(x.cooldown).slice(0, 40) : null, duration: x.duration ? String(x.duration).slice(0, 60) : null, description: String(x.description || "").slice(0, 600), prerequisite: x.prerequisite ? String(x.prerequisite).slice(0, 200) : null, icon_url: x.icon_url ? String(x.icon_url).slice(0, 300) : null, source_url: x.source_url ? String(x.source_url).slice(0, 200) : null, source: "meowdb.com" }));
+    const out = { updated_at: new Date().toISOString(), source: "https://meowdb.com/msclassic/skills", count: skills.length, skills };
+    await mkdir(join(c.DATA, "reference"), { recursive: true });
+    await writeFile(join(c.DATA, "reference", "skills-catalog.json"), JSON.stringify(out, null, 1));
+    c.send(req, res, 200, { ok: true, count: skills.length });
+  } });
 const JSON_TYPE = "application/json; charset=utf-8";
 export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
   // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
@@ -105,46 +133,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     return sendBase(rq, rs, status, body, type, pre);
   };
   const rulesFile = join(DATA, "rules", "rules.json");
-  if (req.method === "GET" && p === "/api/rules") return send(req, res, 200, await json(rulesFile, { rules: [] }));
-  if (req.method === "POST" && p === "/api/rules") {
-    const body = parseJsonSafe(await readBody(req));
-    if (!Array.isArray(body.rules)) return send(req, res, 400, { error: "expected { rules: [...] }" });
-    await writeJson(rulesFile, { rules: body.rules });
-    return send(req, res, 200, { ok: true, count: body.rules.length });
-  }
-  // The full skill catalog (every skill of the Classic world, from meowdb's skill pages): read by the Wiki and the Maple Watch.
-  if (req.method === "GET" && p === "/api/skills") {
-    const j = await json(join(DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
-    const skills = await releasedSkills(DATA, j.skills);   // 3rd and 4th job are parked until the game has them
-    return send(req, res, 200, { ...j, count: skills.length, skills });
-  }
-  // One character's skills: job line, SP per job at its level, max levels, icons and buff lengths per level (Sin Builder, Maple Watch).
-  // Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures: what Maple Watch and MWatch recognise from.
-  if (req.method === "GET" && p === "/api/buffs/catalog") return send(req, res, 200, await buffCatalog(DATA));
-  if (req.method === "GET" && p === "/api/skill-build") {
-    const q = new URL(req.url, "http://x").searchParams;
-    return send(req, res, 200, await skillBuild(DATA, { job: q.get("job"), level: q.get("level") }));
-  }
-  if (req.method === "POST" && p === "/api/skills") {
-    const body = parseJsonSafe(await readBody(req));
-    if (!Array.isArray(body.skills) || !body.skills.length) return send(req, res, 400, { error: "skills (a list) required" });
-    const skills = body.skills.slice(0, 2000).map((x) => ({ name: String(x.name || "").slice(0, 80), job: String(x.job || "").slice(0, 40), rank: String(x.rank || "").slice(0, 20), max_level: Number(x.max_level) || null, cooldown: x.cooldown ? String(x.cooldown).slice(0, 40) : null, duration: x.duration ? String(x.duration).slice(0, 60) : null, description: String(x.description || "").slice(0, 600), prerequisite: x.prerequisite ? String(x.prerequisite).slice(0, 200) : null, icon_url: x.icon_url ? String(x.icon_url).slice(0, 300) : null, source_url: x.source_url ? String(x.source_url).slice(0, 200) : null, source: "meowdb.com" }));
-    const out = { updated_at: new Date().toISOString(), source: "https://meowdb.com/msclassic/skills", count: skills.length, skills };
-    await mkdir(join(DATA, "reference"), { recursive: true });
-    await writeFile(join(DATA, "reference", "skills-catalog.json"), JSON.stringify(out, null, 1));
-    return send(req, res, 200, { ok: true, count: skills.length });
-  }
-  // Overlay design (text, font, colour, animation) saved as data/overlay.json; the overlay window reads it.
-  if (req.method === "GET" && p === "/api/overlay") {
-    return send(req, res, 200, await json(join(DATA, "overlay.json"), { design: null }));
-  }
-  if (req.method === "POST" && p === "/api/overlay") {
-    const body = parseJsonSafe(await readBody(req));
-    if (!body || typeof body.design !== "object" || Array.isArray(body.design)) return send(req, res, 400, { error: "design (an object) required" });
-    await writeFile(join(DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: body.design }, null, 1));
-    broadcast("app", "design", body.design);   // MWatch uses the new design at once
-    return send(req, res, 200, { ok: true });
-  }
+  if (await dataRoutes.dispatch(req, res, p, { send, DATA })) return true;
   // live preview while designing: MWatch draws the design over the game until "on" is false
   if (req.method === "POST" && p === "/api/overlay/live") {
     const body = parseJsonSafe(await readBody(req));
