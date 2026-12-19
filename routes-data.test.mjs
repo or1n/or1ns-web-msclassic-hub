@@ -45,3 +45,20 @@ test("write routes sit in tables with their body limit documented", async () => 
   assert.ok(marketPostRoutes.list().some((r) => r.path === "/api/sales"));
   assert.ok(dataPostRoutes.list().some((r) => r.path === "/api/overlay/live"));
 });
+
+test("/api/items: site_sub filters, and % or _ in a search are plain letters", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { apiRoutes } = await import("./routes-api.mjs");
+  const db = new DatabaseSync(":memory:");
+  const { ALL_MIGRATIONS } = await import("./lib/db.mjs");
+  for (const m of ALL_MIGRATIONS) { if (m.sql) db.exec(m.sql); else if (m.up) m.up(db); }
+  db.prepare("INSERT INTO items (id, name, site_sub, updated_at) VALUES (1, 'Steely Throwing-Knives', 'Throwing Star', 't'), (2, '100% Cotton Hat', 'Hat', 't'), (3, 'Plain Hat', 'Hat', 't')").run();
+  const get = (path) => new Promise((resolve) => {
+    const u = new URL("http://x" + path);
+    apiRoutes.dispatch({ method: "GET", url: path, headers: {}, socket: { remoteAddress: "127.0.0.1" } }, {}, u.pathname, { db, DATA: "C:/nonexistent-hub-test", url: u, send: (_q, _r, st, b) => resolve({ st, b }) }).then((h) => { if (!h) resolve({ st: 404 }); });
+  });
+  const a = await get("/api/items?site_sub=Throwing%20Star&fields=name");
+  assert.equal(a.b.items.length, 1);
+  assert.equal((await get("/api/items?q=%25")).b.items.length, 1);   // only the name that really holds a percent sign
+  assert.equal((await get("/api/items?q=_")).b.items.length, 0);
+});

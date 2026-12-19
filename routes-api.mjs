@@ -43,15 +43,16 @@ export const apiRoutes = createRouteTable()
 
 /** The two item routes, as route-table entries (G12, batch 1). */
 apiRoutes
-  .add({ method: "GET", path: "/api/items", summary: "Items: ?q= name or id, ?category=, ?site_category=, ?sort=name|id, ?fields=a,b, ?limit= (up to 20000 on this PC, 100 elsewhere) and ?cursor= (the answer has total and next_cursor).", handler: (req, res, c) => {
+  .add({ method: "GET", path: "/api/items", summary: "Items: ?q= name or id, ?category=, ?site_category=, ?site_sub=, ?sort=name|id, ?fields=a,b, ?limit= (up to 20000 on this PC, 100 elsewhere) and ?cursor= (the answer has total and next_cursor).", handler: (req, res, c) => {
     const { db, send, url } = c;
       const q = (url.searchParams.get("q") || "").trim();
       const category = url.searchParams.get("category");
-      const { limit, offset } = pageParams(url, { loopback: isHost(clientAddress(req)), defaultLimit: 200, maxLoopback: 20000 }), siteCat = url.searchParams.get("site_category");   // the NX reader needs every Cash item (2700+)
+      const { limit, offset } = pageParams(url, { loopback: isHost(clientAddress(req)), defaultLimit: 200, maxLoopback: 20000 }), siteCat = url.searchParams.get("site_category"), siteSub = url.searchParams.get("site_sub");   // the NX reader needs every Cash item (2700+)
       const where = [], args = [];
       if (category) { where.push("category = ?"); args.push(category); }
       if (siteCat) { where.push("site_category = ?"); args.push(siteCat); }
-      if (q) { where.push("(name LIKE ? OR CAST(id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
+      if (siteSub) { where.push("site_sub = ?"); args.push(siteSub.slice(0, 60)); }
+      if (q) { where.push("(name LIKE ? ESCAPE '!' OR CAST(id AS TEXT) = ?)"); args.push(`%${q.replace(/[!%_]/g, (ch) => "!" + ch)}%`, q); }   // % and _ in a search are plain letters, never wildcards
       // items that are in the game files but cannot be got are hidden here (all=1 shows them; the Wiki says why: /api/unavailable)
       const hide = url.searchParams.get("all") === "1" ? [] : hiddenIds(db, c.DATA, placeOf);
       if (hide.length) { where.push(`id NOT IN (${hide.map(() => "?").join(",")})`); args.push(...hide); }
