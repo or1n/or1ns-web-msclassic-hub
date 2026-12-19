@@ -1,22 +1,25 @@
-// Hub routes for rules, alerts, data gaps and meowdb item cards.
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
-import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
-import { evaluateRules, dataGaps } from "./lib/rules.mjs";
+import { evaluateRules } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
 import { upsertItemStats } from "./lib/db.mjs";
 import { skillBuild } from "./lib/skill-build.mjs";
 import { canonicalKey, createLimiter } from "./formulas/key-send-policy.mjs";
+import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
+import { releasedSkills } from "./lib/released.mjs";
+import { buffCatalog } from "./lib/buff-catalog.mjs";
+import { json, writeJson, loadScans, NAME_ALIAS, applyCard, STATIC_GET, jsonObj, SKILL_LIMIT } from "./routes-data-lib.mjs";
+import { dataGetRoutes } from "./routes-data-ref.mjs";
+export * from "./routes-data-lib.mjs";
+export { dataGetRoutes };
 
-async function json(file, fallback) {
-  try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }
-}
 // latest buff alert for the overlay window (in memory: it only matters for the next few seconds)
 let overlayAlert = null, overlayAlertSeq = 0;
 // Maple Watch start key (in memory): which key is armed, and the latest press MWatch saw
@@ -34,74 +37,7 @@ function broadcast(who, event, data) {
   const line = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of buffClients) if (c.who === who) { try { c.res.write(line); } catch { buffClients.delete(c); } }
 }
-async function writeJson(file, value) {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file + ".tmp", JSON.stringify(value, null, 1) + "\n", "utf8");
-  await rename(file + ".tmp", file);
-}
 
-export async function loadScans(dataRoot) {
-  const root = join(dataRoot, "cozy-markets", "items");
-  const out = [];
-  let ids = [];
-  try { ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return out; }
-  for (const id of ids) {
-    const files = (await readdir(join(root, id))).filter((f) => f.endsWith(".json")).sort();
-    if (!files.length) continue;
-    out.push({ item_id: Number(id), record: JSON.parse(await readFile(join(root, id, files[files.length - 1]), "utf8")) });
-  }
-  return out;
-}
-
-async function loadCards(dataRoot) {
-  const dir = join(dataRoot, "reference", "meowdb");
-  const map = new Map();
-  let files = [];
-  try { files = await readdir(dir); } catch { return map; }
-  for (const f of files.filter((x) => x.endsWith(".json"))) {
-    const card = JSON.parse(await readFile(join(dir, f), "utf8"));
-    if (card.item_id) map.set(Number(card.item_id), card);
-  }
-  return map;
-}
-
-// crate names that meowdb lists under another name
-export const NAME_ALIAS = { "White Bandage": "White Bandage (Alt)" };
-
-/** What a meowdb item card says about an item (category, type, level, class) fills what the hub has empty or marked "Other": the accurate place comes from meowdb. */
-import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
-import { releasedSkills } from "./lib/released.mjs";
-import { ownIcons } from "./lib/own-icons.mjs";
-import { memo as hubMemo } from "./lib/memo.mjs";
-import { statSync, readdirSync } from "node:fs";
-import { buffCatalog } from "./lib/buff-catalog.mjs";
-export function applyCard(db, card) {
-  const lvl = Number.isFinite(card.requirements?.level) ? card.requirements.level : null, job = card.requirements?.job ? String(card.requirements.job) : null;
-  db.prepare(`UPDATE items SET
-      site_category = CASE WHEN COALESCE(site_category, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_category END,
-      site_sub = CASE WHEN COALESCE(site_sub, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_sub END,
-      level = COALESCE(level, ?), job = COALESCE(job, ?), meowdb_id = COALESCE(meowdb_id, ?)
-    WHERE meowdb_id = ? OR LOWER(name) = LOWER(?)`).run(card.category || null, card.category || null, card.subtype || null, card.subtype || null, lvl, job, card.item_id, card.item_id, card.name || "");
-}
-
-/** The list of saved reference pages: read once, rebuilt when a page folder changes (or after 5 min). */
-export const referenceEntry = (DATA) => hubMemo.getAsync("reference", {
-  ttl: 300000,
-  version: () => { try { const base = join(DATA, "reference"); return readdirSync(base).map((site) => { try { return site + statSync(join(base, site, "pages")).mtimeMs; } catch { return site; } }).join("|"); } catch { return ""; } },
-}, async () => {
-  const out = [], base = join(DATA, "reference");
-  for (const site of await readdir(base).catch(() => [])) for (const f of await readdir(join(base, site, "pages")).catch(() => [])) {
-    if (!f.endsWith(".json")) continue;
-    const j = JSON.parse(await readFile(join(base, site, "pages", f), "utf8"));
-    out.push({ site, slug: f.replace(/[.]json$/, ""), url: j.url, title: j.title, captured_at: j.captured_at, headings: (j.headings || []).filter((h) => h.level <= 3).map((h) => h.text), chars: (j.text || "").length, sources: (j.sources || []).length });
-  }
-  return { pages: out };
-});
-
-/** Reference answers that only change when a capture or an extract is filed: the page keeps them a minute and may show an old copy while it checks. */
-const STATIC_GET = new Set(["/api/buffs", "/api/buffs/catalog", "/api/crafting", "/api/npc-shops", "/api/looks-catalog", "/api/looks-available", "/api/skills", "/api/crate-index", "/api/reference"]);
-const jsonObj = (key, msg) => (v) => (v && typeof v === "object" && !Array.isArray(v) && (key === "design" ? v.design && typeof v.design === "object" && !Array.isArray(v.design) : true) ? { ok: true, value: v } : { ok: false, error: msg });
-const SKILL_LIMIT = 2 * 1024 * 1024;
 /** Reference and design routes on the route table (size limit, body check and the generated API docs come with it). */
 export const dataRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/rules", summary: "The saved alert rules.", handler: async (req, res, c) => c.send(req, res, 200, await json(join(c.DATA, "rules", "rules.json"), { rules: [] })) })
@@ -126,210 +62,6 @@ export const dataRoutes = createRouteTable()
     await mkdir(join(c.DATA, "reference"), { recursive: true });
     await writeFile(join(c.DATA, "reference", "skills-catalog.json"), JSON.stringify(out, null, 1));
     c.send(req, res, 200, { ok: true, count: skills.length });
-  } });
-/** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
-export const dataGetRoutes = createRouteTable()
-  .add({ method: "GET", path: "/api/overlay/alert", summary: "Read /api/overlay/alert", handler: async (req, res, c) => {
-    const { send } = c;
-      return send(req, res, 200, overlayAlert ?? { id: 0, text: "", at: 0 });
-  } })
-  .add({ method: "GET", path: "/api/data-gaps", summary: "Read /api/data-gaps", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const scans = await loadScans(DATA);
-      const cat = await readCatalog(DATA);
-      const cards = await loadCards(DATA);
-      return send(req, res, 200, { gaps: dataGaps(cat.items, scans, cards), cards: cards.size });
-  } })
-  .add({ method: "GET", path: "/api/reference", summary: "Reference pages saved from other sites (formulas, classes, guides): the readable text of each page, its headings, and its scripts and styles.", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const e = await referenceEntry(DATA);
-      return send(req, res, 200, e.text, JSON_TYPE, e.pre);
-  } })
-  .add({ method: "GET", path: "/api/crates", summary: "Buffs (potions, food, blessings): effect, duration, which buffs share a slot (cannot be used together), where to buy and who drops it, with inactive entries kept (areas or sources that do not exist in", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "crates.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no cash shop sales yet: open the nexon.com/maplestory news pages with the extension" });
-  } })
-  .add({ method: "GET", path: "/api/crafting/ingredients", summary: "Read /api/crafting/ingredients", handler: async (req, res, c) => {
-    const { send, DATA, db } = c;
-      const j = await json(join(DATA, "reference", "crafting.json"), null);
-      if (!j) return send(req, res, 404, { error: "no crafting data yet" });
-      const names = [...new Set(j.recipes.flatMap((r) => r.ingredients.map((i) => i.name)))];
-      const rows = names.map((n) => { const it = db.prepare("SELECT id, usual FROM items WHERE LOWER(name) = LOWER(?) ORDER BY (usual IS NOT NULL) DESC LIMIT 1").get(n); return { name: n, id: it?.id ?? null, usual: it?.usual ?? null }; });
-      return send(req, res, 200, { ingredients: rows, priced: rows.filter((x) => x.usual != null).length, total: rows.length });
-  } })
-  .add({ method: "GET", path: "/api/coverage-of", summary: "What the hub holds, per kind of item and per source: icons, names, current prices (cozy.markets, meso.watch), listings, sales, long history (meowdb), and when each was last seen.", handler: async (req, res, c) => {
-    const { send, db } = c;
-      const sp = new URL(req.url, "http://x").searchParams, grp = sp.get("grp") || "", byTop = sp.get("by") === "top";
-      const where = byTop ? "COALESCE(NULLIF(i.site_category, ''), 'Other') = ?" : "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ?";
-      const r = db.prepare(`SELECT COUNT(*) AS items,
-          SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
-          SUM(CASE WHEN COALESCE(i.site_sub,'') NOT IN ('','Other') THEN 1 ELSE 0 END) AS has_type,
-          SUM(CASE WHEN i.level IS NOT NULL THEN 1 ELSE 0 END) AS has_level,
-          SUM(CASE WHEN i.job IS NOT NULL AND i.job <> '' THEN 1 ELSE 0 END) AS has_job,
-          SUM(CASE WHEN i.game_id IS NOT NULL THEN 1 ELSE 0 END) AS has_game_id,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) THEN 1 ELSE 0 END) AS has_card,
-          SUM(CASE WHEN i.meowdb_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other')) THEN 1 ELSE 0 END) AS fillable
-        FROM items i WHERE ${where}`).get(grp);
-      const fields = ["icons", "has_type", "has_level", "has_job", "has_game_id", "has_card"];
-      const pct = r.items ? Math.round((fields.reduce((t, k) => t + (r[k] || 0), 0) / (fields.length * r.items)) * 100) : 0;
-      return send(req, res, 200, { grp, ...r, pct });
-  } })
-  .add({ method: "GET", path: "/api/coverage", summary: "Read /api/coverage", handler: async (req, res, c) => {
-    const { send, db } = c;
-      const ce = hubMemo.get("coverage", { ttl: 30000, volatile: ["updated"] }, () => {
-      const rows = db.prepare(`SELECT COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') AS grp, i.site_category AS cat,
-          COUNT(*) AS items,
-          SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
-          SUM(CASE WHEN i.meowdb_id IS NOT NULL THEN 1 ELSE 0 END) AS meowdb_page,
-          SUM(CASE WHEN i.level IS NOT NULL THEN 1 ELSE 0 END) AS has_level,
-          SUM(CASE WHEN i.job IS NOT NULL AND i.job <> '' THEN 1 ELSE 0 END) AS has_job,
-          SUM(CASE WHEN i.game_id IS NOT NULL THEN 1 ELSE 0 END) AS has_game_id,
-          SUM(CASE WHEN COALESCE(i.site_sub,'') NOT IN ('','Other') THEN 1 ELSE 0 END) AS has_type,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) THEN 1 ELSE 0 END) AS has_card,
-          SUM(CASE WHEN i.usual IS NOT NULL THEN 1 ELSE 0 END) AS has_price,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') THEN 1 ELSE 0 END) AS history,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets') THEN 1 ELSE 0 END) AS cozy_price,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch') THEN 1 ELSE 0 END) AS meso_price,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM scans s WHERE s.item_id = i.id) THEN 1 ELSE 0 END) AS listings,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM sales y WHERE y.item_id = i.id) THEN 1 ELSE 0 END) AS sales,
-          MAX((SELECT MAX(captured_at) FROM scans s WHERE s.item_id = i.id)) AS last_listings,
-          MAX((SELECT MAX(captured_at) FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets')) AS last_cozy,
-          MAX((SELECT MAX(captured_at) FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch')) AS last_meso,
-          MAX((SELECT MAX(day) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb')) AS last_history
-        FROM items i GROUP BY grp ORDER BY items DESC`).all();
-      const one = (q) => db.prepare(q).get();
-      const sources = [
-        { source: "cozy.markets", what: "current prices, listings, sales", last: one("SELECT MAX(captured_at) AS t FROM price_points WHERE source = 'cozy.markets'")?.t, rows: one("SELECT COUNT(*) AS n FROM price_points WHERE source = 'cozy.markets'")?.n },
-        { source: "meso.watch", what: "current prices (table you open)", last: one("SELECT MAX(captured_at) AS t FROM price_points WHERE source = 'meso.watch'")?.t, rows: one("SELECT COUNT(*) AS n FROM price_points WHERE source = 'meso.watch'")?.n },
-        { source: "meowdb.com", what: "long price history, item cards", last: one("SELECT MAX(captured_at) AS t FROM daily_prices WHERE source = 'meowdb'")?.t, rows: one("SELECT COUNT(*) AS n FROM daily_prices WHERE source = 'meowdb'")?.n },
-        { source: "sales", what: "individual sales (cozy.markets)", last: one("SELECT MAX(captured_at) AS t FROM sales")?.t, rows: one("SELECT COUNT(*) AS n FROM sales")?.n },
-        { source: "listings", what: "shop listings per scan", last: one("SELECT MAX(captured_at) AS t FROM scans")?.t, rows: one("SELECT COUNT(*) AS n FROM listings")?.n },
-      ];
-      return { updated: new Date().toISOString(), groups: rows, sources, totals: one("SELECT COUNT(*) AS items FROM items") };
-      });
-      return send(req, res, 200, ce.text, JSON_TYPE, ce.pre);
-  } })
-  .add({ method: "GET", path: "/api/gap-ids", summary: "One cell of the coverage table: the items of one kind that miss one field, with the ids each source needs.   /api/gap-ids?grp=Gloves&field=icons   (grp 'All items' = every kind)", handler: async (req, res, c) => {
-    const { send, db } = c;
-      const sp = new URL(req.url, "http://x").searchParams, grp = sp.get("grp") || "", field = sp.get("field") || "";
-      const MISSING = {
-        icons: "i.icon_url IS NULL OR i.icon_url = ''", meowdb_page: "i.meowdb_id IS NULL", has_level: "i.level IS NULL", has_job: "i.job IS NULL OR i.job = ''", has_game_id: "i.game_id IS NULL",
-        has_type: "COALESCE(i.site_sub,'') IN ('','Other')", has_card: "NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id)",
-        history: "NOT EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb')",
-        cozy_price: "NOT EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets')",
-        meso_price: "NOT EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch')",
-        listings: "NOT EXISTS (SELECT 1 FROM scans s WHERE s.item_id = i.id)", sales: "NOT EXISTS (SELECT 1 FROM sales y WHERE y.item_id = i.id)",
-      };
-      if (!MISSING[field]) return send(req, res, 400, { error: "unknown field" });
-      const all = !grp || grp === "All items";
-      const rows = db.prepare(`SELECT i.id, i.meowdb_id, i.game_id FROM items i WHERE (${MISSING[field]}) ${all ? "" : "AND COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ?"}`).all(...(all ? [] : [grp]));
-      return send(req, res, 200, { grp, field, total: rows.length, ids: rows.map((r) => r.id), meowdb_ids: rows.map((r) => r.meowdb_id).filter((x) => x != null), game_ids: rows.map((r) => r.game_id).filter((x) => x != null) });
-  } })
-  .add({ method: "GET", path: "/api/scan-plan", summary: "What to scan: scrolls or equipment picked by category, class, level, stat and scroll tier, with what the hub already holds for each item.   /api/scan-plan?scope=scrolls|equips&subs=Claw,Gloves&stats=c", handler: async (req, res, c) => {
-    const { send, db } = c;
-      const sp = new URL(req.url, "http://x").searchParams, list = (k) => String(sp.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
-      if (sp.get("grp")) {   // the items of one kind (a row of the coverage table) that miss a card, icon, level, class or type
-        const grp = sp.get("grp"), byTop = sp.get("by") === "top", rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE ${byTop ? "COALESCE(NULLIF(i.site_category, ''), 'Other')" : "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other')"} = ? AND i.meowdb_id IS NOT NULL
-            AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other'))`).all(grp);
-        return send(req, res, 200, { grp, total: rows.length, meowdb_ids: rows.map((r) => r.meowdb_id) });
-      }
-      if (sp.get("gap") === "listings") {   // the last scan saved no listings while the market page counted 3+ listed: scan again
-        const rows = db.prepare(`WITH ls AS (SELECT item_id, MAX(captured_at) at FROM scans GROUP BY item_id),
-          sn AS (SELECT item_id, listed, captured_at FROM market_snapshots m WHERE captured_at = (SELECT MAX(captured_at) FROM market_snapshots WHERE item_id = m.item_id))
-          SELECT i.id, i.name, i.game_id, sn.listed, sn.captured_at AS snapshot_at, ls.at AS last_scan FROM ls JOIN scans s ON s.item_id = ls.item_id AND s.captured_at = ls.at
-          JOIN sn ON sn.item_id = ls.item_id JOIN items i ON i.id = ls.item_id
-          WHERE sn.listed >= 3 AND NOT EXISTS (SELECT 1 FROM listings l WHERE l.scan_id = s.id) ORDER BY sn.listed DESC`).all();
-        return send(req, res, 200, { gap: "listings", total: rows.length, items: rows });
-      }
-      const scope = sp.get("scope") === "equips" ? "equips" : "scrolls";
-      const STAT_NAME = { watk: ["Attack Scroll"], matk: ["Magic Attack"], critRate: ["Crit. Rate"], critDmg: ["Crit. Damage"], luk: [" LUK"], dex: [" DEX"], str: [" STR"], int: [" INT"], acc: ["Accuracy"], avoid: ["Evasion"], speed: [" Speed"], jump: [" Jump"], hp: [" HP"], mp: [" MP"], wdef: [" DEF", "Def."] };
-      const where = [], args = [];
-      if (scope === "scrolls") {
-        where.push("(i.site_category = 'Scroll' OR i.site_sub IN ('Scroll'))");
-        const subs = list("subs");   // slot words: Claw, Gloves, Cape, Earring, Hat, Shoes, Bow, ... matched against the scroll name
-        if (subs.length) { where.push("(" + subs.map(() => "LOWER(i.name) LIKE ?").join(" OR ") + ")"); for (const x of subs) args.push(x.toLowerCase() + " %"); }
-        const stats = list("stats").flatMap((k) => STAT_NAME[k] || []);
-        if (stats.length) { where.push("(" + stats.map(() => "i.name LIKE ?").join(" OR ") + ")"); for (const x of stats) args.push("%" + x + "%"); }
-        const tiers = list("tiers"); if (tiers.length) { where.push("(" + tiers.map(() => "i.name LIKE ?").join(" OR ") + ")"); for (const t of tiers) args.push("%: " + t + "%"); }
-      } else {
-        where.push("i.site_category = 'Equip'");
-        // cash equips (meowdb: "Cash Equip / …") have no upgrade slots: never scanned for scrolling
-        where.push("NOT EXISTS (SELECT 1 FROM item_stats cs WHERE cs.name_key = LOWER(i.name) AND cs.stat = 'category_meowdb' AND cs.raw LIKE 'Cash%')");
-        const subs = list("subs"); if (subs.length) { where.push("i.site_sub IN (" + subs.map(() => "?").join(",") + ")"); args.push(...subs); }
-        const job = sp.get("job"); if (job && job !== "all") { where.push("(i.job = ? OR i.job = 'Any' OR i.job IS NULL)"); args.push(job); }
-        if (Number(sp.get("lvMin")) > 0) { where.push("i.level >= ?"); args.push(Number(sp.get("lvMin"))); }
-        if (Number(sp.get("lvMax")) > 0) { where.push("i.level <= ?"); args.push(Number(sp.get("lvMax"))); }
-      }
-      const rows = db.prepare(`SELECT i.id, i.name, i.site_sub AS sub, i.level, i.job, i.meowdb_id, i.game_id,
-          (SELECT COUNT(*) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') AS history_days,
-          (SELECT MAX(captured_at) FROM scans s WHERE s.item_id = i.id) AS last_scan,
-          (SELECT COUNT(*) FROM sales x WHERE x.item_id = i.id) AS sales
-        FROM items i WHERE ${where.join(" AND ")} ORDER BY i.site_sub, i.level, i.name LIMIT 3000`).all(...args);
-      const day = Date.now() - 24 * 3600e3;
-      return send(req, res, 200, { scope, total: rows.length, no_history: rows.filter((r) => !r.history_days).length, no_meowdb_page: rows.filter((r) => !r.meowdb_id).length, never_scanned: rows.filter((r) => !r.last_scan).length, no_game_id: rows.filter((r) => !r.game_id).length, scan_stale: rows.filter((r) => !r.last_scan || Date.parse(r.last_scan) < day).length, items: rows });
-  } })
-  .add({ method: "GET", path: "/api/looks-catalog", summary: "Read /api/looks-catalog", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "looks-catalog.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no appearance catalogue yet: open msclassicfashion.com/en/discoveries with the extension" });
-  } })
-  .add({ method: "GET", path: "/api/looks-available", summary: "Read /api/looks-available", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "looks-available.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no hair and face lists yet: open msclassicfashion.com/en/beauty with the extension" });
-  } })
-  .add({ method: "GET", path: "/api/crate-index", summary: "Read /api/crate-index", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "crate-index.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no crate index yet" });
-  } })
-  .add({ method: "GET", path: "/api/crafting", summary: "Read /api/crafting", handler: async (req, res, c) => {
-    const { send, DATA, db } = c;
-      const j = await json(join(DATA, "reference", "crafting.json"), null);
-      if (j) { const { cleanRecipe } = await import("./lib/crafting.mjs"); j.recipes = (j.recipes || []).map(cleanRecipe); }
-      if (j && db) {
-        const memo = new Map(), look = (n) => { if (memo.has(n)) return memo.get(n); const f = findItem(db, n); const r = f ? db.prepare("SELECT id, icon_url, usual FROM items WHERE id = ?").get(f.id) : null; const v = r ? { id: r.id, icon_url: r.icon_url, usual: r.usual } : null; memo.set(n, v); return v; };
-        for (const r of j.recipes || []) { const o = look(r.name); if (o) { r.item_id = o.id; r.icon_url = o.icon_url; r.usual = o.usual; } for (const g of r.ingredients || []) { const i = look(g.name); if (i) { g.item_id = i.id; g.icon_url = i.icon_url; g.usual = i.usual; } } }
-        // Names with no items row or no icon: use the name cache, and fill it in the background for next time.
-        const { iconByName, resolveNames } = await import("./lib/icons.mjs");
-        const missing = [];
-        for (const r of j.recipes || []) for (const x of [r, ...(r.ingredients || [])]) { if (x.icon_url) continue; const u = iconByName(DATA, x.name); if (u) x.icon_url = u; else if (u === undefined) missing.push(x.name); }
-        if (missing.length) resolveNames(DATA, missing).catch(() => {});
-      }
-      return send(req, res, j ? 200 : 404, j || { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded" });
-  } })
-  .add({ method: "GET", path: "/api/npc-shops", summary: "Read /api/npc-shops", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "npc-shops.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs" });
-  } })
-  .add({ method: "GET", path: "/api/buffs", summary: "Read /api/buffs", handler: async (req, res, c) => {
-    const { send, DATA, db } = c;
-      const EFFECT = { attack_power: { stat: "ap", label: "Attack power" }, m_atk: { stat: "matk", label: "Magic attack" }, acc: { stat: "acc", label: "Accuracy" }, avoid: { stat: "avoid", label: "Avoidability" }, speed: { stat: "speed", label: "Speed" }, jump: { stat: "jump", label: "Jump" }, crit: { stat: "critRate", label: "Critical rate", pct: true }, cdmg: { stat: "critDmg", label: "Critical damage", pct: true }, w_atk: { stat: "watk", label: "Weapon attack" }, w_def: { stat: "wdef", label: "Weapon defense" }, m_def: { stat: "mdef", label: "Magic defense" } };
-      const be = await hubMemo.getAsync("buffs", { ttl: 60000 }, async () => {
-      const out = [];
-      // old captures kept the page's escapes (Drake&#x27;s Meat): decoded here, so the same item from the game files is not listed a second time
-      const unesc = (s) => (typeof s === "string" ? s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : s);
-      for (const r of db.prepare("SELECT item_id, json FROM cards").all()) {
-        const c = JSON.parse(r.json); c.name = unesc(c.name); c.description = unesc(c.description);
-        if (!c.stats?.duration) continue;
-        const item = db.prepare("SELECT id, name, usual, icon_url, game_id FROM items WHERE LOWER(name) = LOWER(?) OR id = ? ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 1").get(c.name, c.item_id, c.name) || {};
-        const effects = Object.entries(c.stats).filter(([k]) => EFFECT[k]).map(([k, v]) => ({ key: k, ...EFFECT[k], value: v.value }));
-        out.push({ id: item.id ?? c.item_id, meowdb_id: c.item_id, name: c.name, category: c.category, subtype: c.subtype, description: c.description ?? null, effects, duration_min: c.stats.duration.value, npc_sell_back: c.stats.npc_sell_back_per_unit?.value ?? null, max_per_stack: c.stats.max_per_stack?.value ?? null, tradeable: (c.tags || []).some((t) => /tradeable/i.test(t)),
-          slot: c.stacking?.slot ?? null, conflicts_with: c.stacking?.same_slot ?? [], stacking_rule: c.stacking?.rule ?? null, buy: c.buy || [], drops: c.drops || [], price: item.usual ?? null, icon_url: item.icon_url ?? c.icon_url ?? null,
-          links: { cozy: `https://cozy.markets/items/${item.id ?? c.item_id}`, meowdb: `https://meowdb.com/msclassic/item-db/${c.item_id}` }, source: "meowdb.com + cozy.markets" });
-      }
-      // every buff item the game files have a length for (Maplemas Ham, the roasted foods ...) that meowdb has no card for
-      const seen = new Set(out.map((x) => x.name.toLowerCase()));
-      for (const e of (await buffCatalog(DATA)).items) {
-        if (seen.has(e.name.toLowerCase())) continue;
-        out.push({ id: e.id, meowdb_id: null, game_id: e.id, name: e.name, category: "Use", subtype: "Buff", description: e.description || null, effects: e.effects, duration_min: Math.round((e.timeSec / 60) * 100) / 100, npc_sell_back: null, max_per_stack: null,
-          tradeable: null, slot: null, conflicts_with: [], stacking_rule: null, buy: [], drops: [], price: null, icon_url: `/data/icons/game/${e.id}.png`, links: {}, source: "game files" });
-      }
-      return ownIcons({ buffs: out.sort((a, b) => a.name.localeCompare(b.name)) });
-      });
-      return send(req, res, 200, be.text, JSON_TYPE, be.pre);
   } });
 /** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
 export const dataPostRoutes = createRouteTable()
@@ -510,8 +242,11 @@ export const dataMoreRoutes = createRouteTable()
       buffCmd = { id: buffCmd.id + 1, cmd, i: Number.isInteger(body.i) ? body.i : null, at: Date.now() };
       broadcast("page", "command", buffCmd);
       return send(req, res, 200, { ok: true, ...buffCmd });
+  } })
+  .add({ method: "GET", path: "/api/overlay/alert", summary: "Read /api/overlay/alert", handler: async (req, res, c) => {
+    const { send } = c;
+      return send(req, res, 200, overlayAlert ?? { id: 0, text: "", at: 0 });
   } });
-const JSON_TYPE = "application/json; charset=utf-8";
 export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
   // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
   const send = (rq, rs, status, body, type, pre) => {
@@ -639,3 +374,4 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }
   return null;
 }
+
