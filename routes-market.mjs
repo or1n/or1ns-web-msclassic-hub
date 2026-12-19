@@ -142,9 +142,47 @@ export const marketRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/external-ids", summary: "Ids other sites use per source: ?source=, ?q=, ?limit= (up to 5000).", handler: (req, res, c) => { const q = c.url.searchParams; c.send(req, res, 200, { rows: externalIds(c.db, { source: q.get("source") || undefined, q: q.get("q") || undefined, limit: Math.min(5000, Number(q.get("limit")) || 500) }) }); } })
   .add({ method: "GET", path: "/api/overview", summary: "Overview counts.", handler: (req, res, c) => c.send(req, res, 200, overview(c.db)) });
 
+/** Write routes on the route table: each has a size limit and a body check, so the handler gets a body of the right shape. */
+const isObj = (/** @type {any} */ v) => v && typeof v === "object" && !Array.isArray(v);
+export const marketWriteRoutes = createRouteTable()
+  .add({ method: "POST", path: "/api/listing-flags", summary: "Flag or restore one listing: { item_id, sig, restore?, price?, reason?, detail? }.", limit: 256 * 1024,
+    body: (/** @type {any} */ v) => (isObj(v) && Number.isInteger(Number(v.item_id)) && v.sig ? { ok: true, value: v } : { ok: false, error: "item_id and sig required" }),
+    handler: (req, res, c) => {
+      const b = /** @type {any} */ (c.body);
+      if (b.restore) restoreListing(c.db, Number(b.item_id), String(b.sig));
+      else if (knownItemId(c.db, b.item_id) == null) { skipUnknown("listing-flags"); return c.send(req, res, 200, { ok: true, skipped: "unknown item" }); }
+      else flagListing(c.db, { item_id: knownItemId(c.db, b.item_id), sig: String(b.sig), price: b.price, reason: b.reason, detail: b.detail });
+      c.send(req, res, 200, { ok: true });
+    } })
+  .add({ method: "POST", path: "/api/ext-log", summary: "The extension's log lines: { lines: [{ msg, ... }] } (up to 2000), appended to data/logs/extension-<day>.jsonl.", limit: 4 * 1024 * 1024,
+    body: (/** @type {any} */ v) => (isObj(v) && Array.isArray(v.lines) && v.lines.length ? { ok: true, value: v } : { ok: false, error: "lines required" }),
+    handler: async (req, res, c) => {
+      const { appendFile, mkdir } = await import("node:fs/promises");
+      const lines = /** @type {any} */ (c.body).lines.slice(0, 2000);
+      const dir = new URL("../../../data/logs/", import.meta.url); await mkdir(dir, { recursive: true });
+      const day = new Date().toISOString().slice(0, 10);
+      await appendFile(new URL(`extension-${day}.jsonl`, dir), lines.map((/** @type {any} */ l) => JSON.stringify({ ...l, msg: String(l.msg ?? "").slice(0, 4000) })).join("\n") + "\n");
+      c.send(req, res, 200, { ok: true, n: lines.length });
+    } })
+  .add({ method: "POST", path: "/api/rate-limits", summary: "Record a rate limit a site answered with: { host, path?, wait_ms?, at? }.", limit: 4096,
+    body: (/** @type {any} */ v) => (isObj(v) && typeof v.host === "string" ? { ok: true, value: v } : { ok: false, error: "host required" }),
+    handler: (req, res, c) => {
+      const b = /** @type {any} */ (c.body);
+      c.db.prepare("INSERT INTO rate_limits (host, path, wait_ms, at) VALUES (?, ?, ?, ?)").run(b.host.slice(0, 80), String(b.path || "").slice(0, 200), Number(b.wait_ms) || null, b.at || new Date().toISOString());
+      c.send(req, res, 200, { ok: true });
+    } })
+  .add({ method: "POST", path: "/api/external-ids", summary: "Ids another site uses for our items: { source, rows: [{ id, ... }] } (up to 100000 rows).", limit: 16 * 1024 * 1024,
+    body: (/** @type {any} */ v) => (isObj(v) && /^[a-z0-9.-]{3,40}$/.test(v.source || "") && Array.isArray(v.rows) ? { ok: true, value: v } : { ok: false, error: "source and rows[] required" }),
+    handler: (req, res, c) => {
+      const body = /** @type {any} */ (c.body);
+      const rows = body.rows.filter((/** @type {any} */ x) => x && x.id != null).slice(0, 100000);
+      c.send(req, res, 200, { ok: true, saved: saveExternalIds(c.db, body.source, rows) });
+    } });
+
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
   const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
   if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await marketWriteRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
 
   // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
   if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
@@ -423,14 +461,6 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { item, scan, listings: kept, removed });
   }
   // Mark a listing unavailable (gone, sold, fake) or bring it back.
-  if (req.method === "POST" && p === "/api/listing-flags") {
-    const b = await json();
-    if (!b || !Number.isInteger(Number(b.item_id)) || !b.sig) return send(req, res, 400, { error: "item_id and sig required" });
-    if (b.restore) restoreListing(db, Number(b.item_id), String(b.sig));
-    else if (knownItemId(db, b.item_id) == null) { skipUnknown("listing-flags"); return send(req, res, 200, { ok: true, skipped: "unknown item" }); }
-    else flagListing(db, { item_id: knownItemId(db, b.item_id), sig: String(b.sig), price: b.price, reason: b.reason, detail: b.detail });
-    return send(req, res, 200, { ok: true });
-  }
   // Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.
   if (req.method === "POST" && p === "/api/sales") {
     const b = await json();
@@ -571,29 +601,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   // Everything the extension logs (every request with its status, time and headers, every step, error and pace change), one JSON
   // line each in web-apps/data/logs/extension-YYYY-MM-DD.jsonl, to read when working on it.
-  if (req.method === "POST" && p === "/api/ext-log") {
-    const { appendFile, mkdir } = await import("node:fs/promises");
-    const b = await json(); const lines = Array.isArray(b?.lines) ? b.lines.slice(0, 2000) : [];
-    if (!lines.length) return send(req, res, 400, { error: "lines required" });
-    const dir = new URL("../../../data/logs/", import.meta.url); await mkdir(dir, { recursive: true });
-    const day = new Date().toISOString().slice(0, 10);
-    await appendFile(new URL(`extension-${day}.jsonl`, dir), lines.map((l) => JSON.stringify({ ...l, msg: String(l.msg ?? "").slice(0, 4000) })).join("\n") + "\n");
-    return send(req, res, 200, { ok: true, n: lines.length });
-  }
   // Sites that told us to slow down (HTTP 429): kept so the apps can show a notice.
-  if (req.method === "POST" && p === "/api/rate-limits") {
-    const b = await json();
-    if (!b || typeof b.host !== "string") return send(req, res, 400, { error: "host required" });
-    db.prepare("INSERT INTO rate_limits (host, path, wait_ms, at) VALUES (?, ?, ?, ?)").run(b.host.slice(0, 80), String(b.path || "").slice(0, 200), Number(b.wait_ms) || null, b.at || new Date().toISOString());
-    return send(req, res, 200, { ok: true });
-  }
   // Ids from other sites, per source (game ids from kerning.gg / msclassicfashion.com ...).
-  if (req.method === "POST" && p === "/api/external-ids") {
-    const body = await json();
-    if (!body || !/^[a-z0-9.-]{3,40}$/.test(body.source || "") || !Array.isArray(body.rows)) return send(req, res, 400, { error: "source and rows[] required" });
-    const rows = body.rows.filter((x) => x && x.id != null).slice(0, 100000);
-    return send(req, res, 200, { ok: true, saved: saveExternalIds(db, body.source, rows) });
-  }
 
   return null;
 }
