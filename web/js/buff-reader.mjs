@@ -1,5 +1,6 @@
 import { initShell } from "/shared/js/shell.mjs";
-import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
+import { html, nothing, draw, fresh, sty } from "/shared/js/view.mjs";
+import { adoptCss } from "/shared/js/css-sheet.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { enableCollapse, openSection } from "/shared/js/collapse.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
@@ -1131,7 +1132,7 @@ async function testIcon(i) {
   const k = prev.width / NW; pctx.strokeStyle = h.s >= MATCH ? "#3fb97a" : "#e5484d"; pctx.lineWidth = 2; pctx.strokeRect(h.x * k, h.y * k, tpls[0].w * k, tpls[0].w * k);
   $("tplHead").textContent = `${b.name}: best match ${Math.round(h.s * 100)}% ${h.s >= MATCH ? "(found, box on the preview)" : "(not found: is it on screen?)"} · icon ${tpls[0].w / HALF} px now (recorded ${b.px} px) · folder ${b.session}`;
   fresh(tpls.map((tp, n) => html`<label class=${"rv" + (n === h.k && h.s >= MATCH ? "" : " off")}><img src=${tp.src} alt=""><span>${tp.f.replace(/^f\d+_/, "")}</span>
-    <input type="number" min="0" step="1" value=${Math.round(tp.left)} data-tpl=${n} style="width:4.5rem" aria-label="Seconds left on this frame"> s left</label>`), $("tplGrid"));
+    <input type="number" min="0" step="1" value=${Math.round(tp.left)} data-tpl=${n} ${sty("width:4.5rem")} aria-label="Seconds left on this frame"> s left</label>`), $("tplGrid"));
   $("tplDlg").dataset.i = i; $("tplDlg").showModal();
 }
 const statusOf = {};
@@ -1160,7 +1161,7 @@ async function popOut() {
   if (!("documentPictureInPicture" in window)) { banner("Pop out needs Chrome 116 or newer"); return; }
   if (pip) { pip.focus?.(); return; }
   pip = await documentPictureInPicture.requestWindow({ width: 260, height: Math.min(480, 40 + preset().buffs.length * 34) });
-  const st = pip.document.createElement("style"); st.textContent = PIP_CSS; pip.document.head.append(st);
+  adoptCss(PIP_CSS, pip.document, pip);
   pip.document.title = "Buffs";
   pip.document.body.addEventListener("click", stopNags);   // a click on it stops the recast sound, like the banner
   pip.addEventListener("pagehide", () => { pip = null; });

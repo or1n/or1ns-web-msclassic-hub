@@ -6,7 +6,7 @@ import { initShell } from "/shared/js/shell.mjs";
 import { drawWikiNav } from "./wiki-nav.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { fmt, meso, ago, bindSort, nxPer1k } from "/shared/js/bento.mjs";
-import { html, nothing, live, draw, fresh } from "/shared/js/view.mjs";
+import { html, nothing, live, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { listingInfoView } from "/shared/js/listing-info.mjs";
@@ -99,7 +99,7 @@ const ITEM_COLS = [
 function drawTable() {
   const rowsNow = S.rows || [], n = rowsNow.length;
   // counts for the whole (sub)category come from the hub (filled in by fillGapButtons), not from the 100 rows loaded so far
-  const chips = PARAMS.map(([key, label]) => html`<span class="scan-chip" data-field=${key}><small>${label}</small><b>…</b><span class="scan-bar"><i style="width:0%"></i></span><small></small></span>`);
+  const chips = PARAMS.map(([key, label]) => html`<span class="scan-chip" data-field=${key}><small>${label}</small><b>…</b><span class="scan-bar"><i ${sty("width:0%")}></i></span><small></small></span>`);
   const panel = n ? html`<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${S.top || "All items"}${S.sub ? " · " + S.sub : ""}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span></div><div class="scan-panel__params">${chips}</div>${gapBar({ top: S.top || null, sub: S.sub || null })}</div>` : nothing;
   // columns that do not hold for anything shown (a potion has no level or class) are left out
   const holds = (key) => !PARAMS.find((p) => p[0] === key) || rowsNow.some(PARAMS.find((p) => p[0] === key)[3]);
@@ -345,7 +345,7 @@ function scanPanel(title, rows, total, fields, missing = "") {
     if (!app) return nothing;
     const ok = rows.filter((r) => (!applies || applies(r)) && has(r)).length;
     const pct = Math.round((ok / app) * 100);
-    return html`<span class="scan-chip" title=${`${ok} of the ${app} rows that can have it`}><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i style=${`width:${pct}%`}></i></span><small>${fmt(ok)} of ${fmt(app)}</small></span>`;
+    return html`<span class="scan-chip" title=${`${ok} of the ${app} rows that can have it`}><small>${label}</small><b>${pct}%</b><span class="scan-bar"><i ${sty(`width:${pct}%`)}></i></span><small>${fmt(ok)} of ${fmt(app)}</small></span>`;
   });
   if (scoped && n) setTimeout(fillGapButtons, 0);
   return n ? html`<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${title}</b> <span class="muted small">${fmt(n)} of ${fmt(total ?? n)} rows</span> ${scoped ? nothing : missingBtn(missing)}</div><div class="scan-panel__params">${chips}</div>${scoped ? gapBar(missing) : nothing}</div>` : nothing;
@@ -423,7 +423,7 @@ async function renderUnavailable() {
     <p class="small muted">${fmt(total)} items are in the game files but nothing on record says they can be got: no market data, no drop, shop, recipe or crate, and they are not cash shop items. ${fmt(hidden)} are hidden in the apps (unavailable equipment, GM and test items); the rest only show here. The rule can be wrong: press "It is available" and the item comes back.</p>
     <div class="pool-filters__row">${chip("All categories", !UN.category, "cat", "")}${cats.map((c) => chip(`${c} (${fmt(d.summary.filter((x) => x.category === c).reduce((a, x) => a + x.count, 0))})`, UN.category === c, "cat", c))}</div>
     ${subs.length ? html`<div class="pool-filters__row"><span class="field__label">Sub-category</span>${chip("All", !UN.sub, "sub", "")}${subs.map((x) => chip(`${x.sub} (${x.count})`, UN.sub === x.sub, "sub", x.sub))}</div>` : nothing}
-    <div class="pool-filters__row">${chip("Hidden in the apps", UN.only === "hidden", "only", "hidden")}${chip("Only shown here", UN.only === "unverified", "only", "unverified")}<input type="search" class="input" data-un-q placeholder="Find by name" aria-label="Find an unavailable item" .value=${live(UN.q)} style="inline-size:16rem"></div>
+    <div class="pool-filters__row">${chip("Hidden in the apps", UN.only === "hidden", "only", "hidden")}${chip("Only shown here", UN.only === "unverified", "only", "unverified")}<input type="search" class="input" data-un-q placeholder="Find by name" aria-label="Find an unavailable item" .value=${live(UN.q)} ${sty("inline-size:16rem")}></div>
     ${tableView({ columns: cols, rows: d.items, sort: null, filters: false, rowKey: (r) => r.id, empty: "Nothing matches." })}`, { sub: `${fmt(d.total)} shown` }), host);
 }
 document.addEventListener("click", async (e) => {

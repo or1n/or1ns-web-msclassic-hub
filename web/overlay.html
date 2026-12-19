@@ -6,52 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="/shared/design/ui.css?v=1">
 <title>MSClassic Maple Watch · Alert design</title>
-<style>
-:root { --bg:#151718; --panel:#202325; --line:#3a4048; --fg:#e6e3de; --muted:#9aa2ae; --accent:#f0952e; --guide:#3ad1ff; }
-body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui,"Segoe UI",sans-serif; }
-main { max-width:72rem; margin:0 auto; padding:1rem; display:grid; gap:1rem; grid-template-columns:repeat(12, minmax(0, 1fr)); align-items:stretch; }
-main > * { grid-column:1 / -1; }
-/* wide: Text | {buff} {key} {icon} on one row, Effect | Position and animation on the next */
-@media (min-width:44rem) {
-  main > [aria-label="Text"] { grid-column:span 4; order:1; }
-  main > [aria-label="Parts"] { grid-column:span 8; order:2; }
-  main > [aria-label="Effect"] { grid-column:span 6; order:3; }
-  main > [aria-label="Position and animation"] { grid-column:span 6; order:4; }
-  main > [aria-label="Text"] ~ *:not(.card) { order:5; }
-  .parts { grid-template-columns:repeat(3, minmax(0, 1fr)); }
-}
-.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.75rem; display:grid; gap:.6rem; }
-.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap:.6rem; }
-label { display:grid; gap:.25rem; font-size:.85rem; color:var(--muted); }
-button, select, input { font:inherit; color:inherit; }
-input, select { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.3rem .5rem; min-width:0; }
-input[type=color] { padding:0; height:2.2rem; width:100%; }
-button { background:transparent; border:1px solid var(--line); border-radius:8px; padding:.4rem .8rem; cursor:pointer; }
-button.primary { background:var(--accent); border-color:var(--accent); color:#1a1206; font-weight:700; }
-.note { color:var(--muted); font-size:.85rem; margin:0; }
-.row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
-.tabs { display:flex; gap:.25rem; border-bottom:1px solid var(--line); }
-.tabs a { padding:.5rem 1rem; color:var(--muted); text-decoration:none; border-bottom:2px solid transparent; margin-bottom:-1px; }
-.tabs a[aria-current=page] { color:var(--fg); border-color:var(--accent); font-weight:600; }
-.stage { position:relative; width:100%; aspect-ratio:16/9; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b1017 center/cover no-repeat; touch-action:none; user-select:none; }
-.stage canvas { position:absolute; inset:0; width:100%; height:100%; }
-.stage.dragging { cursor:grabbing; }
-.hud { position:absolute; left:.5rem; top:.5rem; padding:.2rem .55rem; border-radius:6px; background:#000b; font-size:.8rem; opacity:0; transition:opacity .2s; pointer-events:none; }
-.hud.on { opacity:1; }
-.keys { display:grid; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr)); gap:.2rem .9rem; font-size:.82rem; color:var(--muted); }
-.keys b { color:var(--fg); font-weight:600; }
-.switch { display:inline-flex; gap:.4rem; align-items:center; font-size:.9rem; color:var(--fg); }
-.parts { display:grid; grid-template-columns:repeat(auto-fit,minmax(16rem,1fr)); gap:.6rem; }
-.part { border:1px solid var(--line); border-radius:8px; padding:.5rem; display:grid; gap:.4rem; }
-.part h3 { margin:0; font-size:.9rem; }
-.part .grid { grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); }
-html.embed .topbar, html.embed .tabs, html.embed #site-footer { display:none !important; }
-html.embed main { padding:0; max-width:none; width:100%; box-sizing:border-box; }
-html.embed .frame, html.embed body { display:block !important; grid-template-columns:none !important; width:100% !important; max-width:none !important; margin:0 !important; }
-html.embed body { background:transparent; }
-#picker { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; border:0; padding:0; }
-.chip { display:inline-block; padding:0 .35rem; border-radius:4px; background:#ffffff14; font-family:Consolas,monospace; color:var(--fg); }
-</style>
+<link rel="stylesheet" href="/shared/design/palette-overlay.css">
+<link rel="stylesheet" href="css/overlay.css">
 </head>
 <body>
 <div class="frame" data-nav="left">
@@ -78,7 +34,7 @@ html.embed body { background:transparent; }
       <label class="switch">Preview with <select id="pvBuff" aria-label="Buff shown in the preview"></select></label>
       <button type="button" id="undo" title="Ctrl+Z">Undo</button>
       <button type="button" id="redo" title="Ctrl+Y">Redo</button>
-      <span style="flex:1"></span>
+      <span class="grow"></span>
       <button type="button" id="reset">Reset</button>
       <button id="save" class="primary" type="button">Save design</button>
       <span class="note" id="msg" role="status"></span>

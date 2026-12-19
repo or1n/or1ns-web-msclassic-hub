@@ -1,6 +1,6 @@
 // UI gallery: every shared MapleStory component (buttons, tabs, window, gauge, checkbox, select, tooltip, sprite digits, scrollbar)
 // at a chosen scale. Sprites come from the private atlas, or the flat demo stand-ins on a public clone.
-import { html, render } from "/shared/js/view.mjs";
+import { html, render, sty } from "/shared/js/view.mjs";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { num } from "/shared/js/maple-num.mjs";
 
@@ -25,11 +25,11 @@ const draw = () => {
     </section>
     <section class="tile-surface stack">
       <h2>Window</h2>
-      <div class="ms-window" style="max-width: 24rem"><div class="ms-window__bar">Equipment</div><div class="ms-window__body">Frame from the game's own tooltip piece, title bar from the drag bar.</div></div>
+      <div class="ms-window" ${sty("max-width: 24rem")}><div class="ms-window__bar">Equipment</div><div class="ms-window__body">Frame from the game's own tooltip piece, title bar from the drag bar.</div></div>
     </section>
     <section class="tile-surface stack">
       <h2>Gauge (progress ${state.pct}%)</h2>
-      <div class="ms-gauge" style="max-width: 24rem" role="progressbar" aria-valuenow=${state.pct} aria-valuemin="0" aria-valuemax="100"><i style=${`--p:${state.pct}`}></i></div>
+      <div class="ms-gauge" ${sty("max-width: 24rem")} role="progressbar" aria-valuenow=${state.pct} aria-valuemin="0" aria-valuemax="100"><i ${sty(`--p:${state.pct}`)}></i></div>
       <input type="range" min="0" max="100" .value=${String(state.pct)} aria-label="Progress" @input=${(/** @type {Event} */ e) => { state.pct = Number(/** @type {HTMLInputElement} */ (e.target).value); draw(); }}>
     </section>
     <section class="tile-surface stack">
@@ -44,7 +44,7 @@ const draw = () => {
     </section>
     <section class="tile-surface stack">
       <h2>Scrollbar</h2>
-      <div style="height: 6rem; overflow: auto; max-width: 24rem">${Array.from({ length: 12 }, (_, i) => html`<p>Row ${i + 1}</p>`)}</div>
+      <div ${sty("height: 6rem; overflow: auto; max-width: 24rem")}>${Array.from({ length: 12 }, (_, i) => html`<p>Row ${i + 1}</p>`)}</div>
     </section>`, root);
 };
 await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "Shared MapleStory components, shown live." } });

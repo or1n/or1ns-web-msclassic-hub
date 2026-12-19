@@ -1,4 +1,4 @@
-import { html, svg, nothing, draw, ref } from "/shared/js/view.mjs";
+import { html, svg, nothing, draw, ref, sty } from "/shared/js/view.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
 import { createTracker, short, duration } from "/formulas/exp.mjs";
 import { createCapture, ticker } from "/hub/js/capture.mjs";
@@ -97,7 +97,7 @@ function bar(kind, name, cur, max, pct, font) {
   return html`<div class="bar bar--${kind}"><div class="bar__top"><span class="bar__name">${name}</span>
     ${S.sprites && fonts ? sprite(text, font, 2) : html`<span class="num">${max != null ? `${num(cur)} / ${num(max)}` : num(cur)}</span>`}
     <span class="num">${p.toFixed(max != null ? 0 : 2)}%</span></div>
-    <div class="bar__track" role="progressbar" aria-label=${name} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(p)}><div class="bar__fill" style="width:100%;transform:scaleX(${Math.min(1, p / 100)})"></div></div></div>`;
+    <div class="bar__track" role="progressbar" aria-label=${name} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(p)}><div class="bar__fill" ${sty(`width:100%;transform:scaleX(${Math.min(1, p / 100)})`)}></div></div></div>`;
 }
 function spark() {
   const a = S.series; if (a.length < 2) return html`<p class="note">The chart starts once EXP has changed.</p>`;

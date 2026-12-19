@@ -3,7 +3,7 @@ import { drawWikiNav } from "./wiki-nav.mjs";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { fmt } from "/shared/js/bento.mjs";
-import { html, draw as paint } from "/shared/js/view.mjs";
+import { html, draw as paint, sty } from "/shared/js/view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 
 /** @param {string} s @returns {any} */
@@ -66,7 +66,7 @@ function dyeView() {
   return html`<div class="nx-bar"><input id="nx-dq" type="search" placeholder="Search dyeable items" aria-label="Search dyeable items" .value=${S.dyeQ}>
     ${d ? html`<span class="muted small">${fmt(items.length)} shown of ${fmt(d.count ?? d.items.length)} · ${fmt(d.matched ?? 0)} matched to hub items${d.updated ? " · saved " + String(d.updated).slice(0, 10) : ""}${d.url ? "" : ""}</span>${d.url ? html` <a href=${d.url} target="_blank" rel="noopener noreferrer">Original post</a>` : ""}` : ""}</div>
     ${!d ? stateLine(S.busy ? "Loading dyeable list…" : EMPTY) : !items.length ? stateLine(d.items?.length ? "No dyeable item matches your search." : EMPTY)
-    : html`<ul class="nx-list">${items.slice(0, 1000).map((i) => html`<li class="nx-row" style="grid-template-columns:1fr">${i.item_id ? html`<span><a href="/hub/#items" title=${"Hub item " + i.item_id}>${i.name}</a><span class="nx-badge">in hub</span></span>` : html`<span>${i.name}</span>`}</li>`)}</ul>`}`;
+    : html`<ul class="nx-list">${items.slice(0, 1000).map((i) => html`<li class="nx-row" ${sty("grid-template-columns:1fr")}>${i.item_id ? html`<span><a href="/hub/#items" title=${"Hub item " + i.item_id}>${i.name}</a><span class="nx-badge">in hub</span></span>` : html`<span>${i.name}</span>`}</li>`)}</ul>`}`;
 }
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "unknown");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { dateStyle: "medium" }) : "?");
@@ -75,11 +75,11 @@ function versionView() {
   const g = S.gv; if (!g) return "";
   const m = g.maintenance || {}, ex = g.extract || {}, n = g.latest_news;
   return tile("Game version and maintenance", html`<ul class="nx-list">
-    <li class="nx-row" style="grid-template-columns:1fr"><span>Our extract: ${ex.version ? "v" + ex.version + " (inferred)" : "version unknown"}, build ${ex.build || "?"}, made ${when(ex.extracted_at)}</span></li>
-    <li class="nx-row" style="grid-template-columns:1fr"><span>Newest update: ${n ? html`${n.version ? "v" + n.version + ", " : ""}${day(n.date)}, ${n.title}` : "none saved"}</span></li>
-    <li class="nx-row" style="grid-template-columns:1fr"><span>${g.up_to_date === true ? "The game files are up to date." : g.up_to_date === false ? "The game files may be out of date." : "Cannot tell if the game files are up to date."} ${g.reason}</span></li>
-    <li class="nx-row" style="grid-template-columns:1fr"><span>${m.current ? "Maintenance is running now." : m.next ? html`Next maintenance (${m.next.kind}): ${when(m.next.start)} to ${when(m.next.end)}` : "No maintenance is scheduled in the saved posts."}</span></li>
-    ${(m.recent || []).slice(0, 6).map((r) => html`<li class="nx-row" style="grid-template-columns:1fr"><span>${day(r.start)} ${r.kind}${r.emergency ? " (emergency)" : ""}${r.scope === "cash-shop" ? ", Cash Shop only" : ""}: ${r.start ? when(r.start) : "time not read"}${r.end ? " to " + when(r.actual_end || r.end) : ""}${r.compensation_hours ? ", " + r.compensation_hours + " h Cash Shop extension" : ""}${r.version ? ", v" + r.version : ""}</span></li>`)}
+    <li class="nx-row" ${sty("grid-template-columns:1fr")}><span>Our extract: ${ex.version ? "v" + ex.version + " (inferred)" : "version unknown"}, build ${ex.build || "?"}, made ${when(ex.extracted_at)}</span></li>
+    <li class="nx-row" ${sty("grid-template-columns:1fr")}><span>Newest update: ${n ? html`${n.version ? "v" + n.version + ", " : ""}${day(n.date)}, ${n.title}` : "none saved"}</span></li>
+    <li class="nx-row" ${sty("grid-template-columns:1fr")}><span>${g.up_to_date === true ? "The game files are up to date." : g.up_to_date === false ? "The game files may be out of date." : "Cannot tell if the game files are up to date."} ${g.reason}</span></li>
+    <li class="nx-row" ${sty("grid-template-columns:1fr")}><span>${m.current ? "Maintenance is running now." : m.next ? html`Next maintenance (${m.next.kind}): ${when(m.next.start)} to ${when(m.next.end)}` : "No maintenance is scheduled in the saved posts."}</span></li>
+    ${(m.recent || []).slice(0, 6).map((r) => html`<li class="nx-row" ${sty("grid-template-columns:1fr")}><span>${day(r.start)} ${r.kind}${r.emergency ? " (emergency)" : ""}${r.scope === "cash-shop" ? ", Cash Shop only" : ""}: ${r.start ? when(r.start) : "time not read"}${r.end ? " to " + when(r.actual_end || r.end) : ""}${r.compensation_hours ? ", " + r.compensation_hours + " h Cash Shop extension" : ""}${r.version ? ", v" + r.version : ""}</span></li>`)}
   </ul>`, { sub: "Read from the saved Nexon posts and your game-file extract." });
 }
 const TABS = [["changes", "Changes"], ["posts", "Posts"], ["dyeable", "Dyeable"]];

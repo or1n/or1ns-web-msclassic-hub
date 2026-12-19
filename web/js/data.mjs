@@ -5,7 +5,7 @@ drawWikiNav(document.querySelector(".hub-tabs"), "scanning");
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub, hubPost, getNewData } from "/shared/js/hub.mjs";
 import { fmt, bindSort } from "/shared/js/bento.mjs";
-import { html, draw as paint } from "/shared/js/view.mjs";
+import { html, draw as paint, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { mountScanBuilder } from "/shared/js/scan-builder.mjs";
@@ -17,7 +17,7 @@ import { enableCollapse } from "/shared/js/collapse.mjs";
 const $ = (s, r = document) => r.querySelector(s);
 const HOURS = (iso) => (iso ? (Date.now() - Date.parse(iso)) / 3600e3 : null);
 const ageText = (iso) => { const h = HOURS(iso); if (h == null || !Number.isFinite(h)) return html`<span class="age--stale">never</span>`; const t = h < 1 ? Math.max(1, Math.round(h * 60)) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " d ago"; return html`<span class=${`age--${h <= 6 ? "fresh" : h <= 48 ? "aging" : "stale"}`}>${t}</span>`; };
-const cov = (n, total) => { const p = total ? Math.round((n / total) * 100) : 0; return html`<span class=${`cov ${p === 100 ? "cov--full" : p === 0 ? "cov--none" : ""}`} title=${`${fmt(n)} of ${fmt(total)}`}><span class="cov__bar"><i style=${`width:${p}%`}></i></span><span class="cov__n">${p}%</span></span>`; };
+const cov = (n, total) => { const p = total ? Math.round((n / total) * 100) : 0; return html`<span class=${`cov ${p === 100 ? "cov--full" : p === 0 ? "cov--none" : ""}`} title=${`${fmt(n)} of ${fmt(total)}`}><span class="cov__bar"><i ${sty(`width:${p}%`)}></i></span><span class="cov__n">${p}%</span></span>`; };
 const gap = (r, field) => { const bar = cov(r[field], r.items); return r[field] >= r.items ? bar : html`<button type="button" class="cov-btn" data-gap=${field} data-grp=${r.grp} title=${`Get the ${fmt(r.items - r[field])} missing`}>${bar}</button>`; };
 const aged = (bar, iso) => html`${bar}<br><span class="muted small">${ageText(iso)}</span>`;
 const FILL = new Map();   // the "Get missing" button of each kind of item while it works: { label, busy }
