@@ -23,31 +23,38 @@
 
 ### Screenshots
 
-| Screenshot (planned) | File | What it shows |
+| Screenshot | File | What it shows |
 | --- | --- | --- |
 | 01-items | `docs/screenshots/01-items.png` | Wiki: items with prices |
-| 02-data-health | `docs/screenshots/02-data-health.png` | Data health and coverage |
+| 02-data-health | `docs/screenshots/02-data-health.png` | Data health |
+| 03-backup | `docs/screenshots/03-backup.png` | Backup tile |
 | 03-maple-watch | `docs/screenshots/03-maple-watch.png` | Maple Watch page |
+| 04-buffs | `docs/screenshots/04-buffs.png` | Wiki: buffs |
+| 05-crates | `docs/screenshots/05-crates.png` | Wiki: crates |
+| 06-nexon-version | `docs/screenshots/06-nexon-version.png` | Nexon game version and maintenance |
+| 07-maple-watch-buffs | `docs/screenshots/07-maple-watch-buffs.png` | Maple Watch: buffs in a preset |
+| 08-maple-watch-vitals | `docs/screenshots/08-maple-watch-vitals.png` | Maple Watch: HP, MP and EXP |
+| 09-maple-watch-rules | `docs/screenshots/09-maple-watch-rules.png` | Maple Watch: rules |
+| 11-data-missing | `docs/screenshots/11-data-missing.png` | Data page: what is missing |
+| 12-data-scan | `docs/screenshots/12-data-scan.png` | Data page: scan a custom set |
 | 99-light | `docs/screenshots/99-light.png` | Light theme |
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
-Maple Watch page tabs: Watch, HP/MP/EXP, Rules, Map, Visual alert design.
 
-![Maple Watch: Watch](docs/screenshots/maple-watch-1-watch.png)
-![Maple Watch: HP, MP and EXP](docs/screenshots/maple-watch-2-vitals.png)
-![Maple Watch: Rules](docs/screenshots/maple-watch-3-rules.png)
-![Maple Watch: Map](docs/screenshots/maple-watch-4-map.png)
-![Maple Watch: Visual alert design](docs/screenshots/maple-watch-5-design.png)
+![01-items.png](docs/screenshots/01-items.png)
+![02-data-health.png](docs/screenshots/02-data-health.png)
+![03-backup.png](docs/screenshots/03-backup.png)
+![03-maple-watch.png](docs/screenshots/03-maple-watch.png)
+![04-buffs.png](docs/screenshots/04-buffs.png)
+![05-crates.png](docs/screenshots/05-crates.png)
+![06-nexon-version.png](docs/screenshots/06-nexon-version.png)
+![07-maple-watch-buffs.png](docs/screenshots/07-maple-watch-buffs.png)
+![08-maple-watch-vitals.png](docs/screenshots/08-maple-watch-vitals.png)
+![09-maple-watch-rules.png](docs/screenshots/09-maple-watch-rules.png)
+![11-data-missing.png](docs/screenshots/11-data-missing.png)
+![12-data-scan.png](docs/screenshots/12-data-scan.png)
+![99-light.png](docs/screenshots/99-light.png)
 
-![Items](docs/screenshots/01-items.png)
-![Data health](docs/screenshots/02-data-health.png)
-![Backup](docs/screenshots/03-backup.png)
-![Maple Watch, watched area (demo picture)](docs/screenshots/03-maple-watch.png)
-![UI gallery](docs/screenshots/gallery.png)
-![Settings](docs/screenshots/settings.png)
-![Light theme](docs/screenshots/99-light.png)
-
-<!-- showcase:end -->
 
 <!-- credits:begin -->
 ## Thanks and credits
