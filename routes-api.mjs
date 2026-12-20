@@ -17,6 +17,8 @@ import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
 import { trackerRoutes } from "./routes-trackers.mjs";
 import { sinRoutes } from "./routes-sin.mjs";
+import { scrollRoutes } from "./routes-scroll.mjs";
+import { tableRoutes } from "./routes-tables.mjs";
 import { ledgerRoutes } from "./routes-ledger.mjs";
 import { filterRoutes } from "./routes-filters.mjs";
 import { indexFor, searchIndex } from "./lib/search-index.mjs";
@@ -188,6 +190,8 @@ export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, wat
   if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch, extTokens })) return true;
   if (await trackerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await sinRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await scrollRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await tableRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await ledgerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await filterRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   return null;
