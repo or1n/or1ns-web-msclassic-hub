@@ -6,6 +6,7 @@ import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { html, render, fresh } from "/shared/js/view.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
 import { mathPanelView } from "/shared/js/math-logic.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
@@ -26,7 +27,7 @@ async function main() {
   fresh(tileView("Algorithms by app", html`${seg}<p id="app-sub" class="small muted"></p><div id="app-math"></div>`, { sub: "Written in hub/formulas (maths with tests) and hub/formulas/math (the text shown here and at the bottom of each app)." }), $("#page"));
   const show = async (k) => {
     const a = APPS.find((x) => x[0] === k), box = $("#app-math"); $("#app-sub").textContent = a[2]; render(html`<p class="muted small">Loading…</p>`, box);
-    try { render(await a[3](), box); } catch (e) { render(html`<p class="empty">Could not load: ${e.message}</p>`, box); }
+    try { render(await a[3](), box); } catch (e) { render(errorBanner({ message: "Could not load", error: e }), box); }
     document.querySelectorAll("[data-app]").forEach((b) => { const on = /** @type {any} */ (b).dataset.app === k; b.classList.toggle("is-active", on); b.setAttribute("aria-selected", String(on)); });
     try { history.replaceState(null, "", "#" + k); } catch { /* ignore */ }
   };

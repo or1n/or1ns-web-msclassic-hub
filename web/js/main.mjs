@@ -8,6 +8,7 @@ import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { fmt, meso, ago, bindSort, nxPer1k } from "/shared/js/bento.mjs";
 import { html, nothing, live, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { emptyState, errorBanner } from "/shared/js/data-states.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { listingInfoView } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
@@ -25,7 +26,8 @@ const icon = (i, cls = "") => (i.icon_url ? html`<img class=${cls} src=${iconSrc
 const named = (r, name = r.name) => html`<span class="icon-cell">${icon(r)}<b>${name}</b></span>`;
 const pill = (text, on) => html`<span class=${`pill ${on ? "pill--ok" : "pill--off"}`}>${text}</span>`;
 const advice = (r) => html`<span class=${`pill ${r.action === "buy" ? "pill--ok" : r.action === "sell" ? "pill--off" : ""}`} title=${`score ${r.score}/100`}>${r.action}</span>`;
-const empty = (t) => html`<p class="empty">${t}</p>`;
+const empty = (t) => emptyState({ kind: "none", what: "data", hint: t });
+const failed = (e, message, hint, onRetry) => html`${errorBanner({ message, error: e, onRetry })}${empty(hint)}`;
 
 const S = { open: new Set(["Equip"]), top: "Equip", sub: null, q: "", job: "", lvmin: "", lvmax: "", only: "", sort: "name", dir: "asc", offset: 0, limit: 100, rows: [], total: 0, tree: null };
 
@@ -290,7 +292,7 @@ async function renderBuffs() {
 // ---------- cash shop: crate runs with release dates, prices and every item with its rate ----------
 async function renderCrates() {
   const host = $("#view-crates");
-  let idx; try { idx = await get("/api/crate-index"); } catch { fresh(tile("Cash shop", empty("No cash shop data yet: open the nexon.com/maplestory sale and rates pages with the Chrome extension.")), host); return; }
+  let idx; try { idx = await get("/api/crate-index"); } catch (e) { fresh(tile("Cash shop", failed(e, "Could not read the cash shop", "Open the nexon.com/maplestory sale and rates pages with the Chrome extension to fill it.", renderCrates)), host); return; }
   const day = (d) => { if (!d) return "—"; const x = new Date(d.replace("~", "")); return `${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} '${String(x.getUTCFullYear()).slice(2)}`; };
   const sc = { key: "start", dir: 1 }, si = { key: "released", dir: 1 };
   const ccols = [
@@ -354,7 +356,7 @@ function scanPanel(title, rows, total, fields, missing = "") {
 // ---------- crafting recipes ----------
 async function renderCrafting() {
   const host = $("#view-crafting");
-  let d; try { d = await get("/api/crafting"); } catch { fresh(tile("Crafting", empty("No recipes yet: open meowdb.com/msclassic/crafting with every discipline expanded.")), host); return; }
+  let d; try { d = await get("/api/crafting"); } catch (e) { fresh(tile("Crafting", failed(e, "Could not read the recipes", "Open meowdb.com/msclassic/crafting with every discipline expanded to fill it.", renderCrafting)), host); return; }
   const st = { key: "level", dir: 1 }; let disc = "";
   const cols = [{ key: "name", label: "Recipe", cell: (r) => named(r) }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
     { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x, i) => html`${i ? html`<br>` : nothing}<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${x.name} ×${x.qty}</span>`), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => (r.cost != null ? meso(r.cost) : "—") }];
@@ -369,7 +371,7 @@ async function renderCrafting() {
 // ---------- NPC shops ----------
 async function renderShops() {
   const host = $("#view-shops");
-  let d; try { d = await get("/api/npc-shops"); } catch { fresh(tile("NPC shops", empty("No shop data yet: open meowdb.com/msclassic/npc-shops with the extension.")), host); return; }
+  let d; try { d = await get("/api/npc-shops"); } catch (e) { fresh(tile("NPC shops", failed(e, "Could not read the shops", "Open meowdb.com/msclassic/npc-shops with the extension to fill it.", renderShops)), host); return; }
   // the icon of each item: from the hub's item list by name (shop lines carry only the name)
   const iconByName = {}; try { for (const it of (await get("/api/items?limit=20000&all=1&fields=name,icon_url")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
   const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, icon_url: iconByName[String(it.name).toLowerCase()] || null, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
