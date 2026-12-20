@@ -3,6 +3,7 @@ import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { s } from "../../../shared/node/schema.mjs";
 import { itemPage } from "./lib/item-page.mjs";
 import { unresolvedQueue } from "./lib/resolve-item.mjs";
+import { MAX_CHARTS, MAX_SERIES, chartPlan, fileCharts, itemCharts } from "./lib/chart-data.mjs";
 import { MAX_DEALS, MAX_HISTORY_DAYS, MAX_SHOP_ROWS, MAX_SOURCES, SOURCE_KINDS, fileDeals, fileItemHistory, fileItemSources, filePulse, fileShop, itemHistory, itemShopStock, itemSources, recentDeals } from "./lib/site-data.mjs";
 
 const objects = (max) => s.array((v, p) => (v && typeof v === "object" && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: `${p || "item"}: must be an object` }), { min: 0, max });
@@ -20,6 +21,22 @@ export const siteDataRoutes = createRouteTable()
     summary: `Inert capture of an item's daily market numbers: { item, days: [{ day, sales, volume, listings, low, listed_median, sold_median, usual }] } (at most ${MAX_HISTORY_DAYS} days).`,
     body: s.object({ item: ID, days: objects(MAX_HISTORY_DAYS) }),
     handler: (req, res, c) => c.send(req, res, 200, fileItemHistory(c.db, c.body)),
+  })
+  .add({
+    method: "POST", path: "/api/site/item-charts", limit: 512 * 1024,
+    summary: `Inert capture of the chart on a cozy.markets item page, read from the chart library's data (no picture): { item, charts: [{ lib: chartjs|highcharts|echarts|apexcharts|plotly|svg, title?, series: [{ name, points: [[x, y], ...] }] }] } (at most ${MAX_CHARTS} charts, ${MAX_SERIES} series, 1500 points each). The same points again are kept, not stored twice.`,
+    body: s.object({ item: ID, charts: objects(MAX_CHARTS) }),
+    handler: (req, res, c) => c.send(req, res, 200, fileCharts(c.db, c.body)),
+  })
+  .add({
+    method: "GET", path: "/api/site/charts/plan",
+    summary: "The items the extension job \"chart-data\" reads next (no chart stored in the last 7 days): { ids }, at most 200 (?limit=).",
+    handler: (req, res, c) => c.send(req, res, 200, { ids: chartPlan(c.db, Number(c.url.searchParams.get("limit")) || 50) }),
+  })
+  .add({
+    method: "GET", path: "/api/site/item/:id(\\d+)/charts",
+    summary: "The chart series the hub holds for one item: { item, charts: [{ key, lib, title, captured_at, series: [{ name, n, points }] }] }.",
+    handler: (req, res, c) => { const id = Number(c.params.id); return c.send(req, res, 200, { item: id, charts: itemCharts(c.db, id) }); },
   })
   .add({
     method: "POST", path: "/api/site/deals", limit: 128 * 1024,

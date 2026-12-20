@@ -10,6 +10,7 @@ const $ = (s) => document.querySelector(s);
 const JOBS = [
   { kind: "nx-history", label: "Backfill NX history", note: "per Cash item the daily prices since release that the ledger still lacks (cozy.markets history)" },
   { kind: "nx-snapshot", label: "NX snapshot now", note: "reads the whole Cash shop list and files today's price of every Cash item" },
+  { kind: "chart-data", label: "Read item charts", note: "the chart on each cozy.markets item page the hub has no chart for yet (50 items per job, one page every few seconds)" },
   { kind: "scroll-data", label: "Scroll data", note: "every scroll's usual price and the live listings of the most traded ones, for the Scroll Lab" },
 ];
 const S = { busy: "", note: "", err: null, last: null };

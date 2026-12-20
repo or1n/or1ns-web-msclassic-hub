@@ -12,7 +12,7 @@ import { queueJob, fmtEta } from "./job-launch.mjs";
 const $ = (s) => document.querySelector(s);
 const SUBS = ["Claw", "Gloves", "Cape", "Earring", "Hat", "Top", "Bottom", "Overall", "Shoes", "Shield", "Weapon"];
 const CLASSES = ["Any", "Thief", "Warrior", "Magician", "Bowman", "Pirate"];
-const KIND_TEXT = { "equip-db": "Equip database", "nx-snapshot": "NX snapshot", "nx-history": "NX history", "scroll-data": "Scroll data", "items-scan": "Item scan", "list-prices": "List prices", "cozy-history": "Sales history", "mesowatch-scan": "meso.watch scan", "card-scan": "meowdb cards", "history-scan": "meowdb history" };
+const KIND_TEXT = { "equip-db": "Equip database", "nx-snapshot": "NX snapshot", "nx-history": "NX history", "scroll-data": "Scroll data", "items-scan": "Item scan", "list-prices": "List prices", "cozy-history": "Sales history", "mesowatch-scan": "meso.watch scan", "card-scan": "meowdb cards", "history-scan": "meowdb history", "chart-data": "Item charts" };
 const S = { jobs: null, err: null, note: "", busy: "" };
 const say = (t) => { $("#status").textContent = t; };
 let timer = null;
@@ -54,7 +54,7 @@ function launcher() {
   };
   const chk = (name, v, on) => html`<label><input type="checkbox" name=${name} value=${v} ?checked=${on}> ${v}</label>`;
   return html`<form class="jb-form" @submit=${submit}>
-    <div class="jb-row"><label>Job <select name="kind" aria-label="Kind of job">${["equip-db", "scroll-data", "nx-snapshot", "nx-history"].map((k) => html`<option value=${k}>${KIND_TEXT[k]}</option>`)}</select></label></div>
+    <div class="jb-row"><label>Job <select name="kind" aria-label="Kind of job">${["equip-db", "scroll-data", "nx-snapshot", "nx-history", "chart-data"].map((k) => html`<option value=${k}>${KIND_TEXT[k]}</option>`)}</select></label></div>
     <fieldset class="jb-form"><legend>Equip database options</legend>
       <div class="jb-chips" role="group" aria-label="Sub categories">${SUBS.slice(0, 9).map((s) => chk("sub", s, true))}</div>
       <div class="jb-chips" role="group" aria-label="Classes">${CLASSES.slice(0, 2).map((c) => chk("cls", c, true))}${CLASSES.slice(2).map((c) => chk("cls", c, false))}</div>
@@ -65,7 +65,7 @@ function launcher() {
       <div class="jb-row"><label><input type="checkbox" name="scan" checked> Also read the listings of the most traded scrolls</label><label>How many <input type="number" name="maxitems" min="1" max="200" value="40"></label></div>
     </fieldset>
     <div class="jb-row"><button class="btn" type="submit" ?disabled=${S.busy === "launch"}>${S.busy === "launch" ? "Queuing…" : "Queue and open the site"}</button>
-      <span class="muted small">The options of the other kinds are ignored. NX snapshot and NX history need no options.</span></div>
+      <span class="muted small">The options of the other kinds are ignored. NX snapshot, NX history and Item charts need no options (Item charts reads the chart of each item page the hub has no chart for yet).</span></div>
   </form>`;
 }
 
