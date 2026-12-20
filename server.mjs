@@ -14,29 +14,24 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { extensionBuild } from "./routes-extension.mjs";
 import { ingestMesoWatch } from "./lib/ingest-mesowatch.mjs";
 import { importMeowdbApiFolder } from "./lib/meowdb-market.mjs";
 import { relinkToCozyIds } from "./lib/item-index.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
-import { savePost, listPosts, getPost, parseDyeable } from "./lib/nexon-post.mjs";
-import { itemIdForName } from "./lib/megaphone.mjs";
-import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { routePrefs } from "./routes-prefs.mjs";
 import { routeExport } from "./routes-export.mjs";
-import { readCatalog, mergeCatalog, pruneCatalog } from "./routes-catalog.mjs";
+import { pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
 import { routeApi, refreshGameVersion } from "./routes-api.mjs";
 import { routeMarket, warmMarket } from "./routes-market.mjs";
 import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof } from "./lib/backup.mjs";
-import { openDb, canonicalId, strayDatabases, upsertItems, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
+import { openDb, strayDatabases } from "./lib/db.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, cachedFile, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { queryTimer } from "./lib/query-timing.mjs";
 import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { linkedHtml, fileCacheControl } from "../../../shared/node/asset-links.mjs";
-import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
@@ -55,6 +50,7 @@ import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
 import { routeGame } from "./routes-game.mjs";
 import { checkBody, hasShape } from "./lib/ingest-shapes.mjs";
+import { createCoreRoutes } from "./routes-core.mjs";
 import { createIngest } from "./lib/ingest-scan.mjs";
 import { createLatestScans } from "./lib/latest-scans.mjs";
 
@@ -181,6 +177,7 @@ const DEV_ONLY = new Set(["/__build", "/api/coverage", "/api/coverage-of", "/api
 
 const { ingest } = createIngest({ send, readBody, db, DATA, MSCLASSIC });
 const { latestScans } = createLatestScans({ send, DATA });
+const coreRoutes = createCoreRoutes({ db, DATA, EXT_DIR, buildToken: () => buildToken(), refreshGameVersion: () => refreshGameVersion(DATA), refreshCrates: () => refreshCrates(), ingest, latestScans });
 
 /** Rebuilds the crate files from the saved nexon.com pages, then makes sure the NX Portfolio catalog has every crate (new ones are added with their items and game item ids). */
 const refreshCrates = () => {
@@ -264,38 +261,7 @@ const hubHandler = async (req, res) => {
         return send(req, res, 400, { error });
       }
     }
-    if (req.method === "GET" && p === "/health") return send(req, res, 200, { ok: true });   // alive
-    if (req.method === "GET" && p === "/ready") {   // B4: ready = the database answers and its migrations ran; details only for this PC
-      let ready = false, schema = null;
-      try { schema = db.prepare("PRAGMA user_version").get().user_version; ready = schema > 0 && db.prepare("SELECT 1 AS ok").get().ok === 1; } catch { /* db not usable */ }
-      return send(req, res, ready ? 200 : 503, isHost(clientAddress(req)) ? { ready, schema, uptime_s: Math.round(process.uptime()), slow_queries: queryTimer.summary() } : { ready });
-    }
-    if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
-    if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
-    if (req.method === "POST" && p === "/api/nexon/post") {
-      let b; try { b = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
-      const r = savePost(DATA, b); let crates = null;
-      if (r.changed) { try { refreshGameVersion(DATA); } catch (e) { console.error("[nexon] game version pass failed:", /** @type {any} */ (e).message); } }
-      if (r.changed) { try { crates = refreshCrates(); } catch (e) { console.error("[nexon] crate pass failed:", /** @type {any} */ (e).message); } }
-      return send(req, res, 200, { ok: true, changed: r.changed, crates: crates ? { sales: crates.sales, crates: crates.crates } : null });
-    }
-    if (req.method === "GET" && p === "/api/nexon/posts") { const q = new URL(req.url, "http://x").searchParams; return send(req, res, 200, { posts: listPosts(DATA, { kind: q.get("kind"), q: q.get("q"), limit: Number(q.get("limit")) || 50 }) }); }
-    if (req.method === "GET" && p === "/api/nexon/changes") {
-      const q = new URL(req.url, "http://x").searchParams, jf = (/** @type {string} */ r) => { try { return JSON.parse(readFileSync(join(DATA, r), "utf8")); } catch { return null; } };
-      const sk = jf("reference/skills-catalog.json")?.skills || [];
-      const index = buildNameIndex({ items: db.prepare("SELECT id, name FROM items WHERE game_id IS NOT NULL").all(), skills: sk.map((/** @type {any} */ s, /** @type {number} */ i) => ({ id: i, name: s.name })), npcs: jf("game/npcs.json") || [], quests: jf("game/quests.json") || [], maps: jf("game/maps.json") || [], mobs: jf("game/mobs.json") || [], jobs: [...new Set(sk.map((/** @type {any} */ s) => s.job))] });
-      const want = (/** @type {string} */ k) => q.get(k) || null, text = (want("q") || "").toLowerCase(), limit = Math.min(Math.max(Number(q.get("limit")) || 200, 1), 1000), skip = Math.max(Number(q.get("offset")) || 0, 0);
-      const all = allChanges(DATA, index).filter((r) => (!want("type") || r.type === want("type")) && (!want("kind") || r.entity_kind === want("kind")) && (!want("domain") || r.domain === want("domain")) && (!want("since") || r.date >= /** @type {string} */ (want("since"))) && (!want("entity_id") || String(r.entity_id) === want("entity_id")) && (!text || r.text.toLowerCase().includes(text) || (r.entity || "").toLowerCase().includes(text) || (r.subject || "").toLowerCase().includes(text)));
-      const counts = {}; for (const r of all) counts[r.type] = (counts[r.type] || 0) + 1;
-      return send(req, res, 200, { total: all.length, counts, rows: all.slice(skip, skip + limit).map((r) => Object.fromEntries(PATCH_FIELDS.map((k) => [k, /** @type {any} */ (r)[k] ?? null]))) });
-    }
-    if (req.method === "GET" && p === "/api/nexon/dyeable") {
-      const post = listPosts(DATA, { kind: "general-post", q: "Dyeable" })[0]; const full = post && getPost(DATA, "general-post", post.id);
-      const names = full ? parseDyeable(full.text) : []; const items = names.map((name) => ({ name, item_id: itemIdForName(db, name) }));
-      return send(req, res, 200, { updated: full?.live_date || null, url: full?.url || null, count: items.length, matched: items.filter((i) => i.item_id).length, items });
-    }
-    const np = /^\/api\/nexon\/post\/(news|general-post)\/(\d+)$/.exec(p);
-    if (req.method === "GET" && np) { const j = getPost(DATA, np[1], np[2]); return send(req, res, j ? 200 : 404, j || { error: "no such post" }); }
+    if (await coreRoutes.dispatch(req, res, p, { send: (...x) => send(...x), url })) return;   // C12: health, ready, build, Nexon posts, db summary, catalogue, market latest, ingest
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
     const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, extTokens: EXT_TOKENS, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
@@ -312,23 +278,6 @@ const hubHandler = async (req, res) => {
     if (market !== null) return;
     const handled = await routeData(req, res, p, { DATA, send: (...a) => send(...a), readBody, db });
     if (handled !== null) return;
-    if (req.method === "GET" && p === "/api/db/summary") return send(req, res, 200, itemsSummary(db));
-    if (req.method === "GET" && p === "/api/db/latest") { const rows = dbLatest(db), loopback = isHost(clientAddress(req)), pg = pageOf(rows, pageParams(url, { loopback, defaultLimit: 100, maxLoopback: 1000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 }); return send(req, res, 200, { scans: pg.items, total: pg.total, next_cursor: pg.next_cursor }); }
-    if (req.method === "GET" && p === "/api/catalog") {   // paged (default 5000, at most 20000 on this PC, 100 from elsewhere)
-      const cat = await readCatalog(DATA), loopback = isHost(clientAddress(req)), pg = pageOf(cat.items, pageParams(url, { loopback, defaultLimit: 5000, maxLoopback: 20000 }), { budgetBytes: loopback ? 8 * 1024 * 1024 : 256 * 1024 });
-      return send(req, res, 200, { format: cat.format, items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
-    }
-    if (req.method === "POST" && p === "/api/catalog") {
-      let body;
-      try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
-      if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [...] }" });
-      try { upsertItems(db, body.items); } catch (e) { console.error("db catalog", e.message); }   // first: the hub refuses what the game files do not have
-      const have = new Set(db.prepare("SELECT id FROM items").all().map((r) => Number(r.id)));
-      const cat = await mergeCatalog(DATA, body.items.filter((x) => have.has(canonicalId(db, Number(x?.id)))));
-      return send(req, res, 200, { ok: true, count: cat.items.length });
-    }
-    if (req.method === "GET" && p === "/api/market/latest") return await latestScans(req, res, url);
-    if (req.method === "POST" && p === "/api/ingest") return await ingest(req, res);
     if (req.method !== "GET") return send(req, res, 405, { error: "method not allowed" });
 
     if (p === "/") { res.writeHead(302, { Location: "/sin-builder/" }); return res.end(); }   // the first app of the suite; the hub has no page of its own
