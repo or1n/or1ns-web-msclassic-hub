@@ -115,7 +115,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   { const m = req.method === "POST" && p.match(/^\/api\/icons\/skill\/(\d+)$/);
     if (m) { const { writeFile: wfS, mkdir: mkS } = await import("node:fs/promises"); const b = await json(); const buf = Buffer.from(String(b?.data_base64 || ""), "base64");
-      if (buf.length < 8 || buf[0] !== 0x89 || buf[1] !== 0x50) return send(req, res, 400, { error: "not a PNG" });
+      if (!isPng(buf)) return send(req, res, 400, { error: "not a PNG" });
       const dir = new URL("./data/icons/skills/", import.meta.url); await mkS(dir, { recursive: true }); await wfS(new URL(m[1] + ".png", dir), buf); return send(req, res, 200, { ok: true }); } }
 
 

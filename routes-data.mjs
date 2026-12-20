@@ -16,6 +16,7 @@ import { canonicalKey, createLimiter } from "./formulas/key-send-policy.mjs";
 import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
 import { releasedSkills } from "./lib/released.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
+import { isPng } from "./routes-market-lib.mjs";
 import { json, writeJson, loadScans, NAME_ALIAS, applyCard, STATIC_GET, jsonObj, SKILL_LIMIT } from "./routes-data-lib.mjs";
 import { dataGetRoutes } from "./routes-data-ref.mjs";
 export * from "./routes-data-lib.mjs";
@@ -66,7 +67,7 @@ export const dataRoutes = createRouteTable()
   } });
 /** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
 export const dataPostRoutes = createRouteTable()
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/overlay/live", body: BODY["/api/overlay/live"], summary: "live preview while designing: MWatch draws the design over the game until 'on' is false", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 2 * 1024 * 1024, path: "/api/overlay/live", body: BODY["/api/overlay/live"], summary: "live preview while designing: MWatch draws the design over the game until 'on' is false", handler: async (req, res, c) => {
     const { send } = c;
       const body = c.body;
       const icon = String(body?.icon ?? "");
@@ -134,7 +135,7 @@ export const dataPostRoutes = createRouteTable()
       const { sortUnsorted } = await import("./lib/sort-other.mjs"); const sorted = sortUnsorted(db);
       return send(req, res, 200, { ok: true, cards: n, sorted, uncategorised: db.prepare("SELECT COUNT(*) AS n FROM items WHERE COALESCE(site_sub,'') IN ('','Other')").get().n });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/meowdb/card", body: BODY["/api/meowdb/card"], summary: "Read /api/meowdb/card", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 8 * 1024 * 1024, path: "/api/meowdb/card", body: BODY["/api/meowdb/card"], summary: "Read /api/meowdb/card", handler: async (req, res, c) => {
     const { send, DATA, db } = c;
       const body = c.body;
       /** @type {any} */
@@ -168,15 +169,17 @@ export const dataMoreRoutes = createRouteTable()
       await writeFile(join(recRoot, session, "log.json"), JSON.stringify(body.data, null, 1));
       return send(req, res, 200, { ok: true });
   } })
-  .add({ method: "POST", limit: 8 * 1024 * 1024, path: "/api/mwatch/frame", body: BODY["/api/mwatch/frame"], summary: "Write /api/mwatch/frame", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 1024 * 1024, path: "/api/mwatch/frame", body: BODY["/api/mwatch/frame"], summary: "Write /api/mwatch/frame", handler: async (req, res, c) => {
     const { send, DATA } = c;
     const recRoot = join(DATA, "mwatch", "recordings");
       const body = c.body;
       const session = safeSession(body.session), file = safeFile(body.file);
       const png = String(body.png || "").replace(/^data:image\/png;base64,/, "");
       if (!session || !file.endsWith(".png") || !png) return send(req, res, 400, { error: "session, file (.png) and png required" });
+      const frame = Buffer.from(png, "base64");
+      if (!isPng(frame)) return send(req, res, 400, { error: "png is not a PNG (8-byte signature)" });
       await mkdir(join(recRoot, session), { recursive: true });
-      await writeFile(join(recRoot, session, file), Buffer.from(png, "base64"));
+      await writeFile(join(recRoot, session, file), frame);
       return send(req, res, 200, { ok: true });
   } })
   .add({ method: "GET", path: "/api/mwatch/sessions", summary: "Read /api/mwatch/sessions", handler: async (req, res, c) => {
@@ -208,7 +211,7 @@ export const dataMoreRoutes = createRouteTable()
       await mkdir(dir, { recursive: true });
       const { spawn } = await import("node:child_process");
       spawn("explorer.exe", [dir], { detached: true, stdio: "ignore" }).unref();
-      return send(req, res, 200, { ok: true, dir });
+      return send(req, res, 200, { ok: true });
   } })
   .add({ method: "POST", limit: 4096, path: "/api/mwatch/arm", body: BODY["/api/mwatch/arm"], summary: "Start key: the page arms a key; MWatch (which only reads whether that key is down) reports a press; the page picks it up.", handler: async (req, res, c) => {
     const { send } = c;
@@ -288,7 +291,8 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     await mkdir(dir, { recursive: true });
     const at = new Date().toISOString().replace(/[:.]/g, "-"), tag = safe(body?.buff, 30).replace(/ /g, "-"), png = String(body?.png || "").replace(/^data:image\/png;base64,/, "");
     const base = `${at}_${tag}_${safe(body?.from, 8)}-${safe(body?.to, 8)}`.replace(/[%:~>]/g, "");
-    if (png && /^[A-Za-z0-9+/=]+$/.test(png) && png.length < 300_000) await writeFile(join(dir, base + ".png"), Buffer.from(png, "base64"));
+    const shot = png && /^[A-Za-z0-9+/=]+$/.test(png) && png.length < 300_000 ? Buffer.from(png, "base64") : null;
+    if (shot && isPng(shot)) await writeFile(join(dir, base + ".png"), shot);
     await writeFile(join(dir, "trace.jsonl"), JSON.stringify({ t: at, buff: safe(body?.buff, 60), from: safe(body?.from, 80), to: safe(body?.to, 80), file: base + ".png", note: safe(body?.note, 200) }) + "\n", { flag: "a" });
     const files = (await readdir(dir)).filter((f) => f.endsWith(".png")).sort(); for (const f of files.slice(0, Math.max(0, files.length - 400))) await rm(join(dir, f)).catch(() => {});
     return send(req, res, 200, { ok: true });
