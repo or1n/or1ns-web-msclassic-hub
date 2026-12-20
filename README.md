@@ -101,6 +101,33 @@ Scroll value and routes, Sin damage and gear search, inflation, EXP, growth and 
 
 *Used by:* Sin Builder, Scroll Lab and Market ask for results; the browser never holds the formulas.
 
+### Item page: one item, every source
+`/hub/item.html?id=<hub id>` (or `?name=`) shows one item with its icon, requirements, NPC price, stats with the source of each field, where it drops, a daily price history, deals and the identity and lineage per site. Market, Sin Builder and Scroll Lab link item names to it. Drop sources, history and deals come paged (`{ total, rows }`) and no seller or shop names are kept.
+
+<img src="docs/screenshots/f14-item-page.png" width="900" alt="Item page for Elixir">
+
+*Front end:* `web/js/item-page.mjs` draws it with lit-html; the link part is `shared/js/item-link.mjs`. *Back end:* `GET /api/item-page/:id` and `/api/item-page/find` (`lib/item-page.mjs`, `routes-sitedata.mjs`).
+
+### Jobs: queued extension work
+The hub stores a job (equip database, scroll data, NX snapshot), opens the site, and the extension in that tab runs it and reports done, total, percentage and time left. Failed jobs retry by themselves (30 s, 2 min, 10 min); Stop keeps what was read.
+
+<img src="docs/screenshots/f15-jobs.png" width="900" alt="Jobs page: queue a job">
+
+*Back end:* `/api/jobs/*` with the `job_meta` table; an open tab of the right site claims a due retry through `POST /api/jobs/next`.
+
+### Captures: what the hub refused
+The newest 200 extension bodies that failed the hub's shape check, shown as text only, with the field that failed. It is how a changed site page is found early.
+
+<img src="docs/screenshots/f16-captures.png" width="900" alt="Captures page: refused bodies">
+
+### Maple UI kit
+The gallery lists every shared MapleStory-style part (scale, buttons, tabs, window, gauge, controls, digits, scrollbar) at any scale, drawn sharp with nearest-neighbour scaling from the game's own pieces.
+
+<img src="docs/screenshots/f17-maple-ui-kit.png" width="900" alt="Maple UI kit gallery">
+
+### Coding methods in this repo
+Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETag endpoints with stale-while-revalidate rebuilds in workers, direct-ingest shape checks, all maths on the server, lit-html under Trusted Types. The security self-assessment (ASVS 5.0 L2) is in [`docs/SECURITY-REVIEW.md`](https://github.com/or1n/or1ns-web-apps/blob/main/docs/SECURITY-REVIEW.md) of the root repo.
+
 ### Backup and settings
 A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins.
 
