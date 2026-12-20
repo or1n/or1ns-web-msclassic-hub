@@ -34,6 +34,7 @@ import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSumm
 import { categoryFor } from "./lib/categories.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, cachedFile, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
+import { queryTimer } from "./lib/query-timing.mjs";
 import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { linkedHtml, fileCacheControl } from "../../../shared/node/asset-links.mjs";
 import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
@@ -42,6 +43,7 @@ import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
+import { snapshotToday } from "./lib/nx-ledger.mjs";
 import { cleanupJunkItems, linkNamePairs, linkAltItems, removeNonGameItems } from "./lib/item-cleanup.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
 import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
@@ -69,6 +71,7 @@ const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
   if (stray.length) { console.error(`[db] refusing to start: another msclassic.db exists (${stray.join(", ")}). Move it out of web-apps.`); process.exit(1); }
 }
 const db = openDb(join(DATA, "msclassic.db"));
+queryTimer.instrument(db);   // B10: every query is timed; the slow ones are logged by shape and the worst few show on /ready
 { // B5: a full snapshot once a day (2 minutes after start, then daily); the newest 7 are kept in data/backups
   const BACKUPS = join(DATA, "backups");
   const PROOF = join(DATA, "logs", "restore-check.json");
@@ -76,6 +79,11 @@ const db = openDb(join(DATA, "msclassic.db"));
   const take = () => { try { if (snapshotDue(BACKUPS)) { console.log(`[db] snapshot ${snapshot(db, BACKUPS)}`); prove(); } else if (!restoreProof(PROOF).ok) prove(); } catch (e) { console.error("[db] snapshot failed:", e.message); } };
   setTimeout(take, 120e3).unref();
   setInterval(take, 3600e3).unref();   // checks hourly, snapshots when the newest is a day old
+}
+{ // D4 NX Ledger: one price per Cash item per day, from the usual prices the hub already holds; a stored day is never taken twice (INSERT OR IGNORE)
+  const ledger = () => { try { const r = snapshotToday(db); if (r.added) console.log(`[ledger] ${r.day}: ${r.added} Cash prices stored`); } catch (e) { console.error("[ledger] snapshot failed:", e.message); } };
+  setTimeout(ledger, 30e3).unref();
+  setInterval(ledger, 3600e3).unref();
 }
 // G11: the heavy passes below run at start only when due (new hub version, an hour since the last run, or MSC_BOOT_JOBS=force); the tray restarts the hub on any file change
 const BOOT_FILE = join(DATA, "boot-jobs.json"), BOOT_VERSION = readFileSync(join(HERE, "VERSION"), "utf8").trim();
@@ -312,7 +320,7 @@ const hubHandler = async (req, res) => {
     if (req.method === "GET" && p === "/ready") {   // B4: ready = the database answers and its migrations ran; details only for this PC
       let ready = false, schema = null;
       try { schema = db.prepare("PRAGMA user_version").get().user_version; ready = schema > 0 && db.prepare("SELECT 1 AS ok").get().ok === 1; } catch { /* db not usable */ }
-      return send(req, res, ready ? 200 : 503, isHost(clientAddress(req)) ? { ready, schema, uptime_s: Math.round(process.uptime()) } : { ready });
+      return send(req, res, ready ? 200 : 503, isHost(clientAddress(req)) ? { ready, schema, uptime_s: Math.round(process.uptime()), slow_queries: queryTimer.summary() } : { ready });
     }
     if (req.method === "GET" && p === "/__build") return send(req, res, 200, { token: await buildToken() });
     if (req.method === "GET" && p === "/api/extension/build") return send(req, res, 200, await extensionBuild(EXT_DIR));
@@ -410,6 +418,7 @@ const suite = createSuite({
   apps: [{ prefix: "nx-portfolio", handler: cashHandler }],
   fallback: hubHandler,
 });
+queryTimer.onSlow = (shape, ms) => suite.log.warn(`slow query ${Math.round(ms)} ms`, { src: "sql", shape, duration_ms: Math.round(ms) });
 await suite.listen();
 // build the slow market answers in the background, so the first page after a start is not the one that waits
 warmMarket(db, DATA, (m) => console.log(m));

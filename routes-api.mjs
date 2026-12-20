@@ -16,6 +16,10 @@ import { buildNeed, buildMarks, needVersion, SITES } from "./lib/need.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
 import { trackerRoutes } from "./routes-trackers.mjs";
+import { sinRoutes } from "./routes-sin.mjs";
+import { ledgerRoutes } from "./routes-ledger.mjs";
+import { filterRoutes } from "./routes-filters.mjs";
+import { indexFor, searchIndex } from "./lib/search-index.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // App-facing read API: every MSClassic web app and the extension read items, prices and categories from here.
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
@@ -61,6 +65,12 @@ apiRoutes
     const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""}`).get(...args).n);
       return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
     } })
+  .add({ method: "GET", path: "/api/items/search", summary: "Item search for pickers: ?q= (id or part of a name), ?limit= (1 to 50, default 20). Small hits { id, name, category }, from an in-memory index that is rebuilt only when the items change.", handler: (req, res, c) => {
+    const { db, send, url, DATA } = c, hide = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf));
+    const ix = indexFor(() => { const v = db.prepare("SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM items").get(); return `${v.n}:${v.u}:${hide.size}`; }, () => db.prepare("SELECT id, name, category FROM items").all().filter((r) => !hide.has(r.id)));
+    const hits = searchIndex(ix, url.searchParams.get("q") || "", url.searchParams.get("limit") || 20);
+    return send(req, res, 200, { items: hits, total: hits.length });
+  } })
   .add({ method: "GET", path: "/api/items/:id(\\d+|by)", summary: "One item with its whole record: by hub id, ?game=<game id>, or ?site=&site_id=.", handler: (req, res, c) => {
     const { db, send, url } = c;
       const game = url.searchParams.get("game"), site = url.searchParams.get("site"), siteId = url.searchParams.get("site_id");
@@ -177,5 +187,8 @@ export function refreshGameVersion(DATA) { storeCache = rebuildGameVersion(DATA)
 export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, watch, extTokens }) {
   if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch, extTokens })) return true;
   if (await trackerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await sinRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await ledgerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await filterRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   return null;
 }
