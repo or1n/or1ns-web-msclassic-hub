@@ -9,7 +9,7 @@
 .sb-card { border: var(--border-w, 1px) solid var(--border, #8884); border-radius: var(--radius, 8px); padding: .6rem .8rem; }
 .sb-card h4 { margin: 0 0 .4rem; font-size: .9rem; }
 .sb-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
-.sb-chips label { display: inline-flex; gap: .3rem; align-items: center; padding: .15rem .6rem; border: 1px solid var(--border, #8886); border-radius: 99px; cursor: pointer; font-size: .85rem; transition: background .12s, border-color .12s; }
+.sb-chips label { position: relative; background: var(--bg, #151718); display: inline-flex; gap: .3rem; align-items: center; padding: .15rem .6rem; border: 1px solid var(--border, #8886); border-radius: 99px; cursor: pointer; font-size: .85rem; transition: background .12s, border-color .12s; }
 .sb-chips label:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .sb-chips label:has(input:checked) { background: var(--accent, #e8912d); color: var(--accent-ink, #1a1206); border-color: var(--accent, #e8912d); }
 .sb-chips input { position: absolute; opacity: 0; pointer-events: none; }

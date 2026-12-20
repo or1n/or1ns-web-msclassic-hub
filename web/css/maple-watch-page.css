@@ -58,7 +58,7 @@ dialog.dlg::backdrop { background:rgba(0,0,0,.45); }
 .buffs .status { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
 .tg { padding:.15rem .55rem; border-radius:999px; font-size:.75rem; }
 .tg[aria-pressed=true] { border-color:var(--good); color:var(--good); }
-.tg[aria-pressed=false] { opacity:.55; text-decoration:line-through; }
+.tg[aria-pressed=false] { color:var(--muted); text-decoration:line-through; }
 .tgs { display:flex; gap:.25rem; flex-wrap:wrap; }
 .bset td { background:rgb(0 0 0 / 0.0784); }
 .bset .grid { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:end; }
