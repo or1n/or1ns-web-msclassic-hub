@@ -10,7 +10,7 @@ import { $, HUB, empty, get, icon, named } from "./wiki-items.mjs";
 import { scanPanel } from "./wiki-lists.mjs";
 
 // ---------- data health ----------
-const HEALTH_COLS = [{ key: "name", label: "Category" }, { key: "count", label: "Items", num: true }, { key: "fix", label: "Fix", cell: (r) => html`<button class="btn btn--sm" data-fix-icons=${r.name} type="button">Icons</button> <button class="btn btn--sm" data-fix-prices=${r.name} type="button">Prices</button>` }];
+const HEALTH_COLS = [{ key: "name", label: "Category" }, { key: "count", label: "Items", num: true }, { key: "fix", label: "Fix", cell: (r) => html`<button class="btn btn--sm" data-fix-prices=${r.name} type="button">Prices</button>` }];
 // Items that are in the game files but cannot be got: the apps hide them, the database and this Wiki keep them. You can overrule the rule per item.
 const UN = { category: "", sub: "", q: "", only: "" };
 export async function renderUnavailable() {
@@ -80,17 +80,15 @@ export async function renderHealth() {
   const tree = await get("/api/hub/tree");
   const rows = tree.tops.map((t) => ({ name: t.name, count: t.count }));
   fresh(tile("Data health", html`<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => html`<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`)}</div>
-    <div class="cluster"><button class="btn btn--primary btn--sm" id="h-icons" type="button">Fetch missing icons now (maplestory.io)</button><button class="btn btn--sm" id="h-ing" type="button" title="The extension reads the market price of every crafting ingredient on cozy.markets, so the Sin Builder can tell craft from buy">Get crafting ingredient prices</button><button class="btn btn--sm" id="h-ext" type="button" title="The Chrome extension opens the items without a price on cozy.markets and reads them">Get missing prices with the extension</button><span class="small muted" id="h-msg" role="status"></span></div>
+    <div class="cluster"><button class="btn btn--sm" id="h-ing" type="button" title="The extension reads the market price of every crafting ingredient on cozy.markets, so the Sin Builder can tell craft from buy">Get crafting ingredient prices</button><button class="btn btn--sm" id="h-ext" type="button" title="The Chrome extension opens the items without a price on cozy.markets and reads them">Get missing prices with the extension</button><span class="small muted" id="h-msg" role="status"></span></div>
     <h3 class="small">Per category</h3>${tableView({ columns: HEALTH_COLS, rows })}`, { sub: "What the Wiki holds and what is still missing, with a button to fix each part." }), host);
   drawBackup(host);
   const msg = (t) => { $("#h-msg").textContent = t; };
-  const loopIcons = async () => { for (let i = 0; i < 40; i++) { const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ limit: 300 }) }).then((x) => x.json()); msg(`Icons: ${fmt(r.total - r.left)} of ${fmt(r.total)} items have one (${Math.round(100 * (r.total - r.left) / r.total)}%). This round: ${fmt(r.found)} found (${fmt(r.meowdb)} from meowdb), ${fmt(r.missed)} with no match by name on maplestory.io.`); if (!r.tried) break; } };
   const scan = async (top) => { const j = await get(`/api/hub/items?top=${encodeURIComponent(top || "")}&limit=60&only=noprice`); const ids = j.items.map((x) => x.id); if (!ids.length) return msg("Nothing to fetch there."); msg(`The extension reads ${ids.length} items…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the prices are in the hub."); } catch (e) { msg(e.message); } };
-  $("#h-icons").addEventListener("click", async () => { msg("Fetching icons…"); await loopIcons().catch((e) => msg(e.message)); renderHealth(); });
   $("#h-ext").addEventListener("click", () => scan(""));
   $("#h-ing").addEventListener("click", async () => { const d = await get("/api/crafting/ingredients"), ids = d.ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id); if (!ids.length) return msg(`${d.priced} of ${d.total} ingredients have a price already.`); msg(`The extension reads ${ids.length} ingredients…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the ingredient prices are in the hub."); } catch (e) { msg(e.message); } });
   if (host.dataset.bound) return; host.dataset.bound = "1";   // the view is drawn again each time it opens: one listener
-  host.addEventListener("click", async (e) => { const i = /** @type {any} */ (e.target).closest("[data-fix-icons]"), p = /** @type {any} */ (e.target).closest("[data-fix-prices]"); if (i) { msg("Fetching icons…"); await loopIcons().catch((x) => msg(x.message)); } else if (p) scan(p.dataset.fixPrices); });
+  host.addEventListener("click", async (e) => { const p = /** @type {any} */ (e.target).closest("[data-fix-prices]"); if (p) scan(p.dataset.fixPrices); });
 }
 
 // ---------- the full skill catalog (every skill of the Classic world, from meowdb) ----------
