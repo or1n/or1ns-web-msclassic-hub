@@ -86,11 +86,13 @@ function itemInput(c, b) {
   const base = baseStats(c.db, item.name);
   const st = toSt({ ...b.settings, maxSlots: b.settings.maxSlots }, c.db, item);
   st.npc = Number(base.npc_price) || 0;
+  const own = calEntry(c.db).value?.items?.[item.id];
+  st.cal = own ? { perDay: own.perDay ?? null, clearDays: own.clearDays ?? null } : null;
   if (!(b.settings.base > 0) && Number.isFinite(base[st.stat])) st.base = Number(base[st.stat]) || 0;
   return { item, removed, listings, st, base };
 }
 
-const COMPARE_BODY = (v) => { const b = ITEM_BODY(false, false)({ ...v, itemId: 1 }); if (!b.ok) return b; const ids = s.array(s.int({ min: 1, max: 1e9 }), { max: LIMITS.peers })(v.peerIds, "peerIds"); if (!ids.ok) return ids; const t = num(-1e6, 1e6)(v.target, "target"); if (!t.ok) return t; return { ok: true, value: { ...b.value, peerIds: /** @type {any} */ (ids).value, target: /** @type {any} */ (t).value } }; };
+const COMPARE_BODY = (v) => { const b = ITEM_BODY(false, false)({ ...v, itemId: 1 }); if (!b.ok) return b; const ids = s.array(s.int({ min: 1, max: 1e9 }), { max: LIMITS.peers })(v.peerIds, "peerIds"); if (!ids.ok) return ids; const t = num(-1e6, 1e6)(v.target, "target"); if (!t.ok) return t; const ts = s.array(num(-1e6, 1e6), { max: LIMITS.tables })(v.targets ?? [], "targets"); if (!ts.ok) return ts; return { ok: true, value: { ...b.value, targets: /** @type {any} */ (ts).value, peerIds: /** @type {any} */ (ids).value, target: /** @type {any} */ (t).value } }; };
 const HOT_BODY = (v) => {
       if (!v || typeof v !== "object") return { ok: false, error: "body must be an object" };
       const o = v.options ?? {};
@@ -135,7 +137,7 @@ export const scrollRoutes = createRouteTable()
         const { item, listings } = loadListings(c.db, id); if (!item) continue;
         peers.push({ id, name: item.name, icon_url: item.icon_url, listings, base: baseStats(c.db, item.name), sellFactor: sellFactorFor(cal, id, item.site_sub, sg.sellBasis) });
       }
-      return scrollInWorker("compare", { peers, st: toSt(sg, c.db, null), scrolls: sc, target: Number(b.target) }); }) })
+      return scrollInWorker("compare", { peers, st: toSt(sg, c.db, null), scrolls: sc, target: b.target, targets: b.targets }); }) })
   .add({ method: "POST", path: "/api/scroll/hot", limit: 4 * 1024 * 1024,
     body: HOT_BODY,
     summary: `Hot: the best ways over every scanned item (at most ${LIMITS.items} items): { options, filter, scrollsBySlot } -> { ways[], funnel, info, hiddenByChars, plan }.`,

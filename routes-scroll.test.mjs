@@ -89,3 +89,26 @@ test("routes: bad shapes are 400 before any work", async () => {
   assert.equal((await post("/api/scroll/hot", { scrollsBySlot: { nope: {} } })).status, 400);
   assert.equal((await post("/api/scroll/compare", { settings: st, peerIds: new Array(61).fill(1), target: 20 })).status, 400);
 });
+
+test("D5: merch rows carry capital, odds and time to sell; gaps and conditions come with the lab", async () => {
+  const cal = { perDay: 4, clearDays: 3 };
+  const got = wire(await scrollInWorker("lab", { listings, st: { ...st, cal }, scrolls, now: NOW }));
+  const r = got.merch[0];
+  assert.equal(r.trade.invested, r.price + r.trade.spend);
+  assert.ok(Math.abs(r.trade.profit - r.profit) < 1e-6);
+  assert.equal(r.trade.sellDays, 3 * 0.25);
+  assert.ok(r.trade.pProfit >= 0 && r.trade.pProfit <= 1 && ["sure", "steady", "gamble", "skip"].includes(r.trade.tier));
+  assert.ok(got.overview.conditions.length > 0);
+  assert.ok(got.gaps.every((x) => x.gapPct >= 0.15 && x.price < x.median));
+});
+
+test("D5: compare over several targets gives self-vs-buy rows with chance, capital and steps", async () => {
+  const peers = [{ id: 9, name: "Claw A", icon_url: null, listings, base: { slots: 7, watk: 17 }, sellFactor: 1 }];
+  const got = wire(await scrollInWorker("compare", { peers, st, scrolls, target: 22, targets: [20, 22, 24], now: NOW }));
+  assert.deepEqual(got.rows.map((x) => x.target), [20, 22, 24]);
+  for (const x of got.rows) {
+    if (x.route != null && x.finished != null) assert.equal(x.verdict, x.route < x.finished ? "scroll" : "buy finished");
+    if (x.route != null) { assert.ok(x.chance > 0 && x.chance <= 1); assert.ok(x.capital >= x.start); }
+  }
+  assert.ok(got.rows.some((x) => x.route != null));
+});

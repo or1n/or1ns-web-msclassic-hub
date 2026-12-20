@@ -79,10 +79,11 @@ export function makeSolver({ scrolls, market, unit = 1, destroy = 0 }) {
         const okR = rec(s0 - 1, g0 + sc.gain), badR = rec(s0 - 1, g0);
         const ok = okR.value, bad = badR.value;
         const d = sc.destroyOnFail ?? destroy;                 // chance the item is destroyed when this scroll FAILS
-        const v = -sc.price + sc.success * ok + (1 - sc.success) * (1 - d) * bad;
+        const keepP = (1 - sc.success) * (1 - d);          // chance of keeping the failed item; a sure scroll never reaches the failed state, so an unpriced one must not count (0 * -Infinity is NaN)
+        const v = -sc.price + sc.success * ok + (keepP > 0 ? keepP * bad : 0);
         // the same plan split in what it sells for and what the scrolls cost on the way (expected values)
         const keep = (1 - sc.success) * (1 - d);
-        const gross = sc.success * okR.gross + keep * badR.gross, spend = sc.price + sc.success * okR.spend + keep * badR.spend;
+        const gross = sc.success * okR.gross + (keep > 0 ? keep * badR.gross : 0), spend = sc.price + sc.success * okR.spend + (keep > 0 ? keep * badR.spend : 0);
         const cand = { value: v, action: "scroll", scroll: sc, sell: sellP, gross, spend };
         if (v > best.value) best = cand;
         if (sc.success <= 0.1 && !(sc.destroyOnFail > 0)) { if (!risky || v > risky.value) risky = cand; }   // the Greater (10%) scroll

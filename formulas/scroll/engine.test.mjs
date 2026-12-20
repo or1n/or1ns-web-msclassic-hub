@@ -126,3 +126,48 @@ console.log("policy table tests passed");
   const chaos = rows.find((r) => r.scroll?.tier === "chaos"); if (Math.abs(chaos.pBoom - 0.45) > 1e-9) throw new Error("chaos boom chance is 0.9 * 0.5 = 0.45");
   console.log("option table tests passed");
 }
+
+// ---- D5: the solver against a simulation and against exhaustive search ----
+import { makeSolver, policyTable } from "./engine.mjs";
+{
+  // a market with partial states priced from real listings (3 each), so a failed or half-scrolled item has a resale value
+  const mk = (p, s, g) => [0, 1, 2].map((i) => L(p + i, s, g));
+  const mkt = buildMarket([...mk(100, 3, 10), ...mk(80, 2, 10), ...mk(60, 1, 10), ...mk(40, 0, 10), ...mk(210, 2, 11), ...mk(150, 1, 11), ...mk(90, 0, 11), ...mk(330, 1, 12), ...mk(200, 0, 12), ...mk(480, 0, 13)], { sellQuantile: 0.5, minListings: 3 });
+  const scrolls = [{ label: "sure", success: 1, gain: 1, price: 30 }, { label: "mid", success: 0.6, gain: 2, price: 25 }, { label: "gamble", success: 0.1, gain: 3, price: 8, destroyOnFail: 0 }, { label: "chaos", success: 0.5, gain: 2, price: 20, destroyOnFail: 0.5 }];
+  // resale of a partial item: with no scroll worth using, its value is exactly what that state sells for
+  assert.equal(solveValue({ s: 2, g: 10, scrolls: [], market: mkt }).value, mkt.price(2, 10).value);
+  assert.equal(solveValue({ s: 0, g: 11, scrolls: scrolls, market: mkt }).action, "sell");
+  // exhaustive search: every action at every state, no memo, no shared code with makeSolver
+  const brute = (s, g) => {
+    let best = mkt.price(s, g).value ?? -Infinity;
+    if (s > 0) for (const sc of scrolls) { const d = sc.destroyOnFail ?? 0; const ok = brute(s - 1, g + sc.gain), bad = brute(s - 1, g); const v = -sc.price + sc.success * ok + ((1 - sc.success) * (1 - d) > 0 ? (1 - sc.success) * (1 - d) * bad : 0); if (v > best) best = v; }
+    return best;
+  };
+  for (const [s, g] of [[3, 10], [2, 10], [2, 11], [1, 11], [3, 11]]) close(solveValue({ s, g, scrolls, market: mkt }).value, brute(s, g), `brute force at (${s}, ${g})`);
+  // Monte Carlo: play the solver's policy 40000 times; the mean net must be within 4 standard errors of the value it claims
+  let seed = 12345; const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+  const rec = makeSolver({ scrolls, market: mkt, unit: 1, destroy: 0 });
+  const play = (s0, g0) => {
+    let s = s0, g = g0, paid = 0;
+    for (let guard = 0; guard < 20; guard++) {
+      const st = rec(s, g);
+      if (st.action !== "scroll") return (st.sell ?? 0) - paid;
+      paid += st.scroll.price;
+      if (rnd() < st.scroll.success) { s -= 1; g += st.scroll.gain; }
+      else { if (rnd() < (st.scroll.destroyOnFail ?? 0)) return -paid; s -= 1; }
+    }
+    return -paid;
+  };
+  for (const [s, g] of [[3, 10], [2, 11]]) {
+    const N = 40000; let sum = 0, sq = 0;
+    for (let i = 0; i < N; i++) { const x = play(s, g); sum += x; sq += x * x; }
+    const mean = sum / N, se = Math.sqrt(Math.max(0, sq / N - mean * mean) / N), claimed = solveValue({ s, g, scrolls, market: mkt }).value;
+    assert.ok(Math.abs(mean - claimed) < 4 * se + 1e-9, `Monte Carlo at (${s}, ${g}): simulated ${mean.toFixed(2)} +- ${se.toFixed(2)} vs solver ${claimed.toFixed(2)}`);
+    // and the policy table's own average (policyTable) is the same number
+    close(policyTable({ s, g, scrolls, market: mkt, unit: 1, destroy: 0, price: 0 }).value, claimed, "policy table agrees with the solver");
+  }
+  // the solver is never worse than any fixed plan: always the sure scroll, or never scrolling
+  const never = mkt.price(3, 10).value;
+  assert.ok(solveValue({ s: 3, g: 10, scrolls, market: mkt }).value >= never - 1e-9);
+}
+console.log("engine D5 solver tests ok");
