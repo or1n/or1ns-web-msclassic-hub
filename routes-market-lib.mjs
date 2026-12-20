@@ -27,6 +27,7 @@ import { buildInflation } from "./lib/market-inflation.mjs";
 import { refreshWorn, wornByGameId, saveFashionPage } from "./lib/classicrank.mjs";
 import { ownIcons } from "./lib/own-icons.mjs";
 import { memo } from "./lib/memo.mjs";
+import { createDbWorkerPool } from "../../../shared/node/db-worker.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
 import { saveMegaphone, megaphoneFor, megaphoneAll, megaphoneHistory } from "./lib/megaphone.mjs";
 import { fileMegaphoneFeed } from "./lib/megaphone-feed.mjs";
@@ -52,18 +53,37 @@ export function activeHoldings(DATA) {
 }
 export const TTL = 600000;
 /** Memoised builds (lib/memo.mjs): shared by the routes and by the warm-up at hub start. */
-export const infEntry = (db, DATA, refresh = false) => memo.get("inflation", { ttl: TTL, volatile: ["updated", "updated_at"], refresh }, () => ownIcons(buildInflation(db, DATA)));
+/** C8: the first build (nothing stored yet) and ?refresh=1 run here; every later expiry is rebuilt in a worker thread while the old answer is served. */
+export const pool = createDbWorkerPool({ max: 2, timeoutMs: 120000 });
+const JOBS = new URL("./lib/market-jobs.mjs", import.meta.url);
+/** @param {any} db @param {string} fn @param {any[]} args @param {() => any} sync */
+const offThread = (db, fn, args, sync) => () => { const file = typeof db.location === "function" ? db.location() : null; return file ? pool.run({ file, module: JOBS, fn, args }) : Promise.resolve().then(sync); };
+const onBgError = (/** @type {string} */ what) => (/** @type {Error} */ e) => console.warn(`background rebuild of ${what} failed: ${e.message}`);
+export const infEntry = (db, DATA, refresh = false) => memo.getSwr("inflation", { ttl: TTL, volatile: ["updated", "updated_at"], refresh }, () => ownIcons(buildInflation(db, DATA)), offThread(db, "inflationJob", [DATA], () => ownIcons(buildInflation(db, DATA))), { onError: onBgError("inflation") });
 export const infBest = (db, DATA, refresh = false) => memo.get("inflation-best", { ttl: TTL, volatile: ["updated", "updated_at"], refresh }, () => { const { updated, lastDay, tax, best, buyWindow } = infEntry(db, DATA, refresh).value; return { updated, lastDay, tax, best, buyWindow }; });
-export const calEntry = (db, refresh = false) => memo.get("calibration", { ttl: TTL, volatile: ["updated_at"], refresh }, () => fitCalibration(db));
+export const calEntry = (db, refresh = false) => memo.getSwr("calibration", { ttl: TTL, volatile: ["updated_at"], refresh }, () => fitCalibration(db), offThread(db, "calibrationJob", [], () => fitCalibration(db)), { onError: onBgError("calibration") });
 export const cashEntry = (db, DATA) => memo.get("cash-insights", { ttl: 120000, volatile: ["at"] }, () => {
   const forecast = new Map((infEntry(db, DATA).value.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why }]));
   return ownIcons(cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast }));
 });
 /** Builds the slow answers in the background after the hub starts (never blocks start). */
 /** @param {any} db @param {string} DATA @param {(m: string) => void} [log] */
-export function warmMarket(db, DATA, log = (_m) => {}) {
-  for (const [name, fn] of /** @type {[string, () => any][]} */ ([["inflation", () => infBest(db, DATA)], ["calibration", () => calEntry(db)], ["cash-insights", () => cashEntry(db, DATA)]])) {
-    setTimeout(() => { const t = Date.now(); try { fn(); log(`warmed ${name} in ${Date.now() - t} ms`); } catch (e) { log(`warm ${name} failed: ${e.message}`); } }, 1500).unref?.();
+export async function warmMarket(db, DATA, log = (_m) => {}) {
+  // C8: the two heavy first builds run in worker threads, so the hub answers requests while it starts; the sync build stays the fallback
+  const file = typeof db.location === "function" ? db.location() : null;
+  for (const [name, key, fn, args, opts] of /** @type {[string, string, string, any[], any][]} */ ([
+    ["inflation", "inflation", "inflationJob", [DATA], { ttl: TTL, volatile: ["updated", "updated_at"] }],
+    ["calibration", "calibration", "calibrationJob", [], { ttl: TTL, volatile: ["updated_at"] }],
+  ])) {
+    const t = Date.now();
+    try {
+      if (file) { const value = await pool.run({ file, module: JOBS, fn, args }); memo.get(key, { ...opts, refresh: true }, () => value); }
+      else if (key === "inflation") infEntry(db, DATA); else calEntry(db);
+      log(`warmed ${name} in ${Date.now() - t} ms`);
+    } catch (e) { log(`warm ${name} failed: ${e.message}`); }
+  }
+  for (const [name, fn] of /** @type {[string, () => any][]} */ ([["inflation-best", () => infBest(db, DATA)], ["cash-insights", () => cashEntry(db, DATA)]])) {
+    const t = Date.now(); try { fn(); log(`warmed ${name} in ${Date.now() - t} ms`); } catch (e) { log(`warm ${name} failed: ${e.message}`); }
   }
 }
 

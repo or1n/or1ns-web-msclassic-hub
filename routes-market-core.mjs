@@ -30,7 +30,7 @@ export const marketRoutes = createRouteTable()
     c.send(req, res, 200, { last24h: c.db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: c.db.prepare("SELECT host, path, wait_ms, at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
   } })
   .add({ method: "GET", path: "/api/external-ids", summary: "Ids other sites use per source: ?source=, ?q=, ?limit= (up to 5000).", handler: (req, res, c) => { const q = c.url.searchParams; c.send(req, res, 200, { rows: externalIds(c.db, { source: q.get("source") || undefined, q: q.get("q") || undefined, limit: Math.min(5000, Number(q.get("limit")) || 500) }) }); } })
-  .add({ method: "GET", path: "/api/overview", summary: "Overview counts.", handler: (req, res, c) => c.send(req, res, 200, overview(c.db)) });
+  .add({ method: "GET", path: "/api/overview", summary: "Overview counts.", handler: (req, res, c) => { const e = memo.get("overview", { ttl: 20000 }, () => overview(c.db)); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } });
 
 /** Write routes on the route table: each has a size limit and a body check, so the handler gets a body of the right shape. */
 export const marketWriteRoutes = createRouteTable()

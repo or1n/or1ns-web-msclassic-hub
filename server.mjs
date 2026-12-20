@@ -421,8 +421,8 @@ const suite = createSuite({
   fallback: hubHandler,
 });
 queryTimer.onSlow = (shape, ms) => suite.log.warn(`slow query ${Math.round(ms)} ms`, { src: "sql", shape, duration_ms: Math.round(ms) });
+// C8: the slow market answers are built in worker threads BEFORE the port opens, so no first request builds them on the main thread (the event loop stays free meanwhile)
+await warmMarket(db, DATA, (m) => console.log(m));
 await suite.listen();
-// build the slow market answers in the background, so the first page after a start is not the one that waits
-warmMarket(db, DATA, (m) => console.log(m));
 setTimeout(() => { const t = Date.now(); referenceEntry(DATA).then(() => console.log(`warmed reference in ${Date.now() - t} ms`)).catch(() => {}); }, 3000).unref?.();
 console.log(`Data folder: ${DATA}`);
