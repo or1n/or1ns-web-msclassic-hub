@@ -50,12 +50,26 @@ function detailView(d) {
   return html`${d.icon ? html`<img src=${d.icon} alt="" width="32" height="32">` : nothing}<div class="kpis">${Object.entries(d).filter(([k]) => k !== "icon").map(([k, v]) => html`<div class="kpi"><small>${k.replace(/_/g, " ")}</small><div>${val(v)}</div></div>`)}</div>`;
 }
 
+const PAGE = 300;   // rows per request: the table draws only what is in view, the rest is fetched while you scroll (C5, server paged)
 async function showTable(part) {
   const P = PARTS[part];
-  fresh(tileView(P.title, html`<div id="g-table"><p class="muted small">Loading…</p></div><div id="g-detail" class="stack"></div>`, { sub: P.sub, id: "part-" + part }), $("#page"));
-  const r = await hub(`/api/game/${P.api}?limit=5000`, { ttl: 600000 });
-  render(tableView({ columns: P.cols, rows: r.items, sort: null, empty: "Nothing in the client.", rowKey: (x) => (P.id ? P.id(x) : x.id), rowId: (x) => (P.id ? P.id(x) : x.id) }), $("#g-table"));
-  $("#status").textContent = `${r.total.toLocaleString()} ${P.title.toLowerCase()} from the game client`;
+  fresh(tileView(P.title, html`<label class="search-box"><input id="g-q" class="input" type="search" placeholder="Search ${P.title.toLowerCase()}" aria-label="Search ${P.title.toLowerCase()}" autocomplete="off"></label><div id="g-table"><p class="muted small">Loading…</p></div><div id="g-detail" class="stack"></div>`, { sub: P.sub, id: "part-" + part }), $("#page"));
+  /** @type {any[]} */ let rows = []; let total = 0, q = "", gen = 0, busy = false, done = false;
+  const draw = () => render(tableView({ columns: P.cols, rows, total, sort: null, filters: false, empty: q ? "Nothing matches." : "Nothing in the client.", label: P.title,
+    rowKey: (x) => (P.id ? P.id(x) : x.id), rowId: (x) => (P.id ? P.id(x) : x.id), onRange: ({ end }) => { if (end >= rows.length - 40) more(); } }), $("#g-table"));
+  const status = () => { $("#status").textContent = `${total.toLocaleString()} ${P.title.toLowerCase()} from the game client${rows.length < total ? ` (${rows.length.toLocaleString()} loaded)` : ""}`; };
+  async function more() {
+    if (busy || done) return;
+    busy = true; const mine = gen;
+    try {
+      const r = await hub(`/api/game/${P.api}?limit=${PAGE}&offset=${rows.length}${q ? "&q=" + encodeURIComponent(q) : ""}`, { ttl: 600000 });
+      if (mine !== gen) return;   // the search changed while this page was on its way
+      total = r.total; rows = rows.concat(r.items); done = rows.length >= total || !r.items.length; status(); draw();
+    } finally { busy = false; }
+  }
+  const restart = async () => { gen++; rows = []; total = 0; busy = false; done = false; await more(); };
+  await restart();
+  let timer = 0; $("#g-q").addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(() => { q = /** @type {any} */ (e.target).value.trim(); restart(); }, 250); });
   const open = async (id) => {
     const box = $("#g-detail"); render(html`<p class="muted small">Loading…</p>`, box);
     try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, html`${detailView(d)}<div class="g-patch"></div>`, { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" });
