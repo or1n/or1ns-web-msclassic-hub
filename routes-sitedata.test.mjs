@@ -95,3 +95,11 @@ test("identity queue (E7d): read only, paged, empty before the layer exists", as
   const r = (await call(db, "GET", "/api/item-identity/unresolved?limit=5")).body;
   assert.equal(r.rows.length, 1); assert.deepEqual(r.rows[0].candidates, [1, 2]); assert.equal(r.rows[0].name, "Elixir");
 });
+
+test("item page stats (D6 fix): site stat lists flatten; a game stat map, null or a bare number never throws", async () => {
+  const { statRows } = await import("./lib/item-page.mjs");
+  assert.deepEqual(statRows(null), []);
+  assert.deepEqual(statRows({ STR: 5, DEX: null, INT: [] }), []);
+  const r = statRows({ STR: [{ value: 3, raw: "+3", source: "a", at: "t" }, null], LUK: 7 });
+  assert.equal(r.length, 2); assert.equal(r[0].stat, "STR"); assert.equal(r[0].value, 3); assert.equal(r[1].value, null);
+});
