@@ -13,6 +13,7 @@ mkdirSync(OUT, { recursive: true });
 const crop = (im, x0, y0, w, h) => { const o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) o[(y * w + x) * 4 + c] = im.rgba[((y0 + y) * im.w + x0 + x) * 4 + c]; return o; };
 const bg = decode(SB + "canvas_backgrnd1.png"), P = { x: 209, y: 29, w: 354, h: 34 };
 writeFileSync(OUT + "panel.png", encode(P.w, P.h, crop(bg, P.x, P.y, P.w, P.h)));
+writeFileSync(OUT + "lv-badge.png", encode(74, 34, crop(bg, 3, 29, 74, 34)));
 const lab = decode(SB + "canvas_gaugeLabel.png"), colHas = (x) => { for (let y = 0; y < lab.h; y++) if (lab.rgba[(y * lab.w + x) * 4 + 3] > 0) return true; return false; };
 const runs = []; let s = -1;
 for (let x = 0; x <= lab.w; x++) { const on = x < lab.w && colHas(x); if (on && s < 0) s = x; if (!on && s >= 0) { if (runs.length && x - 0 && s - runs[runs.length - 1][1] <= 2) runs[runs.length - 1][1] = x; else runs.push([s, x]); s = -1; } }

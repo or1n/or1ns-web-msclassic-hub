@@ -28,6 +28,8 @@
 .hud .lab.hp { background-image:url(/data/sprites/hud/gauge/label-hp.png); } .hud .lab.mp { background-image:url(/data/sprites/hud/gauge/label-mp.png); } .hud .lab.exp { background-image:url(/data/sprites/hud/gauge/label-exp.png); }
 .hud .ctxt { position:absolute; right:calc(6px * var(--gs)); top:0; bottom:0; display:flex; align-items:center; color:var(--hud-text); font-size:calc(7px * var(--gs)); }
 .hud .ctxt canvas { display:block; }
+.hud .lvbadge { position:absolute; width:calc(74px * var(--gs)); height:calc(34px * var(--gs)); background:url(/data/sprites/hud/gauge/lv-badge.png) 0 0 / 100% 100% no-repeat; image-rendering:pixelated; }
+.hud .lvbadge u { position:absolute; top:calc(11px * var(--gs)); width:calc(11px * var(--gs)); height:calc(13px * var(--gs)); background:0 0 / 100% 100% no-repeat; image-rendering:pixelated; }
 /* the client's own text font (NotoSansKRMedium from the game's UI files) for the numbers panel */
 @font-face { font-family:"MapleUI"; src:url(/data/sprites/hud/font/NotoSansKRMedium.ttf) format("truetype"); font-display:swap; }
 .hud.game .cell { font-family:"MapleUI",Tahoma,sans-serif; border-bottom:0; text-shadow:1px 1px 0 #000; }

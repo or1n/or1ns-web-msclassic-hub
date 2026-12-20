@@ -8,7 +8,7 @@ const q = new URLSearchParams(location.search), sprites = q.get("sprites") !== "
 if (q.get("bg") === "dark") document.body.classList.add("dark");
 const host = document.getElementById("ov"), demo = q.get("demo") === "1";
 // ?demo=1 shows fixed sample numbers (for screenshots and design checks)
-const DEMO = { sharing: true, age: 0, hp: { cur: 3120, max: 4250, pct: 73 }, mp: { cur: 910, max: 1480, pct: 61 }, exp: { cur: 1843920, pct: 42.17 }, stats: { perHour: 1250000, etaMs: 5400000, gained: 312000, remaining: 2527000, levelUps: 0, elapsedMs: 900000 } };
+const DEMO = { sharing: true, level: 64, age: 0, hp: { cur: 3120, max: 4250, pct: 73 }, mp: { cur: 910, max: 1480, pct: 61 }, exp: { cur: 1843920, pct: 42.17 }, stats: { perHour: 1250000, etaMs: 5400000, gained: 312000, remaining: 2527000, levelUps: 0, elapsedMs: 900000 } };
 let state = null, layout = normalize({}), fonts = null, fails = 0, rev = -1;
 
 const render = () => {
@@ -22,6 +22,6 @@ async function poll() {
   if (fails > 3) state = null; render();
 }
 // ?look=game|maple|plain in the address previews a look without saving it
-async function pollLayout() { try { const j = await (await fetch("/api/vitals/layout", { cache: "no-store" })).json(); if (j.layout.rev !== rev) { rev = j.layout.rev; layout = j.layout; const look = new URLSearchParams(location.search).get("look"); if (look) layout = normalize({ ...layout, style: look }); render(); } } catch { /* keeps the last design */ } }
+async function pollLayout() { if (demo) { layout = normalize({ style: q.get("look") || "game", level: Number(q.get("level")) || 0 }); render(); return; } try { const j = await (await fetch("/api/vitals/layout", { cache: "no-store" })).json(); if (j.layout.rev !== rev) { rev = j.layout.rev; layout = j.layout; const look = new URLSearchParams(location.search).get("look"); if (look) layout = normalize({ ...layout, style: look }); render(); } } catch { /* keeps the last design */ } }
 addEventListener("resize", render);
 loadFonts().then((f) => { fonts = f; render(); }); render(); setInterval(poll, 500); setInterval(pollLayout, 2000); poll(); pollLayout();

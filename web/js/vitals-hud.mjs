@@ -53,11 +53,19 @@ function statsView(r, L, rd, k) {
   return html`${r.cells.map((c) => html`<div class="cell" ${sty(`left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;font-size:${Math.max(8, c.h * 0.62)}px`)}><small>${c.label}</small><b>${val[c.id] ?? "—"}</b></div>`)}`;
 }
 
+/** The status bar's "LV." plate with the level in its own digit font, at the top-left of the panel. Level: the reader's, else the manual one from the design. */
+function levelBadge(A, L, reading) {
+  const lv = Math.round(Number(reading?.level) || L.level || 0); if (L.style !== "game" || !A.panel || lv < 1) return nothing;
+  const s = Math.max(1, Math.round(A.scale)), str = String(lv), x0 = Math.max(30, 46 - 11 * (str.length - 2));
+  return html`<div class="lvbadge" role="img" aria-label=${`Level ${lv}`} ${sty(`left:${Math.max(0, A.panel.x - 76 * s)}px;top:${A.panel.y}px;--gs:${s}`)}>${[...str].map((c, n) => html`<u ${sty(`left:${(x0 + n * 11) * s}px;background-image:url(/data/sprites/ui/StatusBar/lvNumber/${c}.png)`)}></u>`)}</div>`;
+}
+
 /** The overlay for a window of size win. reading = { hp, mp, exp, stats } as the hub keeps it; fonts = the glyph fonts with .img loaded (optional). */
 export function hudView(L, reading, win, { fonts = null, sprites = true } = {}) {
   const A = arrange(L, win), rd = { hp: reading?.hp, mp: reading?.mp, exp: reading?.exp, stats: reading?.stats };
   return html`<div class="hud ${L.style}" ${sty(`--k:${A.scale};opacity:${L.opacity / 100};width:${win.w}px;height:${win.h}px`)}>
     ${A.panel ? html`<div class="panel" ${sty(`left:${A.panel.x}px;top:${A.panel.y}px;width:${A.panel.w}px;height:${A.panel.h}px`)}></div>` : nothing}
+    ${levelBadge(A, L, reading)}
     ${A.parts.map((r) => (r.id === "stats" ? statsView(r, L, rd, A.scale) : barView(r, L, rd, fonts, A.scale, sprites)))}</div>`;
 }
 

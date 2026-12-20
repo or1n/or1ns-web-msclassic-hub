@@ -56,3 +56,9 @@ test("crisp scaling uses whole numbers, so parts never overlap through rounding;
 test("the default look is the game's own gauges, and an unknown look falls back to it", () => {
   assert.equal(normalize({}).style, "game"); assert.equal(normalize({ style: "maple" }).style, "maple"); assert.equal(normalize({ style: "plain" }).style, "plain"); assert.equal(normalize({ style: "weird" }).style, "game");
 });
+
+test("the manual level for the badge is a whole number from 0 to 300", async () => {
+  const { normalize } = await import("./vitals-layout.mjs");
+  const assert = (await import("node:assert/strict")).default;
+  assert.equal(normalize({}).level, 0); assert.equal(normalize({ level: 64.4 }).level, 64); assert.equal(normalize({ level: 999 }).level, 300); assert.equal(normalize({ level: -5 }).level, 0);
+});
