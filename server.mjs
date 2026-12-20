@@ -7,12 +7,11 @@
 // Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { formulasServable } from "./lib/formulas-served.mjs";
-import { createServer } from "node:http";
 import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
 import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { readFile, writeFile, mkdir, stat, readdir } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { extensionBuild } from "./routes-extension.mjs";
@@ -31,14 +30,13 @@ import { routeData, referenceEntry } from "./routes-data.mjs";
 import { routeApi, refreshGameVersion } from "./routes-api.mjs";
 import { routeMarket, warmMarket } from "./routes-market.mjs";
 import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof } from "./lib/backup.mjs";
-import { openDb, canonicalId, strayDatabases, upsertItems, insertScan, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
-import { categoryFor } from "./lib/categories.mjs";
+import { openDb, canonicalId, strayDatabases, upsertItems, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, cachedFile, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { queryTimer } from "./lib/query-timing.mjs";
 import { createSuite } from "../../../shared/node/suite-server.mjs";
 import { linkedHtml, fileCacheControl } from "../../../shared/node/asset-links.mjs";
-import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
+import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
@@ -57,6 +55,8 @@ import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
 import { routeGame } from "./routes-game.mjs";
 import { checkBody, hasShape } from "./lib/ingest-shapes.mjs";
+import { createIngest } from "./lib/ingest-scan.mjs";
+import { createLatestScans } from "./lib/latest-scans.mjs";
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const APPS = resolve(HERE, "..");                  // msclassic/apps
@@ -177,64 +177,8 @@ async function serveFile(req, res, root, rel) {
 const readBody = (req) => (req.bodyPromise ??= readBodyShared(req, MAX_BODY));   // read once per request: the shape check and the route share it
 const DEV_ONLY = new Set(["/__build", "/api/coverage", "/api/coverage-of", "/api/scan-plan"]);
 
-const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "scan";
-
-// Saves one extension scan. Each item goes under data/cozy-markets/items/<id>/ so every item has its own history.
-async function ingest(req, res) {
-  let body;
-  try { body = parseJsonSafe(await readBody(req)); } catch { return send(req, res, 400, { error: "bad JSON" }); }
-  if (!body || body.format !== "msclassic-market-v3" || !Array.isArray(body.items)) {
-    return send(req, res, 400, { error: "expected format msclassic-market-v3 with an items array" });
-  }
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const saved = [];
-  for (const item of body.items) {
-    const id = canonicalId(db, Number(item.item_id));   // a cozy.markets id that was merged into another item files there
-    if (!Number.isInteger(id) || id <= 0) continue;
-    const dir = join(DATA, "cozy-markets", "items", String(id));
-    await mkdir(dir, { recursive: true });
-    const file = join(dir, `${stamp}-${slug(item.item_name)}.json`);
-    const record = { format: "msclassic-market-v3", source: "cozy.markets", window: body.window || "24 hours", captured_at: body.captured_at || stamp, item };
-    await writeFile(file, JSON.stringify(record, null, 2) + "\n", "utf8");
-    try {
-      upsertItems(db, [{ id, name: item.item_name, level: item.level ?? null, site_sub: item.site_sub ?? null, category: item.category || categoryFor({ siteCategory: item.site_category, siteSub: item.site_sub, name: item.item_name }), site_category: item.site_category ?? null, last_scanned: record.captured_at, listings: (item.listings || []).length, source: body.source || null }]);
-      insertScan(db, { itemId: id, windowLabel: body.window || "24 hours", windowSeconds: body.window_seconds || 86400, capturedAt: body.captured_at || stamp, source: body.source || null, rawFile: file.slice(DATA.length + 1).split(sep).join("/"), filter: body.filter || null, listings: item.listings || [] });
-    } catch (dbErr) { console.error("db", dbErr.message); }
-    saved.push(file.slice(MSCLASSIC.length + 1));
-  }
-  return send(req, res, 200, { ok: true, saved });
-}
-
-// Latest 24-hour scan of every item, for the pages that still read the raw archive.
-// B3: the newest scan file of every item, found once per 15 s (a directory walk of thousands of folders), then read page by page
-let latestIndexCache = { at: 0, rows: /** @type {Array<{ id: string, dir: string, file: string, scans: number }>} */ ([]) };
-async function latestIndex() {
-  if (Date.now() - latestIndexCache.at < 15000) return latestIndexCache.rows;
-  const root = join(DATA, "cozy-markets", "items");
-  let ids = [];
-  try { ids = (await readdir(root, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name); } catch { /* no scans yet */ }
-  const rows = [];
-  for (const id of ids) {
-    const dir = join(root, id), files = (await readdir(dir)).filter((x) => x.endsWith(".json")).sort();
-    if (files.length) rows.push({ id, dir, file: files[files.length - 1], scans: files.length });
-  }
-  rows.sort((p, q) => Number(p.id) - Number(q.id) || p.id.localeCompare(q.id));
-  latestIndexCache = { at: Date.now(), rows };
-  return rows;
-}
-
-/** GET /api/market/latest?limit=&cursor=: { items, total, next_cursor }. Pages of up to 2000 items on this PC (default 200), 100 for anyone else, and a byte budget (4 MiB here, 256 KiB elsewhere). */
-async function latestScans(req, res, url) {
-  const loopback = isHost(clientAddress(req)), budget = loopback ? 4 * 1024 * 1024 : 256 * 1024;
-  const { limit, offset } = pageParams(url, { loopback, defaultLimit: 200, maxLoopback: 2000 });
-  const rows = await latestIndex(), items = []; let bytes = 2, i = offset;
-  for (; i < rows.length && items.length < limit; i++) {
-    const r = rows[i], record = JSON.parse(await readFile(join(r.dir, r.file), "utf8")), one = { item_id: Number(r.id), file: r.file, scans: r.scans, record }, n = JSON.stringify(one).length + 1;
-    if (items.length && bytes + n > budget) break;
-    items.push(one); bytes += n;
-  }
-  return send(req, res, 200, { items, total: rows.length, next_cursor: i < rows.length ? cursorAt(i) : null });
-}
+const { ingest } = createIngest({ send, readBody, db, DATA, MSCLASSIC });
+const { latestScans } = createLatestScans({ send, DATA });
 
 /** Rebuilds the crate files from the saved nexon.com pages, then makes sure the NX Portfolio catalog has every crate (new ones are added with their items and game item ids). */
 const refreshCrates = () => {
