@@ -1,3 +1,4 @@
+import { BODY } from "./lib/body-shapes.mjs";
 // Job queue and capture viewer routes (ROADMAP D8): one job read and report for the extension, the queue for the Jobs page, stop and retry, and the inert capture viewer.
 import { join } from "node:path";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
@@ -16,11 +17,11 @@ export const jobRoutes = createRouteTable()
     handler: (req, res, c) => c.send(req, res, 200, { jobs: listQueue(c.db, { limit: Number(c.url.searchParams.get("limit")) || 50, openUrl: (v) => { try { return jobOpenUrl(v); } catch { return null; } } }) }) })
   .add({ method: "GET", path: `/api/jobs/:id${ID}`, summary: "One job with its queue state (tries, stop_requested, progress numbers, the checkpoint a retry resumes from).",
     handler: (req, res, c) => { const job = queueView(c.db, c.params.id); return job ? c.send(req, res, 200, { job }) : c.send(req, res, 404, { error: "unknown job" }); } })
-  .add({ method: "POST", path: `/api/jobs/:id${ID}`, limit: 2 * 1024 * 1024, summary: "The extension reports a job: { status?, progress?, done?, total?, result?, checkpoint? }. A failed job goes back to pending with a back-off until its tries are used; the answer carries stop_requested.",
+  .add({ method: "POST", path: `/api/jobs/:id${ID}`, body: BODY["/api/jobs/report"], limit: 2 * 1024 * 1024, summary: "The extension reports a job: { status?, progress?, done?, total?, result?, checkpoint? }. A failed job goes back to pending with a back-off until its tries are used; the answer carries stop_requested.",
     handler: (req, res, c) => { const job = applyUpdate(c.db, c.params.id, c.body); return job ? c.send(req, res, 200, { job }) : c.send(req, res, 404, { error: "unknown job" }); } })
-  .add({ method: "POST", path: `/api/jobs/:id${ID}/stop`, summary: "Stop button: a pending job stops now, a running one is asked to stop and keeps what it read.",
+  .add({ method: "POST", path: `/api/jobs/:id${ID}/stop`, body: BODY["/api/jobs/stop"], summary: "Stop button: a pending job stops now, a running one is asked to stop and keeps what it read.",
     handler: (req, res, c) => { const job = requestStop(c.db, c.params.id); return job ? c.send(req, res, 200, { job: withOpen(job) }) : c.send(req, res, 404, { error: "unknown job" }); } })
-  .add({ method: "POST", path: `/api/jobs/:id${ID}/retry`, summary: "Retry button: a failed or stopped job goes back to pending with fresh tries; its checkpoint is kept so it resumes. Open its page to run it.",
+  .add({ method: "POST", path: `/api/jobs/:id${ID}/retry`, body: BODY["/api/jobs/retry"], summary: "Retry button: a failed or stopped job goes back to pending with fresh tries; its checkpoint is kept so it resumes. Open its page to run it.",
     handler: (req, res, c) => { const job = requestRetry(c.db, c.params.id); return job ? c.send(req, res, 200, { job: withOpen(job) }) : c.send(req, res, 404, { error: "unknown job" }); } })
   .add({ method: "POST", path: "/api/jobs/next", summary: "{ host }: claims a retry that is due for that site (it becomes running at once), or { job: null }.",
     body: s.object({ host: s.string({ min: 3, max: 100 }) }),

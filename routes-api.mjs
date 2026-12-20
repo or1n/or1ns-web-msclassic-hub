@@ -16,6 +16,7 @@ import { buildNeed, buildMarks, needVersion, SITES } from "./lib/need.mjs";
 import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
 import { trackerRoutes } from "./routes-trackers.mjs";
+import { BODY } from "./lib/body-shapes.mjs";
 import { sinRoutes } from "./routes-sin.mjs";
 import { scrollRoutes } from "./routes-scroll.mjs";
 import { tableRoutes } from "./routes-tables.mjs";
@@ -38,7 +39,7 @@ function median(nums) {
 /** The small read routes, as a route table (G12): scripts/gen-api.mjs documents them. */
 export const apiRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/version", summary: "Name, start time, pid and Node version of the hub.", handler: (req, res, c) => c.send(req, res, 200, { name: "msclassic-hub", started_at: STARTED, pid: process.pid, node: process.version }) })
-  .add({ method: "POST", path: "/api/shutdown", summary: "Stop the hub (needs the local write token when sent without an Origin).", limit: 1024, handler: (req, res, c) => { c.send(req, res, 200, { ok: true, stopping: true }); setTimeout(c.shutdown, 150); } })
+  .add({ method: "POST", path: "/api/shutdown", body: BODY["/api/shutdown"], summary: "Stop the hub (needs the local write token when sent without an Origin).", limit: 1024, handler: (req, res, c) => { c.send(req, res, 200, { ok: true, stopping: true }); setTimeout(c.shutdown, 150); } })
   .add({ method: "GET", path: "/api/categories", summary: "Item categories with item counts and the last scan time.", handler: (req, res, c) => c.send(req, res, 200, { categories: c.db.prepare("SELECT category, COUNT(*) AS items, MAX(last_scanned) AS last_scanned FROM items GROUP BY category ORDER BY category").all() }) })
   .add({ method: "GET", path: "/api/prices", summary: "Usual and lowest price for up to 500 item ids (?ids=1,2,3).", handler: (req, res, c) => {
     const ids = (c.url.searchParams.get("ids") || "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
@@ -173,8 +174,8 @@ apiRoutes
     const out = c.watch.triage(c.body, (id) => { try { return c.db.prepare("SELECT name FROM game_items WHERE game_id = ?").get(id)?.name ?? null; } catch { return null; } });
     return c.send(req, res, out.ok ? 200 : 400, out);
   } })
-  .add({ method: "POST", path: "/api/game/extract", summary: "Run the game extract again from the installed game (needs the local write token when sent without an Origin); the new, edited and removed items are reported in /api/game/status.", limit: 1024, handler: (req, res, c) => { const r = c.watch.startExtract(); return c.send(req, res, r.ok ? 202 : 409, r); } })
-  .add({ method: "POST", path: "/api/game/refused/clear", summary: "Forget the list of refused items (the pop-up's dismiss).", limit: 1024, handler: (req, res, c) => { clearRefused(); return c.send(req, res, 200, { ok: true }); } });
+  .add({ method: "POST", path: "/api/game/extract", body: BODY["/api/game/extract"], summary: "Run the game extract again from the installed game (needs the local write token when sent without an Origin); the new, edited and removed items are reported in /api/game/status.", limit: 1024, handler: (req, res, c) => { const r = c.watch.startExtract(); return c.send(req, res, r.ok ? 202 : 409, r); } })
+  .add({ method: "POST", path: "/api/game/refused/clear", body: BODY["/api/game/refused/clear"], summary: "Forget the list of refused items (the pop-up's dismiss).", limit: 1024, handler: (req, res, c) => { clearRefused(); return c.send(req, res, 200, { ok: true }); } });
 
 apiRoutes
   .add({ method: "GET", path: "/api/game/version", summary: "Game version and maintenance: our extract (build, date, inferred version), the newest update post, up_to_date true/false/null with a reason, next/current/recent maintenance, last 30 updates.", handler: (req, res, c) => {

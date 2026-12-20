@@ -1,4 +1,5 @@
 // Market write routes (POST).
+import { BODY } from "./lib/body-shapes.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 import { canonicalId, knownItemId, skipUnknown, upsertItems, createJob, upsertItemStats } from "./lib/db.mjs";
@@ -6,7 +7,7 @@ import { relinkItem } from "./lib/item-index.mjs";
 import { jobOpenUrl, addMeowdbMissing } from "./routes-market-lib.mjs";
 
 export const marketPostRoutes = createRouteTable()
-  .add({ method: "POST", limit: 512 * 1024, path: "/api/jobs", summary: "Jobs", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 512 * 1024, path: "/api/jobs", body: BODY["/api/jobs"], summary: "Jobs", handler: async (req, res, c) => {
     const { send, db } = c;
       const body = c.body;
       if (!body || !body.kind) return send(req, res, 400, { error: "kind required" });
@@ -17,19 +18,19 @@ export const marketPostRoutes = createRouteTable()
       const job = createJob(db, { kind: body.kind, params: body.params, returnUrl: body.return_url, createdBy: body.created_by });
       return send(req, res, 200, { job, open_url: jobOpenUrl(job) });
   } })
-  .add({ method: "POST", limit: 1024 * 1024, path: "/api/icons/meowdb-miss", summary: "ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 1024 * 1024, path: "/api/icons/meowdb-miss", body: BODY["/api/icons/meowdb-miss"], summary: "ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json", handler: async (req, res, c) => {
     const { send, DATA } = c;
       const b = c.body;
       return send(req, res, 200, { ok: true, missing: await addMeowdbMissing(DATA, Array.isArray(b?.ids) ? b.ids.slice(0, 2000) : []) });
   } })
-  .add({ method: "POST", limit: 4 * 1024 * 1024, path: "/api/item-stats", summary: "Read /api/item-stats", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 4 * 1024 * 1024, path: "/api/item-stats", body: BODY["/api/item-stats"], summary: "Read /api/item-stats", handler: async (req, res, c) => {
     const { send, db } = c;
       const body = c.body;
       if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [{ name, source, stats }] }" });
       for (const it of body.items) if (it.name && it.stats) upsertItemStats(db, { name: it.name, source: it.source || "manual", status: it.status, capturedAt: it.captured_at, stats: it.stats });
       return send(req, res, 200, { ok: true, count: body.items.length });
   } })
-  .add({ method: "POST", limit: 256 * 1024, path: "/api/item-detail", summary: "Base stats, level, stat ranges and the game's item id for one item (from the site's item data).", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 256 * 1024, path: "/api/item-detail", body: BODY["/api/item-detail"], summary: "Base stats, level, stat ranges and the game's item id for one item (from the site's item data).", handler: async (req, res, c) => {
     const { send, db } = c;
       const body = c.body;
       if (!body || !Number.isInteger(Number(body.id))) return send(req, res, 400, { error: "id required" });
@@ -44,7 +45,7 @@ export const marketPostRoutes = createRouteTable()
       if (body.name && Object.keys(stats).length) upsertItemStats(db, { name: body.name, source: "cozy.markets", status: "site data", capturedAt: body.captured_at, stats, itemId: id });   // by item id when the name is shared
       return send(req, res, 200, { ok: true });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/sales", summary: "Mark a listing unavailable (gone, sold, fake) or bring it back. Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/sales", body: BODY["/api/sales"], summary: "Mark a listing unavailable (gone, sold, fake) or bring it back. Sales seen on the market (one row per sale; the same sale is never stored twice) and the market's daily numbers per item.", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body;
       if (!Number.isInteger(Number(b?.item_id)) || !Array.isArray(b.rows)) return send(req, res, 400, { error: "item_id and rows required" });
@@ -56,7 +57,7 @@ export const marketPostRoutes = createRouteTable()
       try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } txCommit(db); } catch (e) { txRollback(db); throw e; }
       return send(req, res, 200, { ok: true, added: n });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/market-snapshot", summary: "Read /api/market-snapshot", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 64 * 1024, path: "/api/market-snapshot", body: BODY["/api/market-snapshot"], summary: "Read /api/market-snapshot", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body;
       const s = b?.stats;
@@ -67,9 +68,9 @@ export const marketPostRoutes = createRouteTable()
         .run(id, new Date().toISOString(), b.source || "cozy.markets", s.count ?? null, s.low ?? null, s.p25 ?? null, s.median ?? null, s.high ?? null, s.last ?? null, s.sold ?? null, s.sold_median ?? null, s.last_sold ?? null, s.day_listed ?? null, s.day_listed_avg ?? null, s.day_sold ?? null, s.day_sold_avg ?? null, s.day_volume ?? null);
       return send(req, res, 200, { ok: true });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/icons/resolve", summary: "Fill in the game id and picture of items that have none (from maplestory.io, saved locally). Body: { limit, item_id }.", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 64 * 1024, path: "/api/icons/resolve", body: BODY["/api/icons/resolve"], summary: "Fill in the game id and picture of items that have none (from maplestory.io, saved locally). Body: { limit, item_id }.", handler: async (req, res, c) => {
     const { send, DATA, db } = c;
-      const b = c.body.catch(() => ({}));
+      const b = c.body ?? {};
       const { resolveIcons } = await import("./lib/icons.mjs");
       const opts = { limit: Math.min(Number(b?.limit) || 150, 6000), only: Number(b?.item_id) || null, ids: Array.isArray(b?.ids) ? b.ids : null };
       if (b?.stream) {
@@ -81,13 +82,13 @@ export const marketPostRoutes = createRouteTable()
       }
       return send(req, res, 200, await resolveIcons(db, DATA, opts));
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/items/relink", summary: "The extension found an item's real cozy.markets id with the site's search: the hub's item moves to it (merged if it is there already).", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 4 * 1024, path: "/api/items/relink", body: BODY["/api/items/relink"], summary: "The extension found an item's real cozy.markets id with the site's search: the hub's item moves to it (merged if it is there already).", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body, from = Number(b?.from), to = Number(b?.to);
       if (!(from > 0 && to > 0)) return send(req, res, 400, { error: "from and to required" });
       return send(req, res, 200, { ok: true, result: relinkItem(db, from, to) });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/item-places", summary: "Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 1024 * 1024, path: "/api/item-places", body: BODY["/api/item-places"], summary: "Where each item sits in the game (category, sub category, class, level), as the site's own lists say: the central item database groups by it.", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body;
       if (!Array.isArray(b?.rows)) return send(req, res, 400, { error: "rows required" });
@@ -96,7 +97,7 @@ export const marketPostRoutes = createRouteTable()
       try { for (const r of b.rows) if (Number.isInteger(Number(r.id))) n += Number(up.run(r.cat ?? null, r.sub ?? null, r.job ?? null, Number.isFinite(r.lvl) ? r.lvl : null, Number(r.id)).changes); txCommit(db); } catch (e) { txRollback(db); throw e; }
       return send(req, res, 200, { ok: true, updated: n });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/meso-prices", summary: "Real-money price of 1000 mesos (g2g.com), newest per currency.", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 4 * 1024, path: "/api/meso-prices", body: BODY["/api/meso-prices"], summary: "Real-money price of 1000 mesos (g2g.com), newest per currency.", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body;
       if (!b || !Number.isFinite(Number(b.per_1k)) || !/^[A-Z]{3}$/.test(b.currency || "")) return send(req, res, 400, { error: "per_1k and currency required" });

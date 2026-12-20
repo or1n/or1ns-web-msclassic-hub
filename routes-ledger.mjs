@@ -1,4 +1,5 @@
 // NX Ledger routes (ROADMAP D4, lib/nx-ledger.mjs): the stored daily price of every Cash item, the backfill plan, the capture the extension job posts, and the portfolio value per day.
+import { BODY } from "./lib/body-shapes.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { s } from "../../../shared/node/schema.mjs";
 import { RELEASE_DAY, MAX_DAYS_PER_CAPTURE, backfillPlan, fileHistory, itemDays, portfolioValue, snapshotToday } from "./lib/nx-ledger.mjs";
@@ -34,7 +35,7 @@ export const ledgerRoutes = createRouteTable()
     handler: (req, res, c) => c.send(req, res, 200, portfolioValue(c.db, c.body.holdings)),
   })
   .add({
-    method: "POST", path: "/api/ledger/snapshot", limit: 1024,
+    method: "POST", path: "/api/ledger/snapshot", body: BODY["/api/ledger/snapshot"], limit: 1024,
     summary: "Take today's snapshot now (it also runs hourly): adds only the items that have no row for today.",
     handler: (req, res, c) => c.send(req, res, 200, snapshotToday(c.db)),
   });
