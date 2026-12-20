@@ -5,6 +5,7 @@ import { drawWikiNav } from "./wiki-nav.mjs";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { tileView } from "/shared/js/parts.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { mountPatchHistory } from "./patch-history.mjs";
@@ -14,7 +15,7 @@ import { html, render, fresh, nothing } from "/shared/js/view.mjs";
 const $ = (s, r = document) => r.querySelector(s);
 const yes = (v) => (v ? "yes" : "");
 const num = (v) => (v == null ? "" : Number(v).toLocaleString());
-const icon = (r) => (r.icon ? html`<img class="item-icon" src=${r.icon} alt="" width="28" height="28" loading="lazy">` : nothing);
+const icon = (r) => itemIcon(r, { size: 28 });
 const JOBS = { 0: "Beginner", 100: "Warrior", 110: "Fighter", 120: "Page", 130: "Spearman", 200: "Magician", 210: "F/P Wizard", 220: "I/L Wizard", 230: "Cleric",
   300: "Bowman", 310: "Hunter", 320: "Crossbowman", 400: "Thief", 410: "Assassin", 420: "Bandit", 500: "Pirate", 510: "Brawler", 520: "Gunslinger" };
 export const GAME_CREDIT = "MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). Extracted from the MapleStory Classic client at C:/Nexon/Library/maplestorycw with our own extractor (msclassic/apps/hub/tools/wz: PKG1 .wz reader and encrypted .ms packs, ms-file.mjs ported from WzComparerR2, MIT), by or1n. Used non-commercially; all rights Nexon.";

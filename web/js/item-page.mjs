@@ -4,6 +4,8 @@ import { startLoad } from "/shared/js/loader.mjs";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { tileView } from "/shared/js/parts.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
+import { itemLink } from "/shared/js/item-link.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { COLORS, renderSeriesChart } from "/shared/js/chart.mjs";
@@ -14,6 +16,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const num = (v) => (v == null ? "—" : Number(v).toLocaleString());
 const PAGE = { sources: 25, history: 60, deals: 20 };
 /** @type {any} */ let P = null;
+/** @type {any} */ let CRAFT = null;
 const acc = { sources: [], history: [], deals: [] };
 
 const SRC_COLS = [{ key: "kind", label: "Kind" }, { key: "name", label: "Name" }, { key: "level", label: "Lv", num: true, cell: (r) => num(r.level) },
@@ -36,12 +39,25 @@ function reqText(g) {
   const r = g?.req || {};
   return [r.level ? "level " + r.level : "", ...["str", "dex", "int", "luk", "fame"].filter((k) => r[k]).map((k) => k.toUpperCase() + " " + r[k]), (r.jobs || []).join(" / ")].filter(Boolean).join(" · ") || "—";
 }
+const ingList = (r) => html`${(r.ingredients || []).map((i, k) => html`${k ? ", " : ""}${i.qty}× ${itemIcon({ icon_url: i.icon_url, name: i.name }, { size: 20 })} ${itemLink({ name: i.name })}`)}`;
+const RCOLS = (who) => [{ key: "name", label: who === "makes" ? "Recipe" : "Makes", cell: (r) => html`${itemIcon({ icon_url: r.icon_url, name: r.name }, { size: 24 })} ${itemLink({ name: r.name })}`, value: (r) => r.name }, { key: "discipline", label: "Discipline" }, { key: "level", label: "Lv", num: true, cell: (r) => num(r.level) },
+  { key: "ing", label: "Needs", cell: ingList, value: (r) => (r.ingredients || []).length }, { key: "cost", label: "Cost", num: true, cell: (r) => num(r.cost) }];
+const SCOLS = [{ key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "price", label: "Price", num: true, cell: (r) => num(r.price) }];
+function craftingTile() {
+  if (!CRAFT) return nothing;
+  const { makes, uses, sold } = CRAFT;
+  if (!makes.length && !uses.length && !sold.length) return tileView("Crafting and shops", html`<p class="empty">No crafting recipe or NPC shop mentions this item.</p>`, { sub: "Recipes that make it, recipes that use it, shops that sell it." });
+  return tileView("Crafting and shops", html`
+    ${makes.length ? html`<h3 class="small">Made by</h3>${tableView({ columns: RCOLS("makes"), rows: makes, filters: false })}` : nothing}
+    ${uses.length ? html`<h3 class="small">Used in</h3>${tableView({ columns: RCOLS("uses"), rows: uses, filters: false })}` : nothing}
+    ${sold.length ? html`<h3 class="small">Sold by NPC shops</h3>${tableView({ columns: SCOLS, rows: sold, filters: false })}` : nothing}`, { sub: "Recipes that make it, recipes that use it, shops that sell it. More: Wiki data." });
+}
 function draw0() {
   const { item, game, identity, stats, stock } = P;
   const hist = [...acc.history].reverse();
   const series = [{ key: "usual", name: "Usual price", color: COLORS[0], points: hist.filter((d) => d.usual != null).map((d) => ({ t: Date.parse(d.day + "T12:00:00Z"), y: d.usual, note: num(d.sales) + " sales" })) }];
   fresh(html`
-    ${tileView(item.name, html`<div class="detail-head">${item.icon ? html`<span class="ms-slot" data-grade=${game?.cash ? 2 : nothing}><img src=${item.icon} alt="" width="32" height="32"></span>` : nothing}
+    ${tileView(item.name, html`<div class="detail-head">${itemIcon(item, { size: 48, frame: true, grade: game?.cash ? 2 : undefined, eager: true })}
       <dl class="kv">
         <dt>Where</dt><dd>${[item.category, ...item.place].filter(Boolean).join(" › ") || "—"}</dd>
         <dt>Ids</dt><dd>hub ${item.id}${item.game_id ? " · game " + item.game_id : ""}${identity ? " · " + identity.state : ""}</dd>
@@ -52,6 +68,7 @@ function draw0() {
       </dl></div>${game?.description ? html`<div class="ms-panel small">${game.description}</div>` : nothing}
       <p class="small"><a href=${"/hub/#items"}>Wiki items</a> · <a href=${"/api/item-page/" + item.id}>JSON</a></p>`, { sub: "Every field names its source below." })}
     ${tileView("Stats from every source", stats.length ? tableView({ columns: STAT_COLS, rows: stats, filters: false }) : html`<p class="empty">No stats read yet for this item.</p>`)}
+    ${craftingTile()}
     ${tileView("Where it comes from", acc.sources.length ? html`${tableView({ columns: SRC_COLS, rows: acc.sources, filters: false })}${more("sources")}` : html`<p class="empty">No drop sources captured yet. Open this item on cozy.markets with the extension and they appear here.</p>`, { sub: "Monsters, crates, NPC shops and quests (cozy.markets item page)." })}
     ${tileView("Price history", acc.history.length ? html`<div id="ih-chart"></div>${tableView({ columns: HIST_COLS, rows: acc.history, filters: false })}${more("history")}` : html`<p class="empty">No daily history captured yet.</p>`, { sub: "One row per day, newest first (cozy.markets)." })}
     ${tileView("Deals", acc.deals.length ? html`${tableView({ columns: DEAL_COLS, rows: acc.deals, filters: false })}${more("deals")}` : html`<p class="empty">No deals seen for this item.</p>`, { sub: "Prices under the usual price; the seller is never stored." })}
@@ -65,6 +82,7 @@ function draw0() {
 async function load(id) {
   P = await hub(`/api/item-page/${id}?sources_limit=${PAGE.sources}&history_limit=${PAGE.history}&deals_limit=${PAGE.deals}`, { ttl: 0 });
   for (const k of Object.keys(acc)) acc[k] = [...P[k].rows];
+  try { CRAFT = await hub(`/api/wiki/item-crafting?id=${id}`, { ttl: 0 }); } catch { CRAFT = null; }   // an older hub has no such route: the section stays out
   document.title = `${P.item.name}: MSClassic Hub`;
   draw0();
   $("#status").textContent = `${P.item.name}: ${P.sources.total} sources, ${P.history.total} history days, ${P.deals.total} deals`;

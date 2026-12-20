@@ -5,6 +5,7 @@ import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { fmt, meso, ago } from "/shared/js/bento.mjs";
 import { html, nothing, live, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { emptyState, errorBanner } from "/shared/js/data-states.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
@@ -18,8 +19,7 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const HUB = "";   // the Wiki is served by the hub itself
 export const get = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) { const rid = r.headers.get("X-Request-Id") || ""; throw Object.assign(new Error(`${path}: HTTP ${r.status}${rid ? ` (ref ${rid.slice(0, 8)})` : ""}`), { requestId: rid }); } return r.json(); };
 export const status = (t) => { $("#status").textContent = t; };
-const iconSrc = (u) => (/^https?:/.test(u) ? u : HUB + u);   // icons from meowdb or cozy are full links; ours are relative
-export const icon = (i, cls = "") => (i.icon_url ? html`<img class=${cls} src=${iconSrc(i.icon_url)} alt="" loading="lazy">` : html`<span class=${`noicon ${cls}`} title="No icon yet">?</span>`);
+export const icon = (i, cls = "") => itemIcon(i, { size: 32, cls });
 export const named = (r, name = r.name) => html`<span class="icon-cell">${icon(r)}<b>${name}</b></span>`;
 export const pill = (text, on) => html`<span class=${`pill ${on ? "pill--ok" : "pill--off"}`}>${text}</span>`;
 export const advice = (r) => html`<span class=${`pill ${r.action === "buy" ? "pill--ok" : r.action === "sell" ? "pill--off" : ""}`} title=${`score ${r.score}/100`}>${r.action}</span>`;

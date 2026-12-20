@@ -3,6 +3,7 @@ import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { fmt, meso, ago, nxPer1k } from "/shared/js/bento.mjs";
 import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { listingInfoView } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
@@ -94,7 +95,7 @@ function gameView(r) {
   const req = g.req || {}, reqText = [req.level ? "level " + req.level : "", ...["str", "dex", "int", "luk", "fame"].filter((k) => req[k]).map((k) => k.toUpperCase() + " " + req[k]), (req.jobs || []).join(" / ")].filter(Boolean).join(" · ");
   const ranges = Object.entries(g.stat_range || {}).map(([stat, x]) => ({ stat, base: x.base, min: x.min, avg: x.avg, max: x.max }));
   const RANGE_COLS = [{ key: "stat", label: "Stat" }, { key: "base", label: "Base", num: true }, { key: "min", label: "Min", num: true }, { key: "avg", label: "Avg", num: true }, { key: "max", label: "Max", num: true }];
-  return html`<h3 class="small">From the game client</h3><div class="detail-head">${g.icon ? html`<img src=${g.icon} alt="" width="32" height="32">` : nothing}<dl class="kv">
+  return html`<h3 class="small">From the game client</h3><div class="detail-head">${itemIcon(g, { size: 32 })}<dl class="kv">
       <dt>Game id</dt><dd>${g.game_id}${g.kind ? " · " + g.kind : ""}${g.slot ? " · " + g.slot : ""}${g.cash ? " · cash" : ""}</dd>
       <dt>Requires</dt><dd>${reqText || "—"}</dd>
       <dt>Upgrade slots</dt><dd>${g.slots ?? "—"}</dd><dt>Gender</dt><dd>${g.gender ?? "any"}</dd>
