@@ -6,7 +6,7 @@ import { relinkItem } from "./lib/item-index.mjs";
 import { jobOpenUrl, addMeowdbMissing } from "./routes-market-lib.mjs";
 
 export const marketPostRoutes = createRouteTable()
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/jobs", summary: "Jobs", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 512 * 1024, path: "/api/jobs", summary: "Jobs", handler: async (req, res, c) => {
     const { send, db } = c;
       const body = c.body;
       if (!body || !body.kind) return send(req, res, 400, { error: "kind required" });
@@ -17,19 +17,19 @@ export const marketPostRoutes = createRouteTable()
       const job = createJob(db, { kind: body.kind, params: body.params, returnUrl: body.return_url, createdBy: body.created_by });
       return send(req, res, 200, { job, open_url: jobOpenUrl(job) });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/icons/meowdb-miss", summary: "ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 1024 * 1024, path: "/api/icons/meowdb-miss", summary: "ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json", handler: async (req, res, c) => {
     const { send, DATA } = c;
       const b = c.body;
       return send(req, res, 200, { ok: true, missing: await addMeowdbMissing(DATA, Array.isArray(b?.ids) ? b.ids.slice(0, 2000) : []) });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/item-stats", summary: "Read /api/item-stats", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 4 * 1024 * 1024, path: "/api/item-stats", summary: "Read /api/item-stats", handler: async (req, res, c) => {
     const { send, db } = c;
       const body = c.body;
       if (!body || !Array.isArray(body.items)) return send(req, res, 400, { error: "expected { items: [{ name, source, stats }] }" });
       for (const it of body.items) if (it.name && it.stats) upsertItemStats(db, { name: it.name, source: it.source || "manual", status: it.status, capturedAt: it.captured_at, stats: it.stats });
       return send(req, res, 200, { ok: true, count: body.items.length });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/item-detail", summary: "Base stats, level, stat ranges and the game's item id for one item (from the site's item data).", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 256 * 1024, path: "/api/item-detail", summary: "Base stats, level, stat ranges and the game's item id for one item (from the site's item data).", handler: async (req, res, c) => {
     const { send, db } = c;
       const body = c.body;
       if (!body || !Number.isInteger(Number(body.id))) return send(req, res, 400, { error: "id required" });
