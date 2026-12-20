@@ -1,0 +1,15 @@
+/* Jobs and Captures pages: no inline styles (CSP style-src 'self'), so every look is a class here. */
+.jb-form { display: grid; gap: .6rem; }
+.jb-row { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.jb-row label { display: inline-flex; gap: .35rem; align-items: center; }
+.jb-row input[type="number"] { width: 5rem; font: inherit; padding: .25rem .4rem; }
+.jb-chips { display: flex; flex-wrap: wrap; gap: .25rem .8rem; }
+.jb-bar { width: 12rem; max-width: 100%; height: .9rem; accent-color: var(--accent, #e8912d); }
+.jb-st { font-weight: 600; text-transform: uppercase; font-size: .72rem; padding: .05rem .45rem; border-radius: 4px; border: 1px solid currentColor; }
+.jb-st--running { color: var(--info, #6af); } .jb-st--done { color: var(--good, #2a7); } .jb-st--failed { color: var(--bad, #c44); }
+.jb-st--pending { color: var(--warn, #c90); } .jb-st--stopped { color: var(--muted, #999); }
+.jb-act { display: flex; gap: .35rem; flex-wrap: wrap; }
+.cap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.cap-item { all: unset; display: block; width: 100%; box-sizing: border-box; padding: .4rem .6rem; border-radius: 6px; cursor: pointer; }
+.cap-item:hover, .cap-item:focus-visible, .cap-item[aria-current="true"] { background: color-mix(in srgb, var(--accent, #e8912d) 16%, transparent); outline: none; }
+.cap-text { white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow: auto; padding: .8rem; border: 1px solid var(--border, #8886); border-radius: var(--radius, 8px); font: .85rem/1.45 ui-monospace, Consolas, monospace; }

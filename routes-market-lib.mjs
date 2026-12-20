@@ -78,7 +78,7 @@ export function jobOpenUrl(job) {
   if (job.kind === "cozy-history") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
   if (job.kind === "items-scan") base = `https://cozy.markets/items/${Number((p.ids || [])[0]) || 0}`;
   if (job.kind === "mesowatch-scan") base = "https://meso.watch/";
-  if (job.kind === "nx-history") base = "https://cozy.markets/";
+  if (["nx-history", "nx-snapshot", "scroll-data"].includes(job.kind)) base = "https://cozy.markets/";
   if (job.kind === "card-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (job.kind === "history-scan") base = `https://meowdb.com/msclassic/item-db/${Number((p.meowdb_ids || [])[0]) || 0}`;
   if (!base) return null;

@@ -3,7 +3,7 @@ import { freshPace, nextPace } from "./lib/pace.mjs";
 import { getState, recordPoll, validSource } from "./lib/source-state.mjs";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { upsertItems, insertPricePoints, getJob, updateJob, nameKey } from "./lib/db.mjs";
+import { upsertItems, insertPricePoints, nameKey } from "./lib/db.mjs";
 import { categoryFor } from "./lib/categories.mjs";
 import { setPref } from "./lib/prefs-file.mjs";
 import { refreshWorn, saveFashionPage } from "./lib/classicrank.mjs";
@@ -15,11 +15,13 @@ import { paces, savePaces, STATE_LOCKS, PREF_KEYS, isPng, PREF_VALUE_MAX, BULK_I
 import { marketRoutes, marketWriteRoutes } from "./routes-market-core.mjs";
 import { marketGetRoutes } from "./routes-market-read.mjs";
 import { marketPostRoutes } from "./routes-market-write.mjs";
+import { jobRoutes } from "./routes-jobs.mjs";
 export * from "./routes-market-lib.mjs";
 export { marketRoutes, marketWriteRoutes, marketGetRoutes, marketPostRoutes };
 
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
   const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
+  if (await jobRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketWriteRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketGetRoutes.dispatch(req, res, p, { db, DATA, send, url }) || await marketPostRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
@@ -56,17 +58,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     return send(req, res, 200, { ok: true, saved: n });
   }
 
-  let m = /^\/api\/jobs\/([0-9a-f]{10})$/.exec(p);
-  if (m && req.method === "GET") {
-    const job = getJob(db, m[1]);
-    return job ? send(req, res, 200, { job }) : send(req, res, 404, { error: "unknown job" });
-  }
-  if (m && req.method === "POST") {
-    const body = await json();
-    if (!body) return send(req, res, 400, { error: "bad JSON" });
-    const job = updateJob(db, m[1], { status: ["running", "done", "failed"].includes(body.status) ? body.status : undefined, progress: body.progress, result: body.result });
-    return job ? send(req, res, 200, { job }) : send(req, res, 404, { error: "unknown job" });
-  }
+  let m;
 
   // Icons: the extension reads the site's icon in the page and sends the bytes once; apps then show it from the hub.
   if (req.method === "POST" && (m = /^\/api\/icons\/(\d+)$/.exec(p))) {
