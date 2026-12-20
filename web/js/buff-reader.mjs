@@ -10,7 +10,6 @@ import { gameLooks, entryOf, templatesOf, gameBank } from "/hub/js/game-looks.mj
 import { isThisBuff } from "/formulas/buff-icons.mjs";
 import { capUrl, capsReady } from "/hub/overlay-render.mjs";
 enableCollapse();
-import { ALL_JOBS } from "/formulas/jobs.mjs";
 initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
 const KEY = "msc.buffWatch.v5", OLD = "msc.buffWatch.v4", REPEAT_KEY = "msc.buffWatch.repeatMs", SOUND_KEY = "msc.buffWatch.sound";
@@ -1391,6 +1390,7 @@ $("pdel").addEventListener("click", () => {
 $("pname").addEventListener("change", (e) => { preset().name = /** @type {any} */ (e.target).value.trim() || preset().name; save(); drawPresets(); });
 $("plevel").addEventListener("change", (e) => { preset().level = /** @type {any} */ (e.target).value; save(); drawSkills(); });
 $("pjob").addEventListener("change", (e) => { preset().job = /** @type {any} */ (e.target).value; save(); $("pjobf").dataset.kind = ""; drawSkills(); });
+const ALL_JOBS = await fetch("/api/job-names").then((r) => r.json()).then((j) => j.jobs).catch(() => []);   // the hub's list (parked 3rd jobs left out)
 fresh(html`<option value="">Pick the job…</option>${ALL_JOBS.map((j) => html`<option>${j}</option>`)}`, $("pjob"));
 // The character's skills: the same table as the Sin Builder (shared/js/skill-build.mjs, hub /api/skill-build).
 let SKB = null, skbBound = null;
