@@ -9,13 +9,11 @@
 .cat-count { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .filters .field { min-width: 8rem; }
-.icon-cell { display: flex; align-items: center; gap: var(--space-2); }
-.icon-cell img, .icon-cell .noicon { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.icon-cell .noicon { width: var(--icon-md); height: var(--icon-md); flex: none; }
 .noicon { display: grid; place-items: center; border: var(--border-w) dashed var(--border); color: var(--muted); font-size: .7rem; }
 .row-click { cursor: pointer; }
 .detail { display: grid; gap: var(--space-4); }
 .detail-head { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
-.detail-head img { width: 64px; height: 64px; object-fit: contain; image-rendering: pixelated; }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); font-size: var(--text-sm); }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; }
 .pill { display: inline-block; padding: 0 var(--space-2); font-size: var(--text-xs); font-weight: 700; border: var(--border-w) solid currentColor; }
