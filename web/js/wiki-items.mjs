@@ -1,0 +1,155 @@
+// Wiki page: helpers, state and the item list (split from main.mjs).
+import { initShell } from "/shared/js/shell.mjs";
+import { drawWikiNav } from "./wiki-nav.mjs";
+import { enhanceInputs } from "/shared/js/inputs.mjs";
+import { fmt, meso, ago } from "/shared/js/bento.mjs";
+import { html, nothing, live, draw, fresh, sty } from "/shared/js/view.mjs";
+import { tableView } from "/shared/js/table-view.mjs";
+import { emptyState, errorBanner } from "/shared/js/data-states.mjs";
+import { tileView as tile } from "/shared/js/parts.mjs";
+import { getNewData } from "/shared/js/hub.mjs";
+import { startLoad } from "/shared/js/loader.mjs";
+import { fillGapButtons, gapBar, openItem } from "./wiki-item.mjs";
+import { renderBuffs, renderCrafting, renderCrates, renderMarket, renderReference, renderShops } from "./wiki-lists.mjs";
+import { renderHealth, renderSkills, renderUnavailable } from "./wiki-health.mjs";
+
+/** @param {string} s @param {ParentNode} [r] @returns {any} */
+export const $ = (s, r = document) => r.querySelector(s);
+export const HUB = "";   // the Wiki is served by the hub itself
+export const get = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) { const rid = r.headers.get("X-Request-Id") || ""; throw Object.assign(new Error(`${path}: HTTP ${r.status}${rid ? ` (ref ${rid.slice(0, 8)})` : ""}`), { requestId: rid }); } return r.json(); };
+export const status = (t) => { $("#status").textContent = t; };
+const iconSrc = (u) => (/^https?:/.test(u) ? u : HUB + u);   // icons from meowdb or cozy are full links; ours are relative
+export const icon = (i, cls = "") => (i.icon_url ? html`<img class=${cls} src=${iconSrc(i.icon_url)} alt="" loading="lazy">` : html`<span class=${`noicon ${cls}`} title="No icon yet">?</span>`);
+export const named = (r, name = r.name) => html`<span class="icon-cell">${icon(r)}<b>${name}</b></span>`;
+export const pill = (text, on) => html`<span class=${`pill ${on ? "pill--ok" : "pill--off"}`}>${text}</span>`;
+export const advice = (r) => html`<span class=${`pill ${r.action === "buy" ? "pill--ok" : r.action === "sell" ? "pill--off" : ""}`} title=${`score ${r.score}/100`}>${r.action}</span>`;
+export const empty = (t) => emptyState({ kind: "none", what: "data", hint: t });
+export const failed = (e, message, hint, onRetry) => html`${errorBanner({ message, error: e, onRetry })}${empty(hint)}`;
+
+const S = { open: new Set(["Equip"]), top: "Equip", sub: null, q: "", job: "", lvmin: "", lvmax: "", only: "", sort: "name", dir: "asc", offset: 0, limit: 100, rows: [], total: 0, tree: null };
+
+// ---------- items ----------
+async function loadTree() { S.tree = await get("/api/hub/tree"); }
+export async function loadItems(append = false) {
+  const q = new URLSearchParams({ top: S.top || "", sub: S.sub || "", q: S.q, job: S.job, lvmin: S.lvmin, lvmax: S.lvmax, only: S.only, sort: S.sort, dir: S.dir, limit: String(S.limit), offset: String(append ? S.offset : 0) });
+  const j = await get("/api/hub/items?" + q);
+  S.rows = append ? S.rows.concat(j.items) : j.items; S.total = j.total; S.offset = S.rows.length;
+}
+const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"], ["noicon", "Without an icon"], ["card", "With a meowdb card"]];
+function renderItems() {
+  const host = $("#view-items");
+  const tree = S.tree.tops.map((t) => html`<button class=${`cat-top${S.top === t.name && !S.sub ? " is-on" : ""}`} data-top=${t.name} aria-expanded=${String(S.open.has(t.name))}><span class=${`cat-chev${S.open.has(t.name) ? " is-open" : ""}`} aria-hidden="true"></span>${t.name}<span class="cat-count">${fmt(t.count)}</span></button>${S.open.has(t.name) ? t.subs.map((s) => html`<button class=${`cat-sub${S.sub === s.name && S.top === t.name ? " is-on" : ""}`} data-top=${t.name} data-sub=${s.name ?? ""}>${s.name || "(not sorted yet)"}<span class="cat-count">${fmt(s.count)}</span></button>`) : nothing}`);
+  fresh(html`<div class="hub-grid">
+    ${tile("Categories", html`<div class="cat-tree" id="tree">${tree}</div>`, { sub: `${fmt(S.tree.total)} items` })}
+    <div class="detail">
+      ${tile(`${S.top || "All"}${S.sub ? " · " + S.sub : ""}`, html`<div class="filters">
+        <label class="field"><span class="field__label">Search</span><input id="f-q" type="search" placeholder="name…" .value=${live(S.q)}></label>
+        <label class="field"><span class="field__label">Class</span><select id="f-job"><option value="">Any</option><option ?selected=${S.job === "Thief"}>Thief</option><option ?selected=${S.job === "Any"}>Any</option></select></label>
+        <label class="field"><span class="field__label">Level from</span><input id="f-lv1" type="number" min="0" max="250" .value=${live(S.lvmin)} placeholder="any"></label>
+        <label class="field"><span class="field__label">to</span><input id="f-lv2" type="number" min="0" max="250" .value=${live(S.lvmax)} placeholder="any"></label>
+        <label class="field"><span class="field__label">Show</span><select id="f-only">${ONLY.map(([v, l]) => html`<option value=${v} ?selected=${S.only === v}>${l}</option>`)}</select></label>
+      </div><div id="items-table"></div><div class="more-row" id="more"></div>`, { sub: html`<span id="items-match">${fmt(S.total)} items match</span>` })}
+      <div id="item-detail"></div>
+    </div></div>`, host);
+  drawTable(); enhanceInputs(host);
+  $("#tree").addEventListener("click", async (e) => { const t = /** @type {any} */ (e.target).closest("[data-top]"); if (!t) return; const top = t.dataset.top; if (t.dataset.sub !== undefined) { S.top = top; S.sub = t.dataset.sub || null; } else if (S.top === top && !S.sub) { S.open.has(top) ? S.open.delete(top) : S.open.add(top); renderItems(); return; } else { S.top = top; S.sub = null; S.open.add(top); } await loadItems(); renderItems(); });
+  const apply = async () => { S.q = $("#f-q").value; S.job = $("#f-job").value; S.lvmin = $("#f-lv1").value; S.lvmax = $("#f-lv2").value; S.only = $("#f-only").value; await loadItems(); drawTable(); $("#items-match").textContent = `${fmt(S.total)} items match`; };
+  let t = null; host.querySelector(".filters").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 250); }); host.querySelector(".filters").addEventListener("change", apply);
+  // the table: sorted by the hub (every page of results), not in the page; a row opens the item (click or Enter)
+  const box = $("#items-table");
+  box.dataset.sortBound = "1";
+  box.addEventListener("click", async (e) => {
+    const b = /** @type {any} */ (e.target).closest("th .tt-sort");
+    if (b) { const k = b.dataset.sort; S.dir = S.sort === k && S.dir === "asc" ? "desc" : "asc"; S.sort = k; await loadItems(); drawTable(); return; }
+    const tr = /** @type {any} */ (e.target).closest("tr.row-click"); if (tr) openItem(Number(tr.dataset.id));
+  });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter") { const tr = /** @type {any} */ (e.target).closest("tr.row-click"); if (tr) openItem(Number(tr.dataset.id)); } });
+  $("#more").addEventListener("click", async (e) => { if (!/** @type {any} */ (e.target).closest("#more-btn")) return; await loadItems(true); drawTable(); });
+}
+// Which parameters an item can hold, by category and sub-category. A parameter that does not hold is not a column and never counts as missing.
+const PARAM_RULES = {
+  level: (r) => r.top === "Equip" || /^(Throwing Star|Arrow|Bullet)$/.test(String(r.sub || "")),
+  job: (r) => r.top === "Equip",
+};
+// the scan panel: how many items, and for each parameter the share that has it. An item that does not hold a parameter at all
+// (a potion has no level or class) counts as complete for that parameter, so it never drags the share down.
+/** @type {[string, string, (r: any) => boolean, (r: any) => boolean][]} */
+const PARAMS = [
+  ["icon", "Icon", (r) => !!r.icon_url, () => true],
+  ["level", "Level", (r) => r.level != null, (r) => PARAM_RULES.level(r)],
+  ["job", "Class", (r) => !!r.job, (r) => PARAM_RULES.job(r)],
+  ["price", "Usual price", (r) => r.usual != null, () => true],
+  ["npc", "NPC price", (r) => r.npc_price != null, () => true],
+  ["listings", "Listings", (r) => r.listings != null, () => true],
+  ["card", "meowdb card", (r) => !!r.has_card, () => true],
+  ["history", "History", (r) => !!r.has_history, () => true],
+];
+const ITEM_COLS = [
+  { key: "name", label: "Item", cell: (r) => named(r) },
+  { key: "sub", label: "Type", cell: (r) => [r.group, r.sub].filter(Boolean).join(" · ") || "—" },
+  { key: "level", label: "Lv", num: true, cell: (r) => r.level ?? "—" }, { key: "job", label: "Class", cell: (r) => r.job || "—" },
+  { key: "game_id", label: "Game id", num: true, cell: (r) => r.game_id ?? "—" },
+  { key: "usual", label: "Usual price", num: true, cell: (r) => (r.usual != null ? meso(r.usual) : "—") },
+  { key: "npc_price", label: "NPC", num: true, cell: (r) => (r.npc_price != null ? meso(r.npc_price) : "—") },
+  { key: "listings", label: "Listed", num: true, cell: (r) => r.listings ?? "—" },
+  { key: "last_scanned", label: "Scanned", cell: (r) => (r.last_scanned ? ago(r.last_scanned) : "—") },
+  { key: "flags", label: "Data", cell: (r) => html`${r.has_card ? html`<span class="pill pill--ok" title="meowdb card">card</span> ` : nothing}${r.has_history ? html`<span class="pill pill--ok" title="market history">history</span>` : nothing}`, value: (r) => (r.has_card ? 1 : 0) + (r.has_history ? 1 : 0) },
+];
+export function drawTable() {
+  const rowsNow = S.rows || [], n = rowsNow.length;
+  // counts for the whole (sub)category come from the hub (filled in by fillGapButtons), not from the 100 rows loaded so far
+  const chips = PARAMS.map(([key, label]) => html`<span class="scan-chip" data-field=${key}><small>${label}</small><b>…</b><span class="scan-bar"><i ${sty("width:0%")}></i></span><small></small></span>`);
+  const panel = n ? html`<div class="scan-panel" role="status"><div class="scan-panel__head"><b>${S.top || "All items"}${S.sub ? " · " + S.sub : ""}</b> <span class="muted small">${fmt(n)} of ${fmt(S.total)} items</span></div><div class="scan-panel__params">${chips}</div>${gapBar({ top: S.top || null, sub: S.sub || null })}</div>` : nothing;
+  // columns that do not hold for anything shown (a potion has no level or class) are left out
+  const holds = (key) => !PARAMS.find((p) => p[0] === key) || rowsNow.some(PARAMS.find((p) => p[0] === key)[3]);
+  const shown = ITEM_COLS.filter((c) => !({ level: "level", job: "job" })[c.key] || holds(c.key));
+  const sort = { key: S.sort, dir: S.dir === "asc" ? 1 : -1 };
+  draw(html`${panel}${tableView({ columns: shown, rows: S.rows, sort: null, filters: false, empty: "No item matches these filters.", rowKey: (r) => r.id, rowId: (r) => r.id })}`, $("#items-table"));
+  // the hub sorted the rows: the header shows that order
+  for (const th of $("#items-table").querySelectorAll("th")) { const k = th.querySelector(".tt-sort")?.dataset.sort; if (k === sort.key) th.setAttribute("aria-sort", sort.dir > 0 ? "ascending" : "descending"); else th.removeAttribute("aria-sort"); }
+  if (n) fillGapButtons();
+  draw(S.rows.length < S.total ? html`<button class="btn" id="more-btn">Show more (${fmt(S.total - S.rows.length)} left)</button>` : nothing, $("#more"));
+}
+
+// ---------- plumbing ----------
+export function switchView(v) {
+  drawWikiNav(document.querySelector(".hub-tabs"), v, switchView);
+  document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
+  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "market") renderMarket(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth(); else if (v === "unavailable") renderUnavailable();
+  try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
+}
+// "Get missing data" on a scan panel: fetches what that panel is missing, or says where it comes from.
+document.addEventListener("click", async (e) => {
+  const b = /** @type {any} */ (e.target).closest("[data-missing]"); if (!b) return;
+  const kind = b.dataset.missing, head = b.closest(".scan-panel__head");
+  const say = (t) => { const x = head?.querySelector(".muted"); if (x) x.textContent = t; };
+  b.disabled = true;
+  try {
+    if (kind === "items" || kind === "ingredients") {
+      const ids = kind === "items"
+        ? (await get("/api/hub/items?limit=60&only=noprice")).items.map((x) => x.id)
+        : (await get("/api/crafting/ingredients")).ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id);
+      if (!ids.length) say("Nothing missing: everything has a price.");
+      else { say(`The extension reads ${ids.length} items…`); await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: say }); say("Done: the prices are in the hub. Reload to see them."); }
+    } else if (kind === "skills") {
+      say("Skills come from meowdb: open the meowdb skills page in Chrome with the extension and press Capture.");
+    } else {
+      say("These come from the Data page's scans: open Data and use its scan buttons.");
+    }
+  } catch (err) { say(err.message); } finally { b.disabled = false; }
+});
+
+export async function main() {
+  await initShell({ appId: "wiki", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Everything the MSClassic hub holds, read-only. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Items, prices, listings, sales" }, { name: "meowdb", url: "https://meowdb.com/msclassic", used: "Item cards, formulas, guides, player-gathered drops" }, { name: "MapleStory Classic client (Nexon, originally Wizet)", url: "/hub/game.html#credit", used: "MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). Extracted from the MapleStory Classic client at C:/Nexon/Library/maplestorycw with our own extractor (msclassic/apps/hub/tools/wz: PKG1 .wz reader and encrypted .ms packs, ms-file.mjs ported from WzComparerR2, MIT), by or1n. Used non-commercially; all rights Nexon." }] } });
+  drawWikiNav(document.querySelector(".hub-tabs"), "items", switchView);
+  status("Loading…");
+  // the first screen needs only the category tree and the first page of items; everything else loads when its tab opens
+  const load = startLoad({ label: "Loading the wiki" });
+  try {
+    let n = 0; const tick = (what) => (v) => { n++; load.step(`Loading ${what} (${n} of 2)`, n, 2); return v; };
+    load.step("Loading categories (0 of 2)", 0, 2);
+    await Promise.all([loadTree().then(tick("categories")), loadItems().then(tick("items"))]);
+    renderItems(); load.done(); status(`${fmt(S.tree.total)} items in the hub.`);
+  } catch (e) { load.fail(e); status("The hub is off or too old: " + e.message); }
+  const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills", "unavailable"].includes(h)) switchView(h);
+}
