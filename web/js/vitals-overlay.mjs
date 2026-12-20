@@ -6,7 +6,9 @@ import { hudView, loadFonts } from "/hub/js/vitals-hud.mjs";
 
 const q = new URLSearchParams(location.search), sprites = q.get("sprites") !== "0";
 if (q.get("bg") === "dark") document.body.classList.add("dark");
-const host = document.getElementById("ov");
+const host = document.getElementById("ov"), demo = q.get("demo") === "1";
+// ?demo=1 shows fixed sample numbers (for screenshots and design checks)
+const DEMO = { sharing: true, age: 0, hp: { cur: 3120, max: 4250, pct: 73 }, mp: { cur: 910, max: 1480, pct: 61 }, exp: { cur: 1843920, pct: 42.17 }, stats: { perHour: 1250000, etaMs: 5400000, gained: 312000, remaining: 2527000, levelUps: 0, elapsedMs: 900000 } };
 let state = null, layout = normalize({}), fonts = null, fails = 0, rev = -1;
 
 const render = () => {
@@ -15,6 +17,7 @@ const render = () => {
   draw(live ? hudView(layout, state, win, { fonts, sprites }) : hudView(layout, { stats: {} }, win, { fonts, sprites }), host);
 };
 async function poll() {
+  if (demo) { state = DEMO; render(); return; }
   try { const r = await fetch("/api/vitals/state", { cache: "no-store" }); if (r.ok) { state = await r.json(); fails = 0; } else fails++; } catch { fails++; }
   if (fails > 3) state = null; render();
 }

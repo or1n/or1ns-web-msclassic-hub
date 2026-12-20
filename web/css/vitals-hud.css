@@ -23,7 +23,15 @@
 
 /* "game": the real HP, MP and EXP gauge pictures from the status bar (data/sprites/hud/gauge, cut by tools/hud/make-gauge-sprites.mjs): a 16 px tall frame with 4 px caps
    that stretches in between, over a 14 px fill that is cut at the percentage. --gs is the whole-number scale. */
-.hud.game .panel { background:rgba(8,10,18,.55); border:calc(1px * var(--k)) solid #000; border-radius:calc(3px * var(--k)); box-shadow:none; }
+.hud.game .panel { background:none; border-style:solid; border-width:calc(8px * var(--k)); border-image:url(/data/sprites/hud/gauge/panel.png) 8 fill / calc(8px * var(--k)) stretch; border-radius:0; box-shadow:none; image-rendering:pixelated; }
+.hud .lab { position:absolute; left:calc(5px * var(--gs)); top:50%; width:calc(var(--lw) * var(--gs) * 1px); height:calc(var(--lh) * var(--gs) * 1px); transform:translateY(-50%); background:center / 100% 100% no-repeat; image-rendering:pixelated; pointer-events:none; }
+.hud .lab.hp { background-image:url(/data/sprites/hud/gauge/label-hp.png); } .hud .lab.mp { background-image:url(/data/sprites/hud/gauge/label-mp.png); } .hud .lab.exp { background-image:url(/data/sprites/hud/gauge/label-exp.png); }
+.hud .ctxt { position:absolute; right:calc(6px * var(--gs)); top:0; bottom:0; display:flex; align-items:center; color:var(--hud-text); font-size:calc(7px * var(--gs)); }
+.hud .ctxt canvas { display:block; }
+/* the client's own text font (NotoSansKRMedium from the game's UI files) for the numbers panel */
+@font-face { font-family:"MapleUI"; src:url(/data/sprites/hud/font/NotoSansKRMedium.ttf) format("truetype"); font-display:swap; }
+.hud.game .cell { font-family:"MapleUI",Tahoma,sans-serif; border-bottom:0; text-shadow:1px 1px 0 #000; }
+.hud.game .cell small { color:var(--hud-label); } .hud.game .cell b { color:var(--hud-value); }
 .hud .gauge { position:absolute; left:0; right:0; top:50%; height:calc(16px * var(--gs)); transform:translateY(-50%); image-rendering:pixelated; }
 .hud .gauge i { position:absolute; left:calc(1px * var(--gs)); right:calc(1px * var(--gs)); top:calc(1px * var(--gs)); height:calc(14px * var(--gs)); background:var(--fill) 0 0 / 100% 100%;
   image-rendering:pixelated; clip-path:inset(0 var(--rest) 0 0); transition:clip-path .25s steps(12); }
