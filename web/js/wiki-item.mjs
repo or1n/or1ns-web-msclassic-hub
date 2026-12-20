@@ -119,7 +119,7 @@ export async function openItem(id) {
         <dt>Prices</dt><dd>usual ${it.usual != null ? meso(it.usual) : "—"} · lowest ${it.lowest != null ? meso(it.lowest) : "—"}${it.npc_price != null ? " · NPC " + meso(it.npc_price) : ""}</dd>
         <dt>Links</dt><dd><a href=${d.links.cozy} target="_blank" rel="noopener">cozy.markets</a>${d.links.meowdb ? html` · <a href=${d.links.meowdb} target="_blank" rel="noopener">meowdb</a>` : nothing}</dd>
       </dl></div>
-      <div class="cluster"><button class="btn btn--sm" id="d-icon" type="button" title="Find the game id and the picture on maplestory.io">Find icon</button><button class="btn btn--sm" id="d-data" type="button" title="Open this item on cozy.markets with the Chrome extension and read its prices, listings and history">Get data with the extension</button><span class="small muted" id="d-msg" role="status"></span></div>
+      <div class="cluster"><button class="btn btn--sm" id="d-data" type="button" title="Open this item on cozy.markets with the Chrome extension and read its prices, listings and history">Get data with the extension</button><span class="small muted" id="d-msg" role="status"></span></div>
       ${gameView(d.record)}
       ${card?.description ? html`<p>${card.description}</p>` : nothing}
       ${card?.stacking ? html`<p class="small muted">Buff slot: ${card.stacking.slot || "—"} · cannot be used together with: ${(card.stacking.same_slot || []).join(", ") || "—"}</p>` : nothing}
@@ -135,7 +135,6 @@ export async function openItem(id) {
   enhanceInputs(box);
   itemExtras(it).then((t) => { const x = $(".d-extras", box); if (t && x) draw(t, x); });
   if (it.top === "Equip") { const sl = String(it.sub || "").toLowerCase().replace(/s$/, ""); mountVariantPanel($("#d-variants"), { itemId: id, slot: { glove: "gloves", shoe: "shoes", earring: "earring" }[sl] || sl || null }); }
-  $("#d-icon")?.addEventListener("click", async () => { $("#d-msg").textContent = "Looking for the icon…"; const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_id: id }) }).then((x) => x.json()).catch(() => null); $("#d-msg").textContent = r ? (r.found ? "Icon saved." : "maplestory.io has no item with exactly this name.") : "The hub did not answer."; if (r?.found) openItem(id); });
   $("#d-data")?.addEventListener("click", async () => { $("#d-msg").textContent = "The extension opens the page and reads it…"; try { await getNewData({ kind: "items-scan", params: { ids: [id] } }, { onProgress: (t) => { $("#d-msg").textContent = t; } }); openItem(id); } catch (e) { $("#d-msg").textContent = e.message; } });
 }
 
