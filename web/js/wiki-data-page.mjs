@@ -1,0 +1,69 @@
+// D6: the wiki back-end pages (formulas, classes, skills, shops, crafting). The hub serves each as a page of declared fields (/api/wiki/<page>)
+// with server-side search and sort; this page only asks and draws. Every item name links to the item page.
+import { startLoad } from "/shared/js/loader.mjs";
+import { initShell, loading } from "/shared/js/shell.mjs";
+import { hub } from "/shared/js/hub.mjs";
+import { tileView } from "/shared/js/parts.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
+import { itemLink } from "/shared/js/item-link.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
+import { html, fresh, nothing } from "/shared/js/view.mjs";
+
+/** @param {string} s @returns {any} */
+const $ = (s) => document.querySelector(s);
+const num = (v) => (v == null ? "—" : Number(v).toLocaleString());
+const LIMIT = 50;
+const ing = (r) => html`${(r.ingredients || []).map((i, k) => html`${k ? ", " : ""}${i.qty}× ${itemLink({ name: i.name })}`)}`;
+const PAGES = {
+  formulas: { label: "Formulas", cols: [["group", "Group"], ["name", "Formula"], ["formula", "Rule", (r) => html`<code>${r.formula}</code>`, false], ["inputs", "Sample inputs", (r) => html`<code>${r.inputs}</code>`, false], ["result", "Result (computed by the hub)", (r) => html`<b>${r.result ?? "—"}</b>`, false], ["source", "Source", null, false]], hint: "The hub runs the real function with the sample inputs; the browser does no maths." },
+  classes: { label: "Classes and jobs", cols: [["job", "Job"], ["class", "Class"], ["tier", "Tier", null], ["parent", "From"], ["min_level", "Advance at level", (r) => num(r.min_level)], ["skills", "Skills", (r) => num(r.skills)]], hint: "3rd and 4th job are parked until the game has them." },
+  skills: { label: "Skills", cols: [["name", "Skill", (r) => html`<span class="icon-cell">${itemIcon({ icon_url: r.icon_url, name: r.name }, { size: 28 })}<b>${r.name}</b></span>`], ["job", "Job"], ["rank", "Rank"], ["max_level", "Max level", (r) => num(r.max_level)], ["prerequisite", "Needs", null, false], ["description", "What it does", null, false]], hint: "From the skill catalog; parked jobs hidden." },
+  shops: { label: "NPC shops", cols: [["item", "Item", (r) => html`<span class="icon-cell">${itemLink({ name: r.item })}</span>`], ["price", "Price", (r) => num(r.price)], ["shop", "Shop"], ["town", "Town"], ["map", "Map", null, false]], hint: "Search an item name to see where it is sold." },
+  crafting: { label: "Crafting", cols: [["name", "Makes", (r) => itemLink({ name: r.name })], ["discipline", "Discipline"], ["kind", "Kind"], ["level", "Level", (r) => num(r.level)], ["ingredients", "Needs", ing, false], ["exp", "EXP", (r) => num(r.exp)], ["cost", "Cost", (r) => num(r.cost)]], hint: "Every item name opens its item page." },
+};
+const S = { page: "formulas", q: "", sort: null, dir: "asc", offset: 0, data: null, err: null, busy: false };
+/** @type {any} */ let timer = 0;
+
+async function load() {
+  S.busy = true; draw();
+  const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(S.offset), dir: S.dir }); if (S.q) qs.set("q", S.q); if (S.sort) qs.set("sort", S.sort);
+  try { S.data = await hub(`/api/wiki/${S.page}?${qs}`, { ttl: 0 }); S.err = null; $("#status").textContent = `${PAGES[S.page].label}: ${S.data.total} rows, sorted by ${S.data.sort} (${S.data.dir})`; }
+  catch (e) { S.err = e; }
+  S.busy = false; draw();
+}
+function head([key, label, , sortable = true]) {
+  if (!sortable) return html`<th scope="col">${label}</th>`;
+  const on = (S.sort || S.data?.sort) === key;
+  return html`<th scope="col" aria-sort=${on ? (S.dir === "desc" ? "descending" : "ascending") : "none"}><button type="button" class="btn btn--ghost btn--sm" data-sort=${key}>${label}${on ? (S.dir === "desc" ? " ▼" : " ▲") : ""}</button></th>`;
+}
+function draw() {
+  const P = PAGES[S.page], d = S.data;
+  fresh(html`
+    <div class="seg" role="group" aria-label="Which page">${Object.entries(PAGES).map(([id, p]) => html`<button type="button" class="seg__btn" data-page=${id} aria-pressed=${String(id === S.page)}>${p.label}</button>`)}</div>
+    ${tileView(P.label, html`
+      <p class="small muted">${P.hint}</p>
+      <label class="field"><span class="field__label">Search</span><input type="search" id="wq" value=${S.q} placeholder="Type to search" aria-label=${"Search " + P.label}></label>
+      ${S.err ? errorBanner({ message: "Could not load this page", error: S.err, onRetry: load }) : !d ? html`<p class="empty">Loading…</p>` : d.rows.length ? html`
+        <div class="table-wrap"><table class="tbl"><thead><tr>${P.cols.map(head)}</tr></thead><tbody>${d.rows.map((r) => html`<tr>${P.cols.map((c) => html`<td>${c[2] ? c[2](r) : r[c[0]] ?? "—"}</td>`)}</tr>`)}</tbody></table></div>
+        <p class="small">${S.offset + 1}–${S.offset + d.rows.length} of ${num(d.total)}
+          <button type="button" class="btn btn--sm" data-step="-1" ?disabled=${S.offset === 0 || S.busy}>Previous</button>
+          <button type="button" class="btn btn--sm" data-step="1" ?disabled=${S.offset + LIMIT >= d.total || S.busy}>Next</button></p>`
+        : html`<p class="empty">Nothing matches "${S.q}". Clear the search to see every row.</p>`}`, { sub: S.busy ? "Loading…" : nothing })}`, $("#page"));
+}
+document.addEventListener("click", (e) => {
+  const t = /** @type {any} */ (e.target);
+  const pg = t.closest("[data-page]"), so = t.closest("[data-sort]"), st = t.closest("[data-step]");
+  if (pg) { S.page = pg.dataset.page; S.q = ""; S.sort = null; S.dir = "asc"; S.offset = 0; S.data = null; history.replaceState(null, "", "#" + S.page); load(); }
+  else if (so) { S.dir = S.sort === so.dataset.sort && S.dir === "asc" ? "desc" : "asc"; S.sort = so.dataset.sort; S.offset = 0; load(); }
+  else if (st) { S.offset = Math.max(0, S.offset + Number(st.dataset.step) * LIMIT); load(); }
+});
+document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.id !== "wq") return; clearTimeout(timer); timer = setTimeout(() => { S.q = t.value; S.offset = 0; load().then(() => $("#wq")?.focus()); }, 250); });
+
+async function main() {
+  await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "Wiki back end: documented formulas, jobs, skills, NPC shops and crafting, served by the hub.", sources: [{ name: "MapleStory Classic client (Nexon), meowdb", url: "/hub/game.html#credit", used: "Game data; the art is by Nexon." }] } });
+  const h = location.hash.slice(1); if (PAGES[h]) S.page = h;
+  const l = startLoad({ label: "Loading the wiki data" }); l.step("Reading the first page", 0, 1);
+  try { await load(); l.done(); } catch (e) { l.fail(e); }
+  setTimeout(() => loading.done(), 80);
+}
+main().catch((e) => { loading.done(); console.error(e); $("#status").textContent = "Error: " + e.message; });

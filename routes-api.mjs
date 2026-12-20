@@ -22,6 +22,7 @@ import { scrollRoutes } from "./routes-scroll.mjs";
 import { tableRoutes } from "./routes-tables.mjs";
 import { ledgerRoutes } from "./routes-ledger.mjs";
 import { siteDataRoutes } from "./routes-sitedata.mjs";
+import { wikiRoutes } from "./routes-wiki.mjs";
 import { filterRoutes } from "./routes-filters.mjs";
 import { indexFor, searchIndex } from "./lib/search-index.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
@@ -196,6 +197,7 @@ export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, wat
   if (await tableRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await ledgerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await siteDataRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await wikiRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await filterRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   return null;
 }
