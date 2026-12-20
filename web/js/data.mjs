@@ -49,7 +49,7 @@ function drawNow() {
     { key: "has_job", label: "Class", cell: (r) => gap(r, "has_job"), value: (r) => r.has_job / r.items },
     { key: "has_game_id", label: "Game id", cell: (r) => gap(r, "has_game_id"), value: (r) => r.has_game_id / r.items },
     { key: "has_card", label: "meowdb card", title: "Stats, requirements and category read from meowdb", cell: (r) => gap(r, "has_card"), value: (r) => r.has_card / r.items },
-    { key: "fill", label: "", cell: (r) => (r.grp === "All items" ? "" : html`<button class="btn btn--sm" type="button" data-fill=${r.grp} ?disabled=${!!FILL.get(r.grp)?.busy} title="Read the meowdb card of every item here that is missing data">${FILL.get(r.grp)?.label || "Get missing"}</button>`), value: () => 0 },
+    { key: "fill", label: "", title: "Read the meowdb cards of this kind of item", cell: (r) => (r.grp === "All items" ? "" : html`<button class="btn btn--sm" type="button" data-fill=${r.grp} ?disabled=${!!FILL.get(r.grp)?.busy} title="Read the meowdb card of every item here that is missing data">${FILL.get(r.grp)?.label || "Get missing"}</button>`), value: () => 0 },
   ];
   const total = { grp: "All items", items: tot, has_type: sum("has_type"), has_level: sum("has_level"), has_job: sum("has_job"), has_game_id: sum("has_game_id"), has_card: sum("has_card"), icons: sum("icons"), meowdb_page: sum("meowdb_page"), history: sum("history"), cozy_price: sum("cozy_price"), meso_price: sum("meso_price"), listings: sum("listings"), sales: sum("sales") };
   paint(tableView({ columns: cols, rows: [total, ...g], sort, empty: "No items yet.", rowKey: (r) => r.grp }), $("#coverage"));

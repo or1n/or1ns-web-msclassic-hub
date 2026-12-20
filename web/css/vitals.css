@@ -38,9 +38,9 @@ label.opt { display:inline-flex; gap:.4rem; align-items:center; }
 .fld { display:grid; gap:.2rem; font-size:.85rem; color:var(--muted); } .fld select, .fld input[type=range] { width:100%; }
 .fld select { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:.3rem; }
 .rng { display:grid; grid-template-columns:1fr 4.5rem; gap:.5rem; align-items:center; } .rng output { color:var(--fg); font-variant-numeric:tabular-nums; text-align:right; }
-.blk { border:1px solid var(--line); border-radius:8px; padding:.5rem .7rem; display:grid; gap:.5rem; } .blk summary { cursor:pointer; }
+.blk { border:1px solid var(--line); border-radius:8px; padding:.5rem .7rem; display:grid; gap:.5rem; } .blk-body { display:grid; gap:.5rem; } .blk-body[hidden] { display:none; }
 .items { display:flex; flex-wrap:wrap; gap:.4rem 1rem; }
 .seg { display:flex; flex-wrap:wrap; gap:.3rem; }
 .anch { border:0; padding:0; margin:0; } .anch legend { font-size:.85rem; color:var(--muted); padding:0 0 .2rem; }
 .a9 { display:grid; grid-template-columns:repeat(3,1.6rem); gap:3px; width:max-content; }
-.a9 button { width:1.6rem; height:1.1rem; padding:0; border-radius:3px; } .a9 button.on { background:var(--accent); border-color:var(--accent); }
+.a9 button { width:1.6rem; height:1.6rem; padding:0; border-radius:3px; } .a9 button.on { background:var(--accent); border-color:var(--accent); }

@@ -23,7 +23,7 @@ input[type=number] { width:6rem; }
 .look { height:20px; image-rendering:pixelated; border:1px solid var(--line); border-radius:4px; background:rgb(0 0 0 / 0.3333); }
 .status { font-weight:700; font-variant-numeric:tabular-nums; min-width:7rem; text-align:right; }
 .on { color:var(--good); } .grey { color:var(--muted); } .gone { color:var(--warn); }
-.cands { max-height:30rem; overflow:auto; display:grid; gap:1rem; }
+.cands { min-height:3.5rem; max-height:30rem; overflow:auto; display:grid; gap:1rem; }
 .cgroup h4 { margin:0 0 .4rem; font-size:.85rem; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
 .cgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(7.5rem, 1fr)); gap:.4rem; }
 .cand { position:relative; display:grid; justify-items:center; gap:.2rem; padding:.5rem .3rem; border:1px solid var(--line); border-radius:10px; cursor:pointer; text-align:center; transition:background .12s, border-color .12s, transform .12s; }
@@ -113,3 +113,5 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .bcard .bset input[data-hk] { width: 7rem; }
 .design-frame { width:100%; border:0; min-height:80vh; background:transparent; }
 .full-canvas { width:100%; max-width:30rem; border:1px solid var(--line); border-radius:6px; cursor:crosshair; touch-action:none; }
+/* the cards wait (invisible, still in place) until the shared grid has arranged them: no jump when it does */
+#watch-grid:not(.bento-grid) > .card { visibility: hidden; }

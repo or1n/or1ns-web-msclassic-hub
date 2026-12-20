@@ -21,3 +21,10 @@
 .sb-btn > span, .sb-btn > strong { position: relative; z-index: 1; } .sb-btn small { opacity: .75; }
 .cov-btn { all: unset; display: block; cursor: pointer; border-radius: 6px; padding: 2px 4px; margin: -2px -4px; }
 .cov-btn:hover { background: color-mix(in srgb, var(--accent, #e8912d) 16%, transparent); } .cov-btn:focus-visible { outline: 2px solid var(--accent, Highlight); } .cov-btn:disabled { opacity: .5; cursor: progress; }
+/* each block keeps room for its table while the numbers load, so the blocks below do not jump */
+#coverage { min-height: 11rem; }
+#sources { min-height: 7rem; }
+#scan { min-height: 12rem; }
+#datasets { min-height: 10rem; }
+/* touch targets of at least 24 px (WCAG 2.2 target size) for the dataset headings and rows */
+#datasets .collapse-head, #datasets .ds > summary { min-height: 1.6rem; display: flex; align-items: center; }

@@ -13,3 +13,4 @@
 .nx-item { all: unset; display: block; width: 100%; box-sizing: border-box; padding: .4rem .6rem; border-radius: 6px; cursor: pointer; }
 .nx-item:hover, .nx-item:focus-visible { background: color-mix(in srgb, var(--accent, #e8912d) 16%, transparent); outline: none; }
 .nx-badge { font-size: .72rem; padding: .05rem .4rem; border-radius: 99px; background: var(--good, #2a7); color: var(--ms-head-ink); margin-left: .4rem; }
+.nx-version { min-height: 15.6rem; }

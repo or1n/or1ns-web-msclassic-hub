@@ -40,3 +40,5 @@
 .badge.ph-buff { color: var(--good); } .badge.ph-nerf { color: var(--bad, #e5484d); }
 .badge.ph-new { color: var(--accent); } .badge.ph-removed { color: var(--warn); }
 .badge.ph-fix, .badge.ph-change { color: var(--muted); }
+/* the status line keeps its height while empty, so the page does not move when the first message arrives */
+.infobar > #status { min-height: 1.4em; }

@@ -44,5 +44,5 @@
 .mw-host .seg { display:flex; flex-wrap:wrap; gap:.3rem; }
 .mw-host .anch { border:0; padding:0; margin:0; } .mw-host .anch legend { font-size:.85rem; color:var(--muted); padding:0 0 .2rem; }
 .mw-host .a9 { display:grid; grid-template-columns:repeat(3,1.6rem); gap:3px; width:max-content; }
-.mw-host .a9 button { width:1.6rem; height:1.1rem; padding:0; border-radius:3px; } .mw-host .a9 button.on { background:var(--accent); border-color:var(--accent); }
+.mw-host .a9 button { width:1.6rem; height:1.6rem; padding:0; border-radius:3px; } .mw-host .a9 button.on { background:var(--accent); border-color:var(--accent); }
 .mw-host .dot { display:inline-block; width:.6rem; height:.6rem; border-radius:50%; background:var(--muted); margin-right:.4rem; }

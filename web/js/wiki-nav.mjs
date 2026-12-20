@@ -34,7 +34,7 @@ export function drawWikiNav(nav, current, onPick) {
   sub.setAttribute("aria-label", g.label === "Items" ? "Which table" : g.label === "Game" ? "Which game table" : "Which data page");
   render(g.parts.map((p) => here(p)
     ? html`<button type="button" class="seg__btn" data-part=${p.id} aria-pressed=${String(p.id === current)}>${p.label}</button>`
-    : html`<a class="seg__btn" href=${hrefOf(p)} aria-pressed=${String(p.id === current)}>${p.label}</a>`), sub);
+    : html`<a class=${"seg__btn" + (p.id === current ? " is-active" : "")} href=${hrefOf(p)} aria-current=${p.id === current ? "page" : "false"}>${p.label}</a>`), sub);
   nav.onclick = (e) => { const b = e.target.closest("[data-group]"); if (b) onPick?.(GROUPS.find((x) => x.id === b.dataset.group).parts[0].id); };
   sub.onclick = (e) => { const b = e.target.closest("[data-part]"); if (b) onPick?.(b.dataset.part); };
 }

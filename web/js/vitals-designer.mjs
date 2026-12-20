@@ -34,10 +34,10 @@ export function createDesigner({ onChange, getReading, toast }) {
 
   function barBlock(id, name) {
     const o = L.bars[id];
-    return html`<details class="blk" ?open=${o.show}><summary>${chk(name, () => o.show, (v) => { L.bars[id].show = v; })}</summary>
+    return html`<div class="blk">${chk(name, () => o.show, (v) => { L.bars[id].show = v; })}<div class="blk-body" ?hidden=${!o.show}>
       <div class="grid">${num("Width", () => o.w, (v) => { L.bars[id].w = v; }, 60, 900, 5, " px")}${num("Height", () => o.h, (v) => { L.bars[id].h = v; }, 8, 80, 1, " px")}
       ${sel("Text", () => o.text, (v) => { L.bars[id].text = v; }, TEXT_MODES.map((t) => [t, { both: "Value and percent", value: "Value only", percent: "Percent only", none: "No text" }[t]]))}</div>
-      ${L.mode === "separate" ? html`<div class="grid">${grid(`${name} position`, () => o.anchor, (a) => { L.bars[id].anchor = a; })}${num("Across", () => o.dx, (v) => { L.bars[id].dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => o.dy, (v) => { L.bars[id].dy = v; }, -50, 50, 0.5, " %")}</div>` : nothing}</details>`;
+      ${L.mode === "separate" ? html`<div class="grid">${grid(`${name} position`, () => o.anchor, (a) => { L.bars[id].anchor = a; })}${num("Across", () => o.dx, (v) => { L.bars[id].dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => o.dy, (v) => { L.bars[id].dy = v; }, -50, 50, 0.5, " %")}</div>` : nothing}</div></div>`;
   }
 
   function panel() {
@@ -50,10 +50,10 @@ export function createDesigner({ onChange, getReading, toast }) {
       ${L.mode === "together" ? html`<div class="grid">${grid("Group position", () => T.anchor, (a) => { L.together.anchor = a; })}${sel("Direction", () => T.orientation, (v) => { L.together.orientation = v; }, [["vertical", "Stacked (one under another)"], ["horizontal", "Side by side"]])}
         ${num("Across", () => T.dx, (v) => { L.together.dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => T.dy, (v) => { L.together.dy = v; }, -50, 50, 0.5, " %")}${num("Gap", () => T.gap, (v) => { L.together.gap = v; }, 0, 40, 1, " px")}${chk("Frame around the group", () => T.panel, (v) => { L.together.panel = v; })}</div>` : nothing}
       ${barBlock("hp", "HP bar")}${barBlock("mp", "MP bar")}${barBlock("exp", "EXP bar")}
-      <details class="blk" ?open=${S.show}><summary>${chk("EXP numbers", () => S.show, (v) => { L.stats.show = v; })}</summary>
+      <div class="blk">${chk("EXP numbers", () => S.show, (v) => { L.stats.show = v; })}<div class="blk-body" ?hidden=${!S.show}>
         <div class="items" role="group" aria-label="EXP numbers shown">${STAT_ITEMS.map(([k, n]) => chk(n, () => S.items[k], (v) => { L.stats.items[k] = v; }))}</div>
         <div class="grid">${sel("Arranged as", () => S.orientation, (v) => { L.stats.orientation = v; }, [["grid", "Two columns"], ["row", "One row"], ["column", "One column"]])}${num("Cell width", () => S.cellW, (v) => { L.stats.cellW = v; }, 90, 260, 2, " px")}</div>
-        ${L.mode === "separate" ? html`<div class="grid">${grid("Numbers position", () => S.anchor, (a) => { L.stats.anchor = a; })}${num("Across", () => S.dx, (v) => { L.stats.dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => S.dy, (v) => { L.stats.dy = v; }, -50, 50, 0.5, " %")}</div>` : nothing}</details></div>`;
+        ${L.mode === "separate" ? html`<div class="grid">${grid("Numbers position", () => S.anchor, (a) => { L.stats.anchor = a; })}${num("Across", () => S.dx, (v) => { L.stats.dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => S.dy, (v) => { L.stats.dy = v; }, -50, 50, 0.5, " %")}</div>` : nothing}</div></div></div>`;
   }
 
   /** The card: a live preview of a 1920 x 1080 game window, and the controls. */

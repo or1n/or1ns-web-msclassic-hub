@@ -35,7 +35,7 @@ const ent = (r) => (r.entity_id && LINKS[r.entity_kind] ? html`<a href=${LINKS[r
 
 function changesView() {
   const c = S.changes, counts = c?.counts || {};
-  const chip = (t) => html`<button type="button" class="nx-chip" data-type=${t} aria-pressed=${String(S.type === t)} aria-label=${`Filter ${t || "all"} changes`}>${t || "all"}${t ? html` <span class="muted small">${fmt(counts[t] || 0)}</span>` : html` <span class="muted small">${fmt(c?.total || 0)}</span>`}</button>`;
+  const chip = (t) => html`<button type="button" class="nx-chip" data-type=${t} aria-pressed=${String(S.type === t)}>${t || "all"}${t ? html` <span class="muted small">${fmt(counts[t] || 0)}</span>` : html` <span class="muted small">${fmt(c?.total || 0)}</span>`}</button>`;
   const days = new Map();
   for (const r of c?.rows || []) { const d = (r.date || "").slice(0, 10) || "undated"; if (S.until && d > S.until) continue; (days.get(d) || days.set(d, []).get(d)).push(r); }
   return html`<form class="nx-bar" id="nx-filters" role="search" aria-label="Filter patch note changes">
@@ -72,7 +72,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medi
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { dateStyle: "medium" }) : "?");
 /** The "Game version and maintenance" block: our extract, the newest update post, and maintenance times in the visitor's own time zone. */
 function versionView() {
-  const g = S.gv; if (!g) return "";
+  const g = S.gv; if (!g) return S.gvFailed ? "" : html`<div class="nx-version" aria-hidden="true"></div>`;   // the block keeps its room while it loads
   const m = g.maintenance || {}, ex = g.extract || {}, n = g.latest_news;
   return tile("Game version and maintenance", html`<ul class="nx-list">
     <li class="nx-row" ${sty("grid-template-columns:1fr")}><span>Our extract: ${ex.version ? "v" + ex.version + " (inferred)" : "version unknown"}, build ${ex.build || "?"}, made ${when(ex.extracted_at)}</span></li>
@@ -85,7 +85,7 @@ function versionView() {
 const TABS = [["changes", "Changes"], ["posts", "Posts"], ["dyeable", "Dyeable"]];
 function draw() {
   const c = S.changes?.counts;
-  paint(html`${versionView()}<div class="seg" role="tablist" aria-label="Nexon data">${TABS.map(([id, label]) => html`<button type="button" class="seg__btn" role="tab" data-tab=${id} aria-selected=${String(S.tab === id)} aria-pressed=${String(S.tab === id)}>${label}</button>`)}</div>
+  paint(html`${versionView()}<div class="seg" role="tablist" aria-label="Nexon data">${TABS.map(([id, label]) => html`<button type="button" class="seg__btn" role="tab" data-tab=${id} aria-selected=${String(S.tab === id)}>${label}</button>`)}</div>
     ${c && S.tab === "changes" ? html`<p class="small muted">${TYPES.map((t) => `${t} ${fmt(c[t] || 0)}`).join(" · ")}</p>` : ""}
     ${S.err ? html`<p class="small" role="alert">${S.err}</p>` : ""}
     ${tile(TABS.find((t) => t[0] === S.tab)[1], S.tab === "changes" ? changesView() : S.tab === "posts" ? postsView() : dyeView(), { sub: S.tab === "changes" ? "Buffs, nerfs and other changes read from patch notes, by date." : S.tab === "posts" ? "The post text the hub saved, as read from nexon.com." : "Items the dye post lists, matched to hub items by name." })}`, $("#page"));
@@ -111,7 +111,7 @@ async function main() {
   /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "wiki", arrange: ["#page"], defaultNav: "left", defaultShape: "soft", footer: { about: "What the hub saved from nexon.com/maplestory." } });
   drawWikiNav(document.querySelector(".hub-tabs"), "nexon");
-  bind(); draw(); hub("/api/game/version", { ttl: 60000 }).then((g) => { S.gv = g; draw(); }).catch(() => {});
+  bind(); draw(); hub("/api/game/version", { ttl: 60000 }).then((g) => { S.gv = g; draw(); }).catch(() => { S.gvFailed = true; draw(); });
   await load("changes");
   setTimeout(() => loading.done(), 80);
 }
