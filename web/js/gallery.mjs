@@ -29,7 +29,7 @@ const draw = () => {
     </section>
     <section class="tile-surface stack">
       <h2>Gauge (progress ${state.pct}%)</h2>
-      <div class="ms-gauge" ${sty("max-width: 24rem")} role="progressbar" aria-valuenow=${state.pct} aria-valuemin="0" aria-valuemax="100"><i ${sty(`--p:${state.pct}`)}></i></div>
+      <div class="ms-gauge" ${sty("max-width: 24rem")} role="progressbar" aria-label="Progress" aria-valuenow=${state.pct} aria-valuemin="0" aria-valuemax="100"><i ${sty(`--p:${state.pct}`)}></i></div>
       <input type="range" min="0" max="100" .value=${String(state.pct)} aria-label="Progress" @input=${(/** @type {Event} */ e) => { state.pct = Number(/** @type {HTMLInputElement} */ (e.target).value); draw(); }}>
     </section>
     <section class="tile-surface stack">
@@ -44,7 +44,7 @@ const draw = () => {
     </section>
     <section class="tile-surface stack">
       <h2>Scrollbar</h2>
-      <div ${sty("height: 6rem; overflow: auto; max-width: 24rem")}>${Array.from({ length: 12 }, (_, i) => html`<p>Row ${i + 1}</p>`)}</div>
+      <div tabindex="0" role="region" aria-label="Scrollbar sample" ${sty("height: 6rem; overflow: auto; max-width: 24rem")}>${Array.from({ length: 12 }, (_, i) => html`<p>Row ${i + 1}</p>`)}</div>
     </section>`, root);
 };
 await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "Shared MapleStory components, shown live." } });
