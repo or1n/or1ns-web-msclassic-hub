@@ -7,6 +7,7 @@ import { hub, hubPost, getNewData } from "/shared/js/hub.mjs";
 import { fmt, bindSort } from "/shared/js/bento.mjs";
 import { html, draw as paint, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { freshnessBadge } from "/shared/js/data-states.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { mountScanBuilder } from "/shared/js/scan-builder.mjs";
 import { startLoad } from "/shared/js/loader.mjs";
@@ -31,7 +32,7 @@ function drawNow() {
   paint(tableView({ columns: [
     { key: "source", label: "Source", cell: (r) => html`<span class="strong">${r.source}</span><br><span class="muted small">${r.what}</span>`, value: (r) => r.source },
     { key: "rows", label: "Rows", num: true, cell: (r) => fmt(r.rows), value: (r) => r.rows },
-    { key: "last", label: "Last data", cell: (r) => ageText(r.last), value: (r) => r.last || "" },
+    { key: "last", label: "Last data", cell: (r) => (r.last ? freshnessBadge({ updatedAt: r.last, staleAfterMs: 7 * 864e5 }) : html`<span class="muted">never</span>`), value: (r) => r.last || "" },
   ], rows: DATA.sources, sort: { key: "", dir: 1 }, empty: "No data yet." }), $("#sources"));
   const cols = [
     { key: "grp", label: "Kind of item", cell: (r) => html`<span class="strong">${r.grp}</span>`, value: (r) => r.grp },
