@@ -1,6 +1,8 @@
 // D7 routes: inert cozy.markets page data from the extension (lib/site-data.mjs). Bodies are checked; unknown keys are dropped; no player or shop names.
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { s } from "../../../shared/node/schema.mjs";
+import { itemPage } from "./lib/item-page.mjs";
+import { unresolvedQueue } from "./lib/resolve-item.mjs";
 import { MAX_DEALS, MAX_HISTORY_DAYS, MAX_SHOP_ROWS, MAX_SOURCES, SOURCE_KINDS, fileDeals, fileItemHistory, fileItemSources, filePulse, fileShop, itemHistory, itemShopStock, itemSources, recentDeals } from "./lib/site-data.mjs";
 
 const objects = (max) => s.array((v, p) => (v && typeof v === "object" && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: `${p || "item"}: must be an object` }), { min: 0, max });
@@ -46,4 +48,27 @@ export const siteDataRoutes = createRouteTable()
     method: "GET", path: "/api/site/deals",
     summary: "The newest stored deals, newest first (at most 200; ?limit=), no seller.",
     handler: (req, res, c) => c.send(req, res, 200, { rows: recentDeals(c.db, Number(c.url.searchParams.get("limit")) || 50) }),
+  })
+  .add({
+    method: "GET", path: "/api/item-identity/unresolved",
+    summary: "E7d: items the identity layer could not place (state ambiguous or unresolved): { rows: [{ item_id, name, state, reason, candidates }] }, paged (?limit up to 500, ?offset). Read only; the owner decides in item-identity.json.",
+    handler: (req, res, c) => c.send(req, res, 200, { rows: unresolvedQueue(c.db, { limit: Number(c.url.searchParams.get("limit")) || 100, offset: Number(c.url.searchParams.get("offset")) || 0 }) }),
+  })
+  .add({
+    method: "GET", path: "/api/item-page/find",
+    summary: "D6: the hub item id for a name (?name=, exact, case-insensitive; the item with a game id first): { id } or 404. Lets apps that only know a name link to the item page.",
+    handler: (req, res, c) => {
+      const name = String(c.url.searchParams.get("name") || "").slice(0, 120).trim();
+      const r = name ? c.db.prepare("SELECT id FROM items WHERE name = ? COLLATE NOCASE ORDER BY (game_id IS NULL), id LIMIT 1").get(name) : null;
+      return r ? c.send(req, res, 200, { id: r.id }) : c.send(req, res, 404, { error: "no such item" });
+    },
+  })
+  .add({
+    method: "GET", path: "/api/item-page/:id(\\d+)",
+    summary: "D6: one page per item id: { item, game, stats, identity, sources, history, deals, stock }; sources, history and deals are paged ({ total, rows }; ?sources_limit, sources_offset, history_limit, history_offset, deals_limit, deals_offset). No seller or shop names.",
+    handler: (req, res, c) => {
+      const q = Object.fromEntries(c.url.searchParams);
+      const page = itemPage(c.db, Number(c.params.id), q);
+      return page ? c.send(req, res, 200, page) : c.send(req, res, 404, { error: "no such item" });
+    },
   });
