@@ -69,7 +69,7 @@ async function showTable(part) {
   }
   const restart = async () => { gen++; rows = []; total = 0; busy = false; done = false; await more(); };
   await restart();
-  let timer = 0; $("#g-q").addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(() => { q = /** @type {any} */ (e.target).value.trim(); restart(); }, 250); });
+  /** @type {any} */ let timer = 0; $("#g-q").addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(() => { q = /** @type {any} */ (e.target).value.trim(); restart(); }, 250); });
   const open = async (id) => {
     const box = $("#g-detail"); render(html`<p class="muted small">Loading…</p>`, box);
     try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, html`${detailView(d)}<div class="g-patch"></div>`, { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" });
