@@ -394,6 +394,8 @@ const hubHandler = async (req, res) => {
     if (p.startsWith("/compass/")) return await serveFile(req, res, COMPASS, p.slice("/compass/".length) || "index.html");
     if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
     if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
+    // the Sin Builder's maths runs on the hub (B9): its modules are not sent to the browser
+    if (/^\/formulas\/(sin\/(build|optimize|ranking|wear|math|damage|freshness)|kill-odds|game-formulas)\.mjs$/.test(p)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("moved to the hub: POST /api/sin/state"); }
     if (p.startsWith("/formulas/")) return await serveFile(req, res, join(HERE, "formulas"), p.slice("/formulas/".length));
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) {
