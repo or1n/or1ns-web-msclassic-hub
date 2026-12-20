@@ -6,6 +6,7 @@
 //   /__build          build token (pages refresh themselves when code changes)
 // Run:  node server.mjs   (the tray starts it; or double-click "Start MSClassic Hub.cmd")
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
+import { formulasServable } from "./lib/formulas-served.mjs";
 import { createServer } from "node:http";
 import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
@@ -394,9 +395,8 @@ const hubHandler = async (req, res) => {
     if (p.startsWith("/compass/")) return await serveFile(req, res, COMPASS, p.slice("/compass/".length) || "index.html");
     if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
     if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
-    // the Sin Builder's maths runs on the hub (B9): its modules are not sent to the browser
-    if (/^\/formulas\/(sin\/(build|optimize|ranking|wear|math|damage|freshness)|kill-odds|game-formulas)\.mjs$/.test(p)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("moved to the hub: POST /api/sin/state"); }
-    if (p.startsWith("/formulas/")) return await serveFile(req, res, join(HERE, "formulas"), p.slice("/formulas/".length));
+    // only the per-frame video modules are sent to the browser (lib/formulas-served.mjs); the rest of formulas/ is maths that stays on the hub (B9)
+    if (p.startsWith("/formulas/")) { const rel = p.slice("/formulas/".length); if (!formulasServable(rel)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("not found"); } return await serveFile(req, res, join(HERE, "formulas"), rel); }
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) {
       // an old saved picture address (a page may have kept one) is answered with the game extract's copy when there is one
