@@ -32,7 +32,7 @@ mountVitals($("vitalsHost"), {
     for (const c of cleared) postAlert({ clear: true, buff: "rule:" + c.id });
     // Key presses are decided here; MWatch sends them only if its own key switch is on, the game is in front and its rate limit allows.
     for (const p of presses) {
-      fetch("/api/buffwatch/sendkey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: p.key, rule: p.id }) })
+      fetch("/api/mwatch/sendkey", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: p.key, rule: p.id }) })
         .then((r) => r.json().catch(() => ({})).then((j) => note(r.ok ? `asked MWatch to press ${p.key} (${p.area.toUpperCase()})` : `press ${p.key} not sent: ${j.error || r.status}`)))
         .catch(() => note(`press ${p.key} not sent: hub not reachable`));
     }

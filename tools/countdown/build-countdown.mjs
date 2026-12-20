@@ -13,7 +13,7 @@ import { prepare, readSeconds as readSec } from "../../formulas/countdown.mjs";
 import { renderLook } from "../../formulas/buff-icons.mjs";
 
 const HUB = fileURLToPath(new URL("../../", import.meta.url));
-const REC = join(HUB, "data/buffwatch/recordings/"), N = 32;
+const REC = join(HUB, "data/mwatch/recordings/"), N = 32;
 const SCALES = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16];
 const isYellow = (p) => p[0] > 185 && p[1] > 165 && p[2] < 120;
 const YF = 0.3;                                                      // a game pixel is yellow when at least this share of its block in the capture is

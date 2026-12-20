@@ -151,13 +151,13 @@ export async function tick() {
   } catch (e) { console.warn(e); } finally { busy = false; perf.ms += performance.now() - t0; }
 }
 // Troubleshooting: while a buff is not found, the exact watched area (as matched) is saved to the hub every 15 s, one file
-// that is overwritten (data/buffwatch/recordings/_diag/area.png), with what each buff scored, to test the matching against.
+// that is overwritten (data/mwatch/recordings/_diag/area.png), with what each buff scored, to test the matching against.
 let diagAt = 0;
 function diagSnap() {
   if (Date.now() - diagAt < 15000 || !NW) return; diagAt = Date.now();
-  postJson("/api/buffwatch/frame", { session: "_diag", file: "area.png", png: nat.toDataURL("image/png") });
+  postJson("/api/mwatch/frame", { session: "_diag", file: "area.png", png: nat.toDataURL("image/png") });
   const info = preset().buffs.map((b, i) => ({ name: b.name, tplW: b.tplW, rec: recW(b), best: best[i], pos: pos[i] || null, up: !!was[i] }));
-  postJson("/api/appstate", { app: "buff-watch-diag", key: "last", value: JSON.stringify({ at: new Date().toISOString(), NW, NH, vw: SW(), vh: SH(), info }) });
+  postJson("/api/appstate", { app: "mwatch-diag", key: "last", value: JSON.stringify({ at: new Date().toISOString(), NW, NH, vw: SW(), vh: SH(), info }) });
 }
 function checkBuff(b, i) {
   {
@@ -207,7 +207,7 @@ export const lastSize = {}, sizeTried = {}, sweepDone = {};
 // ---- learning from the game, without help ----
 // Every buff that is up is followed second by second, and a picture of it is kept each second. When the buff runs out, the
 // time of each picture is known exactly (seconds before the end), so the pictures go to the buff's own live recording
-// (data/buffwatch/recordings/<date>_<buff>-live). Once that recording covers 80% of the buff, it replaces the old one: the
+// (data/mwatch/recordings/<date>_<buff>-live). Once that recording covers 80% of the buff, it replaces the old one: the
 // buff is then matched by pictures from this very screen (its size, background, filter and colours).
 //  - Found for sure (90%+), the recording gives the time; a buff the recording no longer fits is followed by its own last
 //    live picture along the row (icons shift when another buff ends), and a missing buff takes the free slot that fits it best

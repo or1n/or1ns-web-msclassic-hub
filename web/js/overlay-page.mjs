@@ -1,3 +1,5 @@
+// old browser keys (msc.buffWatch.*) are copied once to the new names (msc.mwatch.*); the old ones stay, so nothing is lost
+try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("msc.buffWatch.")) { const n = "msc.mwatch." + k.slice(14); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k) || ""); } } } catch { /* storage blocked: the page runs without it */ }
 import { initShell } from "/shared/js/shell.mjs";
 import { html, draw as litRender } from "/shared/js/view.mjs";
 import { DEFAULT, EFFECTS, ANIMS, upgrade, render } from "/hub/overlay-render.mjs";
@@ -14,7 +16,7 @@ const values = { buff: "Buff", key: "?", iconImg: null };
 // the buffs of the active Maple Watch preset: the preview (and the live alert) use their real names and pictures
 let PRESET_BUFFS = [];
 function loadBuffs() {
-  try { const st = JSON.parse(localStorage.getItem("msc.buffWatch.v5") || "{}"); const p = (st.presets || []).find((x) => x.id === st.active) || (st.presets || [])[0]; PRESET_BUFFS = (p?.buffs || []).filter((b) => b.name); } catch { PRESET_BUFFS = []; }
+  try { const st = JSON.parse(localStorage.getItem("msc.mwatch.v5") || "{}"); const p = (st.presets || []).find((x) => x.id === st.active) || (st.presets || [])[0]; PRESET_BUFFS = (p?.buffs || []).filter((b) => b.name); } catch { PRESET_BUFFS = []; }
   const sel = $("pvBuff"), cur = sel.value;
   litRender(PRESET_BUFFS.length ? PRESET_BUFFS.map((b, i) => html`<option value=${i}>${b.name}</option>`) : html`<option value="">(no buffs in the preset)</option>`, sel);
   if (cur && sel.querySelector(`option[value="${cur}"]`)) sel.value = cur;
@@ -28,8 +30,8 @@ function pickBuff() {
   if (values.iconSrc) { const im = new Image(); im.crossOrigin = "anonymous"; im.src = values.iconSrc; values.iconImg = im; } else values.iconImg = null;
   changed();
 }
-try { const c = JSON.parse(localStorage.getItem("msc.buffWatch.recCfg.v1") || "{}"); if (c.key && !PRESET_BUFFS.length) values.key = c.key === " " ? "Space" : c.key; } catch {}
-addEventListener("storage", (e) => { if (e.key === "msc.buffWatch.v5") loadBuffs(); });
+try { const c = JSON.parse(localStorage.getItem("msc.mwatch.recCfg.v1") || "{}"); if (c.key && !PRESET_BUFFS.length) values.key = c.key === " " ? "Space" : c.key; } catch {}
+addEventListener("storage", (e) => { if (e.key === "msc.mwatch.v5") loadBuffs(); });
 
 // ---- form <-> design ----
 function toForm() {

@@ -72,7 +72,7 @@ export function pushState() {
       review: review ? { name: p.buffs[review.i]?.name, frames: review.frames.length, kept: review.frames.filter((f) => f.keep && !f.deleted).length, session: review.session || "" } : null,
       cfg: (() => { const c = rec ? rec.cfg : cfgOf(p.buffs[0]); return { key: c.key, secs: c.secs, every: c.every, autoStop: false }; })(),
     };
-    postJson("/api/buffwatch/state", state);
+    postJson("/api/mwatch/state", state);
   }, 60);
 }
 // Chrome slows timers in background tabs to about once a minute, which stalled watching and the MWatch heartbeat.
@@ -94,7 +94,7 @@ bgTimer.every(showPerf, 1000);   // heartbeat, so MWatch knows the page is open
 // Is MWatch connected to the hub? Then hide "Open MWatch" and say so; the check and its last answer go to the console for troubleshooting.
 const bwSeen = { ok: null, at: 0, err: "" };
 async function checkMWatch() {
-  try { const j = await (await fetch("/api/buffwatch/state", { cache: "no-store" })).json(); bwSeen.ok = (j.apps || 0) > 0; bwSeen.err = ""; }
+  try { const j = await (await fetch("/api/mwatch/state", { cache: "no-store" })).json(); bwSeen.ok = (j.apps || 0) > 0; bwSeen.err = ""; }
   catch (e) { bwSeen.ok = null; bwSeen.err = String(e?.message || e); }
   bwSeen.at = Date.now(); /** @type {any} */ (window).__bwatcher = bwSeen;
   const el = $("bwStat"), btn = $("bwOpen"); if (!el) return;
@@ -104,7 +104,7 @@ async function checkMWatch() {
 }
 bgTimer.every(checkMWatch, 5000); checkMWatch();
 // commands and start-key presses arrive at once over Server-Sent Events (the browser reconnects by itself)
-const events = new EventSource("/api/buffwatch/events?for=page");
+const events = new EventSource("/api/mwatch/events?for=page");
 events.addEventListener("command", (e) => runCommand(JSON.parse(e.data)));
 events.addEventListener("press", (e) => { const p = JSON.parse(e.data); if (rec?.armed && p.id > armBase) beginRecording(); });
 events.addEventListener("open", pushState);
@@ -153,9 +153,9 @@ async function postAlert(text, buff = "", icon = "", key = "", hold = false) {
 // the buff is up again (or its stop time came): the overlay goes away
 export function clearAlert(buff) { fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clear: true, buff }) }).catch(() => {}); }
 let voiceMs = 1500;
-try { voiceMs = Number(localStorage.getItem("msc.buffWatch.voiceMs")) || 1500; } catch {}
+try { voiceMs = Number(localStorage.getItem("msc.mwatch.voiceMs")) || 1500; } catch {}
 $("voiceMs").value = voiceMs;
-$("voiceMs").addEventListener("change", (e) => { voiceMs = Math.max(0, Number(/** @type {any} */ (e.target).value) || 0); try { localStorage.setItem("msc.buffWatch.voiceMs", String(voiceMs)); } catch {} });
+$("voiceMs").addEventListener("change", (e) => { voiceMs = Math.max(0, Number(/** @type {any} */ (e.target).value) || 0); try { localStorage.setItem("msc.mwatch.voiceMs", String(voiceMs)); } catch {} });
 
 // ---- repeat delay: slider and millisecond box, kept in this browser ----
 let repeatMs = 2500;

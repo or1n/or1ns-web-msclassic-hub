@@ -28,6 +28,7 @@
 /data/reference/fashion-bundles/
 
 # Maple Watch recordings: screenshots from this PC
+/data/mwatch/
 /data/buffwatch/
 data/pace.json
 data/feedback-queue/

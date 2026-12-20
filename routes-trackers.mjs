@@ -12,7 +12,7 @@ export const trackerRoutes = createRouteTable()
     body: s.object({ profile: PROFILE, maps: s.array(s.object({ id: s.int({ min: 1, max: 999999999 }), seconds: s.int({ min: 1, max: 3600 }) }), { min: 1, max: 20 }) }),
     handler: (req, res, c) => {
       const day = new Date().toISOString().slice(0, 10);
-      const up = c.db.prepare("INSERT INTO watch_map_time (profile, map_id, day, seconds) VALUES (?, ?, ?, ?) ON CONFLICT(profile, map_id, day) DO UPDATE SET seconds = seconds + excluded.seconds");
+      const up = c.db.prepare("INSERT INTO mwatch_map_time (profile, map_id, day, seconds) VALUES (?, ?, ?, ?) ON CONFLICT(profile, map_id, day) DO UPDATE SET seconds = seconds + excluded.seconds");
       for (const m of c.body.maps) up.run(c.body.profile, m.id, day, m.seconds);
       return c.send(req, res, 200, { ok: true });
     },
@@ -24,7 +24,7 @@ export const trackerRoutes = createRouteTable()
       const profile = String(c.url.searchParams.get("profile") || "default").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 40);
       const days = Math.max(1, Math.min(365, Number(c.url.searchParams.get("days")) || 7));
       const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-      const rows = c.db.prepare("SELECT map_id, SUM(seconds) AS seconds FROM watch_map_time WHERE profile = ? AND day >= ? GROUP BY map_id ORDER BY seconds DESC LIMIT 200").all(profile, since);
+      const rows = c.db.prepare("SELECT map_id, SUM(seconds) AS seconds FROM mwatch_map_time WHERE profile = ? AND day >= ? GROUP BY map_id ORDER BY seconds DESC LIMIT 200").all(profile, since);
       return c.send(req, res, 200, { profile, days, maps: rows.map((r) => ({ id: r.map_id, seconds: r.seconds })) });
     },
   });

@@ -17,7 +17,7 @@ import { drawBuffs, pushState, renderPip } from "./br-ui.mjs";
 // recording is cut differently) and every cycle followed from the game, where the time of each picture is exact (seconds before the
 // real end). Those go to the buff's own glyphs and to the shared glyphs of that icon size (the digits are drawn the same on every
 // buff). Each look reads them (best glyph, one pixel of play each way), so the time comes from the numbers on the icon.
-const DIG_KEY = "msc.buffWatch.digits.v1", DIGMEM = {};
+const DIG_KEY = "msc.mwatch.digits.v1", DIGMEM = {};
 export let DIG = (() => { try { return JSON.parse(localStorage.getItem(DIG_KEY)) || {}; } catch { return {}; } })();
 let digSaveT = 0;
 const saveDig = () => { clearTimeout(digSaveT); digSaveT = /** @type {any} */ (setTimeout)(() => { try { localStorage.setItem(DIG_KEY, JSON.stringify(DIG)); } catch {} }, 3000); };
@@ -89,7 +89,7 @@ gameLooks().then((G) => {
   if (fixed) { save(); drawBuffs(); banner(`Fixed the picture of ${fixed} potion${fixed > 1 ? "s" : ""}: Warrior is purple, Speed is red, as in the game files.`); }
 }).catch(() => {});
 async function restoreFromHub() {
-  const hp = (await fetch("/api/buffwatch/prefs").then((r) => (r.ok ? r.json() : null)).catch(() => null))?.presets?.[0], p = preset();
+  const hp = (await fetch("/api/mwatch/prefs").then((r) => (r.ok ? r.json() : null)).catch(() => null))?.presets?.[0], p = preset();
   if (!hp?.buffs?.some((b) => b.hotkey) || p.buffs.some((b) => b.hotkey)) return;
   const G = await gameLooks().catch(() => null); let added = 0, keys = 0;
   for (const h of hp.buffs) {
@@ -211,9 +211,9 @@ async function finishCycle(b, i, t) {
   for (const sh of t.shots) { const lf = (end - sh.at) / 1000; if (sh.g && lf < dur && Math.abs(lf - Math.round(lf)) < .4) digLearn(b.name, sh.g, t.w, Math.round(lf), true); }   // exact times: learn the digits
   t.shots = t.shots.filter((sh) => sh.S === t.shots[t.shots.length - 1].S);   // one picture size per recording
   b.liveW = t.shots[0]?.S || t.w; save();
-  for (const sh of t.shots) { const since = Math.round(dur - (end - sh.at) / 1000); if (since < 0 || since >= dur) continue; await postJson("/api/buffwatch/frame", { session: ses, file: `f${String(since).padStart(4, "0")}_${since}.0s${sh.blink ? "_blink" : ""}.png`, png: sh.png }); }
+  for (const sh of t.shots) { const since = Math.round(dur - (end - sh.at) / 1000); if (since < 0 || since >= dur) continue; await postJson("/api/mwatch/frame", { session: ses, file: `f${String(since).padStart(4, "0")}_${since}.0s${sh.blink ? "_blink" : ""}.png`, png: sh.png }); }
   perf.cycles = (perf.cycles || 0) + 1;
-  const have = ((await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || []).length;
+  const have = ((await fetch(`/api/mwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || []).length;
   b.liveCover = Math.round(have / dur * 100); save(); drawBuffs();
   if (have >= dur * .8 && b.session !== ses) {
     b.session = ses; b.duration = dur; b.recVW = SW(); delete TPL[b.name]; for (const k of Object.keys(SCALED)) if (k.startsWith(b.name + "@")) delete SCALED[k];
@@ -224,7 +224,7 @@ async function finishCycle(b, i, t) {
 // shows behind it. So a slot is found by its outline alone: a sharp change of brightness along all four sides of a square (the
 // weakest side counts, so a stripe or a corner of the background is not a slot). Squares of the size most found win; that size is
 // kept per capture size, so the icon size follows any scaling. No colour and no buff needs to be known.
-const SLOTS = { at: 0, list: [], H: 0 }, SLOT_KEY = "msc.buffWatch.slotSize.v1";
+const SLOTS = { at: 0, list: [], H: 0 }, SLOT_KEY = "msc.mwatch.slotSize.v1";
 let SLOTSZ = {}; try { SLOTSZ = JSON.parse(localStorage.getItem(SLOT_KEY)) || {}; } catch {}
 function findSlots() {
   const L = new Float32Array(NW * NH); for (let k = 0; k < NW * NH; k++) L[k] = (NG[k * 3] + NG[k * 3 + 1] + NG[k * 3 + 2]) / 3;
@@ -274,7 +274,7 @@ export function eliminate(buffs) {
 }
 // Every buff icon is the same size on screen, and that size only depends on the game window size: one size per capture size,
 // kept for good, so a known game size is recognised at once and the first buff found sets the size for all the others.
-const SIZE_KEY = "msc.buffWatch.iconScale.v1";
+const SIZE_KEY = "msc.mwatch.iconScale.v1";
 export let SIZES = {}; try { SIZES = JSON.parse(localStorage.getItem(SIZE_KEY)) || {}; } catch {}
 export const sizeKey = () => `${SW()}x${SH()}`;
 // Each recording was cropped at its own size, so what all buffs share is the scale (icon on screen / icon in the recording).
@@ -328,9 +328,9 @@ export function setStatus(i, cls, text) {
   const before = statusOf[i]; statusOf[i] = { cls, text }; pushState(); renderPip();
   if (before && before.cls !== cls && !rec) traceFlip(i, before, statusOf[i]);
 }
-// Every up / not up / gone flip is saved with the watched-area picture (data/buffwatch/trace): what the page saw and thought, for finding a wrong flip afterwards.
+// Every up / not up / gone flip is saved with the watched-area picture (data/mwatch/trace): what the page saw and thought, for finding a wrong flip afterwards.
 let traceAt = 0;
 function traceFlip(i, from, to) {
   const now = Date.now(); if (now - traceAt < 120 || !NG || !stream) return; traceAt = now;
-  try { postJson("/api/buffwatch/trace", { buff: preset().buffs[i]?.name, from: `${from.cls} ${from.text}`, to: `${to.cls} ${to.text}`, png: nat.toDataURL("image/png"), note: `${NW}x${NH} ${(best[i] != null ? Math.round(best[i] * 100) : "-")}%` }); } catch { /* no picture */ }
+  try { postJson("/api/mwatch/trace", { buff: preset().buffs[i]?.name, from: `${from.cls} ${from.text}`, to: `${to.cls} ${to.text}`, png: nat.toDataURL("image/png"), note: `${NW}x${NH} ${(best[i] != null ? Math.round(best[i] * 100) : "-")}%` }); } catch { /* no picture */ }
 }

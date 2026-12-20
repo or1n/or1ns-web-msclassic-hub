@@ -10,7 +10,7 @@ export const GONE_MS = 0, TICK_MS = 50;   // 20 looks a second, matching the cap
 export let seenAt = {}, best = {};
 export let was = {}, lastSec = {}, upSince = {}, pos = {};
 // ---- full-resolution matching from the recordings ----
-// Each buff is recognised by its own recorded frames (data/buffwatch/recordings/<session>), at the size they really are on
+// Each buff is recognised by its own recorded frames (data/mwatch/recordings/<session>), at the size they really are on
 // screen, in half-resolution grey (fast, still ~32 px per icon). The best matching frame also says how much time is left.
 export let HALF = 1;   // the watched area is read at full resolution
 export const nat = document.createElement("canvas"), nctx = nat.getContext("2d", { willReadFrequently: true });
@@ -42,7 +42,7 @@ export async function sessionOf(b) {
   // the newest recording of the buff wins, also one followed from the game ("-live"): a skill levelled up lasts longer and shows
   // looks the older recording never had (Haste level 4: the 2-minute corner). A recording picked by hand (sessionPinned) stays.
   if (b.session && b.sessionPinned) return b.session;
-  SESSIONS ??= await fetch("/api/buffwatch/sessions").then((r) => r.json()).then((j) => j.sessions || []).catch(() => []);
+  SESSIONS ??= await fetch("/api/mwatch/sessions").then((r) => r.json()).then((j) => j.sessions || []).catch(() => []);
   const slug = (b.name || "").replace(/[^A-Za-z0-9]+/g, "-");
   const hit = SESSIONS.filter((x) => x.endsWith("_" + slug) || x.endsWith("_" + slug + "-live")).sort().pop() || b.session;
   if (hit && hit !== b.session) { b.session = hit; save(); } return hit || null;
@@ -58,7 +58,7 @@ async function gameTemplates(b) {
 }
 export async function loadTemplates(b) {
   const ses = await sessionOf(b); if (!ses) return gameTemplates(b);
-  const files = (await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || [];
+  const files = (await fetch(`/api/mwatch/frames?session=${encodeURIComponent(ses)}`).then((r) => r.json()).catch(() => ({}))).files || [];
   const timed = files.map((f) => ({ f, t: Number((f.match(/_(\d+(?:\.\d+)?)s/) || [])[1]) })).filter((x) => Number.isFinite(x.t) && !/_gone|_blink/.test(x.f));
   if (!timed.length) return gameTemplates(b);
   const t0 = timed[0].t, tEnd = timed[timed.length - 1].t + 1;
@@ -66,7 +66,7 @@ export async function loadTemplates(b) {
   const pick = timed.filter((x, k) => k === 0 || tEnd - x.t <= 61 || Math.round(x.t - t0) % 5 === 0);
   const out = [], imgs = [];
   for (const x of pick) {
-    const img = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `/api/buffwatch/file?session=${encodeURIComponent(ses)}&file=${encodeURIComponent(x.f)}`; });
+    const img = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = `/api/mwatch/file?session=${encodeURIComponent(ses)}&file=${encodeURIComponent(x.f)}`; });
     if (img) imgs.push([x, img]);
   }
   // a recording can change its box size part way (Pumpkin Pie: 58, 63, then 66 px) while the icon keeps its scale: every frame

@@ -9,7 +9,9 @@ import { clearAlert, drawBuffs, openSet, voices } from "./br-ui.mjs";
 enableCollapse();
 initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
-export const KEY = "msc.buffWatch.v5", OLD = "msc.buffWatch.v4", REPEAT_KEY = "msc.buffWatch.repeatMs", SOUND_KEY = "msc.buffWatch.sound";
+// old browser keys (msc.buffWatch.*) are copied once to the new names (msc.mwatch.*); the old ones stay, so nothing is lost
+try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("msc.buffWatch.")) { const n = "msc.mwatch." + k.slice(14); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k) || ""); } } } catch { /* storage blocked: the page runs without it */ }
+export const KEY = "msc.mwatch.v5", OLD = "msc.mwatch.v4", REPEAT_KEY = "msc.mwatch.repeatMs", SOUND_KEY = "msc.mwatch.sound";
 export const SOUNDS = {
   chime: [[880, 0, .18], [1320, .2, .25]],
   beep: [[660, 0, .12], [660, .18, .12], [660, .36, .12]],
@@ -20,7 +22,7 @@ export const TICK = [[1200, 0, .08]];           // one short tick per second of 
 export const LABEL = { chime: "Chime", beep: "Three beeps", alarm: "Alarm", low: "Low tone" };
 // Where to look: the top-right corner of the shared window (fractions of its size).
 // the part of the shared window that is watched (fractions of its width and height); set by dragging on the full view, kept in this browser
-export const AREA_KEY = "msc.buffWatch.area.v1", AREA_DEFAULT = { x: .80, y: 0, w: .20, h: .14 };
+export const AREA_KEY = "msc.mwatch.area.v1", AREA_DEFAULT = { x: .80, y: 0, w: .20, h: .14 };
 export let AREA = (() => { try { const a = JSON.parse(localStorage.getItem(AREA_KEY)); return a && a.w > .01 && a.h > .01 ? a : { ...AREA_DEFAULT }; } catch { return { ...AREA_DEFAULT }; } })();
 export function setArea(a) {
   const c = (v) => Math.min(1, Math.max(0, v));
@@ -58,7 +60,7 @@ export function load() {
 export let state = load();
 // Settings are kept in this browser and also on the hub (small fields only): a browser that forgets its storage gets its hotkeys and buffs back.
 let hubPrefT = 0;
-const saveHub = () => { clearTimeout(hubPrefT); hubPrefT = /** @type {any} */ (setTimeout)(() => { try { postJson("/api/buffwatch/prefs", { presets: state.presets.map((p) => ({ name: p.name, buffs: p.buffs.map((b) => ({ name: b.name, hotkey: b.hotkey || "", off: !!b.off, duration: b.duration, countAt: b.countAt, src: b.src, gameId: b.gameId, lvl: b.lvl, durKey: b.durKey })) })) }); } catch { /* hub off */ } }, 2500); };
+const saveHub = () => { clearTimeout(hubPrefT); hubPrefT = /** @type {any} */ (setTimeout)(() => { try { postJson("/api/mwatch/prefs", { presets: state.presets.map((p) => ({ name: p.name, buffs: p.buffs.map((b) => ({ name: b.name, hotkey: b.hotkey || "", off: !!b.off, duration: b.duration, countAt: b.countAt, src: b.src, gameId: b.gameId, lvl: b.lvl, durKey: b.durKey })) })) }); } catch { /* hub off */ } }, 2500); };
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} saveHub(); };
 export const preset = () => state.presets.find((p) => p.id === state.active) || state.presets[0];
 state.active = preset().id;
@@ -114,7 +116,7 @@ export const prev = $("preview"), pctx = prev.getContext("2d");
 export let stream = null, loop = null, frameGrey = null, frameW = 0, frameH = 0;
 
 // Real icon size on screen (it grows with the game resolution). The area is scaled so one icon is always ICON pixels for matching.
-const ICONPX_KEY = "msc.buffWatch.iconPx.v1";
+const ICONPX_KEY = "msc.mwatch.iconPx.v1";
 export let ICON_PX = Number(localStorage.getItem(ICONPX_KEY)) || ICON;
 export function setIconPx(px) {
   ICON_PX = Math.max(12, Math.min(96, Math.round(px))); try { localStorage.setItem(ICONPX_KEY, String(ICON_PX)); } catch {}

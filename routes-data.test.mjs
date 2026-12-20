@@ -67,14 +67,14 @@ test("buffwatch arm: the start key is cut to 20 characters and echoed", async ()
   const { dataMoreRoutes } = await import("./routes-data.mjs");
   const { Readable } = await import("node:stream");
   const out = await new Promise((resolve) => {
-    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ key: "F".repeat(40), armed: true }))]), { method: "POST", url: "/api/buffwatch/arm", headers: {} });
-    dataMoreRoutes.dispatch(req, {}, "/api/buffwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ key: "F".repeat(40), armed: true }))]), { method: "POST", url: "/api/mwatch/arm", headers: {} });
+    dataMoreRoutes.dispatch(req, {}, "/api/mwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
   });
   assert.equal(out.st, 200);
   assert.deepEqual(out.b, { ok: true, key: "F".repeat(20), armed: true });
   const bad = await new Promise((resolve) => {
-    const req = Object.assign(Readable.from([Buffer.from("{nope")]), { method: "POST", url: "/api/buffwatch/arm", headers: {} });
-    dataMoreRoutes.dispatch(req, {}, "/api/buffwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
+    const req = Object.assign(Readable.from([Buffer.from("{nope")]), { method: "POST", url: "/api/mwatch/arm", headers: {} });
+    dataMoreRoutes.dispatch(req, {}, "/api/mwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
   });
   assert.equal(bad.st, 400);
 });

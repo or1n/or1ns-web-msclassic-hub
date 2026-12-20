@@ -36,7 +36,7 @@ $("slots").addEventListener("click", (e) => {
   const g = /** @type {any} */ (e.target).closest("[data-set]");
   if (g) { const i = Number(g.dataset.set); openSet.has(i) ? openSet.delete(i) : openSet.add(i); drawBuffs(); return; }
   const fo = /** @type {any} */ (e.target).closest("[data-folder]");
-  if (fo) { sessionOf(preset().buffs[fo.dataset.folder]).then((ses) => postJson("/api/buffwatch/open", { session: ses || "" })); return; }
+  if (fo) { sessionOf(preset().buffs[fo.dataset.folder]).then((ses) => postJson("/api/mwatch/open", { session: ses || "" })); return; }
   const ca = /** @type {any} */ (e.target).closest("[data-cast]"); if (ca) { castPick(Number(ca.dataset.cast)); return; }
   const te = /** @type {any} */ (e.target).closest("[data-test]"); if (te) { testIcon(Number(te.dataset.test)); return; }
   const tr = /** @type {any} */ (e.target).closest("[data-try]");
@@ -91,8 +91,8 @@ $("rvSave").addEventListener("click", () => { if (review) saveReview(); });
 const REVIEW_BUTTONS = [["rvTrim", rvTrim], ["rvRepeats", rvRepeats], ["rvOdd", rvOddOnes]];
 for (const [id, fn] of REVIEW_BUTTONS) $(id).addEventListener("click", () => { if (review) { fn(); drawReview(); } });
 $("rvSync").addEventListener("click", async () => { if (review) { await rvSync(); drawReview(); } });
-$("rvOpen").addEventListener("click", () => postJson("/api/buffwatch/open", { session: review?.session || "" }));
-$("recOpenAll").addEventListener("click", () => postJson("/api/buffwatch/open", { session: "" }));
+$("rvOpen").addEventListener("click", () => postJson("/api/mwatch/open", { session: review?.session || "" }));
+$("recOpenAll").addEventListener("click", () => postJson("/api/mwatch/open", { session: "" }));
 // Record dialog: the buff's own settings, then start
 let dlgI = null;
 function openRecDlg(i) {

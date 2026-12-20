@@ -14,7 +14,7 @@ import { drawBuffs } from "./br-ui.mjs";
 //   - every look is a reference, so a grey icon or one with digits on it is still "up";
 //   - the digits are learned as what they add to the icon (frame minus the fresh icon). That difference is the same on every icon, so one
 //     recorded buff teaches the numbers for all the others (the glyph library), and no text recogniser is needed.
-const LIB_KEY = "msc.buffWatch.glyphs.v2";   // v2: minutes are whole minutes left (floor); v1 had them one too high
+const LIB_KEY = "msc.mwatch.glyphs.v2";   // v2: minutes are whole minutes left (floor); v1 had them one too high
 // in chunks: spreading a whole full-resolution frame overflows the call stack
 const b64 = (u) => { let t = ""; for (let k = 0; k < u.length; k += 8192) t += String.fromCharCode.apply(null, u.subarray(k, k + 8192)); return btoa(t); };
 const pack = (f) => b64(Uint8Array.from(f, (v) => Math.max(0, Math.min(255, Math.round(v)))));
@@ -38,7 +38,7 @@ function learnGlyph(kind, value, res) {
 // for review: untick false ones, see gaps, and only the kept frames are learned.
 export let rec = null, review = null;
 // recording settings, kept in this browser: start key (empty = start at once), length in seconds, one picture every N ms, stop when gone
-const REC_CFG_KEY = "msc.buffWatch.recCfg.v1";
+const REC_CFG_KEY = "msc.mwatch.recCfg.v1";
 // gone: stop that many seconds after the icon is gone (0 = record the full length)
 export let recCfg = (() => { try { return { key: "", secs: 240, every: 1000, gone: 0, ...JSON.parse(localStorage.getItem(REC_CFG_KEY) || "{}") }; } catch { return { key: "", secs: 240, every: 1000, gone: 0 }; } })();
 if (recCfg.gone == null || recCfg.autoStop !== undefined) { recCfg.gone = 0; delete recCfg.autoStop; }
@@ -53,7 +53,7 @@ export const saveRecCfg = () => { try { localStorage.setItem(REC_CFG_KEY, JSON.s
 export let recTimer = null, armPoll = null, armBase = 0;
 const stamp = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
 // ---- map-change recorder: 30 s of the watched area, 10 looks a second (brightness, dark or not, each buff's match and
-// status), a picture 4 times a second; saved as data/buffwatch/recordings/<time>_mapchange ----
+// status), a picture 4 times a second; saved as data/mwatch/recordings/<time>_mapchange ----
 async function recordMapChanges() {
   const btn = $("recMap"); if (!NG) { btn.textContent = "Share the game first"; return; }
   const ses = `${new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}_mapchange`, log = [], t0 = Date.now(); let k = 0, saving = [];
@@ -63,10 +63,10 @@ async function recordMapChanges() {
     let sum = 0, n = 0; try { tctx.drawImage(SRC(), 0, 0, 32, 18); const d = tctx.getImageData(0, 0, 32, 18).data; for (let q = 0; q < d.length; q += 4) { sum += d[q] + d[q + 1] + d[q + 2]; n++; } } catch {}
     const luma = Math.round(sum / Math.max(1, n) / 3);
     log.push({ t, luma, base: Math.round(lumaBase), darkAt: lastDarkAt ? lastDarkAt - t0 : null, buffs: preset().buffs.map((b, i) => ({ name: b.name, best: best[i] != null ? Math.round(best[i] * 100) : null, up: !!was[i], status: statusOf[i]?.text || "" })) });
-    if (k++ % 4 === 0) { try { c.width = NW; c.height = NH; cx.drawImage(nat, 0, 0); saving.push(postJson("/api/buffwatch/frame", { session: ses, file: `f${String(t).padStart(6, "0")}_${(t / 1000).toFixed(1)}s.png`, png: c.toDataURL("image/png") })); } catch {} }
+    if (k++ % 4 === 0) { try { c.width = NW; c.height = NH; cx.drawImage(nat, 0, 0); saving.push(postJson("/api/mwatch/frame", { session: ses, file: `f${String(t).padStart(6, "0")}_${(t / 1000).toFixed(1)}s.png`, png: c.toDataURL("image/png") })); } catch {} }
     await new Promise((r) => setTimeout(r, 100));
   }
-  btn.textContent = "Saving…"; await Promise.all(saving); await postJson("/api/buffwatch/note", { session: ses, data: { started: new Date(t0).toISOString(), looks: log } });
+  btn.textContent = "Saving…"; await Promise.all(saving); await postJson("/api/mwatch/note", { session: ses, data: { started: new Date(t0).toISOString(), looks: log } });
   btn.textContent = "Saved: " + ses; setTimeout(() => { btn.textContent = "Record map changes (30 s)"; }, 8000);
 }
 $("recMap").addEventListener("click", recordMapChanges);
@@ -79,11 +79,11 @@ export function armRecording(i) {
   if (!cfg.key) return beginRecording();
   setStatus(i, "grey", `press ${cfg.key}`); drawBuffs();
   banner(`${preset().buffs[i].name}: armed. Press ${cfg.key} (in the game with MWatch running, or here) when you cast it.`);
-  postJson("/api/buffwatch/arm", { key: cfg.key, armed: true }).then((j) => { armBase = j?.press?.id ?? 0; });
-  fetch("/api/buffwatch/arm").then((r) => r.json()).then((j) => { armBase = j.press?.id ?? armBase; }).catch(() => {});
+  postJson("/api/mwatch/arm", { key: cfg.key, armed: true }).then((j) => { armBase = j?.press?.id ?? 0; });
+  fetch("/api/mwatch/arm").then((r) => r.json()).then((j) => { armBase = j.press?.id ?? armBase; }).catch(() => {});
   armPoll = true;   // presses arrive over the event stream
 }
-export function disarm() { armPoll = null; postJson("/api/buffwatch/arm", { key: "", armed: false }); }
+export function disarm() { armPoll = null; postJson("/api/mwatch/arm", { key: "", armed: false }); }
 document.addEventListener("keydown", (e) => {
   if (!rec?.armed || !rec.cfg.key || /** @type {any} */ (e.target).closest?.("input, select, textarea")) return;
   if (e.key.toUpperCase() === rec.cfg.key.toUpperCase() || e.code === rec.cfg.key) beginRecording();
@@ -196,7 +196,7 @@ function recCapture() {
   const changed = !!box, k = rec.frames.length;
   const file = `f${String(k + 1).padStart(4, "0")}_${secs.toFixed(1)}s${changed ? "" : "_gone"}.png`;
   rec.frames.push({ t: now, p: patchBox(rec.box), img: cropNative(rec.box, 1).toDataURL("image/png"), match: changed, file });
-  postJson("/api/buffwatch/frame", { session: rec.session, file, png: cropNative(rec.box, 4).toDataURL("image/png") });
+  postJson("/api/mwatch/frame", { session: rec.session, file, png: cropNative(rec.box, 4).toDataURL("image/png") });
   if (changed) rec.miss = 0; else rec.miss++;
   setStatus(i, "on", `rec ${Math.round(secs)}/${rec.cfg.secs} s · icon ${nativeBox(rec.box).s} px${changed ? "" : ` · gone ${rec.miss}`}`);
 }
@@ -254,7 +254,7 @@ export function rvOddOnes() {
 export async function rvSync() {
   if (!review.session) return;
   try {
-    const j = await (await fetch(`/api/buffwatch/frames?session=${encodeURIComponent(review.session)}`)).json(), have = new Set(j.files || []);
+    const j = await (await fetch(`/api/mwatch/frames?session=${encodeURIComponent(review.session)}`)).json(), have = new Set(j.files || []);
     let n = 0; for (const f of review.frames) if (f.file && !have.has(f.file) && !f.deleted) { f.deleted = true; f.keep = false; n++; }
     banner(n ? `${n} frames were deleted in the folder and are left out` : "Folder and list match");
   } catch { banner("Could not read the folder"); }

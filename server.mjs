@@ -10,7 +10,7 @@ import { formulasServable } from "./lib/formulas-served.mjs";
 import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
 import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -61,7 +61,9 @@ import { createLatestScans } from "./lib/latest-scans.mjs";
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const APPS = resolve(HERE, "..");                  // msclassic/apps
 const MSCLASSIC = resolve(APPS, "..");             // msclassic
-const DATA = join(HERE, "data");                    // the wiki repo holds its data: apps/hub/data
+const DATA = join(HERE, "data");   // the wiki repo holds its data: apps/hub/data
+// Maple Watch's recordings folder was called buffwatch: moved once to mwatch (only when mwatch does not exist yet)
+try { if (existsSync(join(DATA, "buffwatch")) && !existsSync(join(DATA, "mwatch"))) renameSync(join(DATA, "buffwatch"), join(DATA, "mwatch")); } catch (e) { console.warn("[mwatch] data folder rename failed:", /** @type {any} */ (e)?.message); }                    // the wiki repo holds its data: apps/hub/data
 const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-builder");
 const LAB = join(APPS, "scroll-lab");
@@ -235,6 +237,7 @@ const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string}
 
 // the hub's own routes; the shared suite server (shared/node/suite-server.mjs) runs the guard, shared files, logs and mounted apps first
 const hubHandler = async (req, res) => {
+  if (req.url && req.url.startsWith("/api/buffwatch/")) req.url = "/api/mwatch/" + req.url.slice("/api/buffwatch/".length);   // old route names (installed MWatch.exe, old pages): removable one release after MWatch is reinstalled
   if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
   try {
     const host = (req.headers.host || "").replace(/:\d+$/, "");

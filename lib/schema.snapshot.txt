@@ -48,6 +48,7 @@ table meowdb_market(item_id INTEGER NOT NULL PK1, condition TEXT NOT NULL PK2, u
 table meso_prices(id INTEGER PK1, source TEXT NOT NULL, server TEXT, currency TEXT NOT NULL, per_1k REAL NOT NULL, sort TEXT, url TEXT, captured_at TEXT NOT NULL)
 table mesowatch_market(item_id INTEGER NOT NULL PK1, world TEXT NOT NULL PK2, ref TEXT, name TEXT, category TEXT, price INTEGER, p25 INTEGER, p75 INTEGER, low INTEGER, high INTEGER, trend REAL, sold INTEGER, ask_median INTEGER, asks INTEGER, sell_through REAL, last_sold TEXT, listing_shops INTEGER, low_data INTEGER NOT NULL, history_json TEXT, captured_at TEXT NOT NULL)
 table migration_backups(name TEXT PK1, file TEXT NOT NULL, bytes INTEGER, at TEXT NOT NULL)
+table mwatch_map_time(profile TEXT NOT NULL PK1, map_id INTEGER NOT NULL PK2, day TEXT NOT NULL PK3, seconds INTEGER NOT NULL)
 table nx_ledger_days(item_id INTEGER NOT NULL PK1, day TEXT NOT NULL PK2, price INTEGER NOT NULL, source TEXT NOT NULL, captured_at TEXT NOT NULL)
 table prefs(key TEXT PK1, value TEXT NOT NULL, updated_at TEXT NOT NULL)
 table price_points(id INTEGER PK1, item_id INTEGER NOT NULL, source TEXT NOT NULL, usual INTEGER, listed INTEGER, sold INTEGER, trend_pct REAL, last_seen TEXT, captured_at TEXT NOT NULL, context_json TEXT, job_id TEXT)
@@ -60,4 +61,3 @@ table shop_stock(sig TEXT NOT NULL PK1, item_id INTEGER NOT NULL, qty INTEGER NO
 table sold_points(id INTEGER PK1, item_id INTEGER NOT NULL, source TEXT NOT NULL, day TEXT NOT NULL, price_avg REAL, price_min INTEGER, price_max INTEGER, sold_count INTEGER, captured_at TEXT NOT NULL)
 table source_state(source TEXT PK1, etag TEXT, last_modified TEXT, next_ok_at TEXT, last_changed_at TEXT, last_checked_at TEXT, checks INTEGER, changes INTEGER, interval_s INTEGER)
 table sources(id TEXT PK1, name TEXT NOT NULL, url TEXT NOT NULL, robots TEXT, terms TEXT, access TEXT, notes TEXT, checked_at TEXT)
-table watch_map_time(profile TEXT NOT NULL PK1, map_id INTEGER NOT NULL PK2, day TEXT NOT NULL PK3, seconds INTEGER NOT NULL)

@@ -14,7 +14,7 @@ function call(db, method, path, body) {
   });
 }
 test("map time adds up per day and reads back", async () => {
-  const db = new DatabaseSync(":memory:"); for (const m of ALL_MIGRATIONS.filter((x) => x.name === "m22-watch-map-time")) db.exec(m.sql);
+  const db = new DatabaseSync(":memory:"); for (const m of ALL_MIGRATIONS.filter((x) => x.name === "m22-watch-map-time" || x.name === "m26-rename-mwatch-map-time")) { db.exec(m.sql); m.run?.(db); }
   assert.equal((await call(db, "POST", "/api/watch/map-time", { profile: "main", maps: [{ id: 5, seconds: 30 }] })).status, 200);
   await call(db, "POST", "/api/watch/map-time", { profile: "main", maps: [{ id: 5, seconds: 20 }, { id: 6, seconds: 10 }] });
   const r = await call(db, "GET", "/api/watch/map-time?profile=main");

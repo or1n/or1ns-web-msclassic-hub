@@ -10,7 +10,7 @@ public class W { [StructLayout(LayoutKind.Sequential)] public struct R { public 
 [W]::SetProcessDPIAware() | Out-Null
 $p = Get-Process MapleStory -ErrorAction Stop | Select-Object -First 1
 $ses = (Get-Date -Format "yyyyMMdd-HHmmss") + "_mapchange_window"
-$dir = Join-Path $PSScriptRoot "..\data\buffwatch\recordings\$ses"; New-Item -ItemType Directory -Force $dir | Out-Null
+$dir = Join-Path $PSScriptRoot "..\data\mwatch\recordings\$ses"; New-Item -ItemType Directory -Force $dir | Out-Null
 $log = Join-Path $dir "log.csv"; "t_ms,luma,file" | Set-Content $log
 $t0 = [Diagnostics.Stopwatch]::StartNew(); $k = 0
 Write-Host "RECORDING MapleStory for $Seconds s - change maps a few times now (with buffs up)" -ForegroundColor Yellow
