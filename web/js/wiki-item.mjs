@@ -15,14 +15,13 @@ import { $, HUB, advice, drawTable, empty, get, icon, loadItems, pill, switchVie
 // One bar of buttons for any table. `scope` is { top, sub } for a category, or { ids } / { names } for exactly the rows shown.
 export function gapBar(scope) {
   return html`<div class="scan-actions cluster" data-gaps data-scope=${JSON.stringify(scope)}>
-      <button class="btn btn--sm" type="button" data-gap="icon" title="Pictures from maplestory.io, or meowdb when maplestory.io has none">Get icons</button>
       <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
       <button class="btn btn--sm" type="button" data-gap="history" title="Price history from meowdb, through the extension">Get price history</button>
       <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
       <span class="small muted" data-gap-msg role="status"></span></div>`;
 }
 export async function fillGapButtons() {
-  const label = { icon: "Get icons", price: "Get price", history: "Get price history", card: "Get parameters" };
+  const label = { price: "Get price", history: "Get price history", card: "Get parameters" };
   for (const bar of document.querySelectorAll("[data-gaps]")) {
     try { /** @type {any} */ (bar)._gaps = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: /** @type {any} */ (bar).dataset.scope }).then((x) => x.json()); } catch { continue; }
     // parameter chips of the same panel: the real count of items that have it, of the items that can have it
@@ -47,22 +46,7 @@ export async function fillGapButtons() {
 async function runGap(kind, say, GAPS) {
   const g = GAPS?.[kind]; if (!g?.ids.length) return say("Nothing to fetch here.");
   let summary = "";
-  if (kind === "icon") {
-    // streamed: one line per item, so the message counts every item as it is done
-    const r = await fetch(HUB + "/api/icons/resolve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: g.ids, limit: g.ids.length, stream: true }) });
-    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", sum = null;
-    for (;;) {
-      const { value, done } = await rd.read(); if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i; while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 1); if (!line) continue;
-        const x = JSON.parse(line);
-        if (x.summary) sum = x.summary;
-        else say(`Icons: ${fmt(x.done)} of ${fmt(x.of)} (${Math.round((100 * x.done) / x.of)}%) · ${fmt(x.found)} found · last: ${x.name} ${x.source ? "✓ " + x.source : "✗"}`);
-      }
-    }
-    summary = `Icons: ${fmt(sum?.found ?? 0)} of ${fmt(g.ids.length)} found (${fmt(sum?.meowdb ?? 0)} from meowdb); ${fmt(sum?.missed ?? 0)} have no picture under this name yet.`;
-  } else {
+  {
     // one job with every missing item: the extension paces it and shows "n of N"; splitting it made only the first part run
     const job = { price: ["items-scan", "ids"], history: ["history-scan", "meowdb_ids"], card: ["card-scan", "meowdb_ids"] }[kind];
     const r = await getNewData({ kind: job[0], params: { [job[1]]: g.ids } }, { onProgress: (t) => say(t) });
