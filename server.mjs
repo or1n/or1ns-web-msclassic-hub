@@ -102,7 +102,7 @@ try {
   if (c) console.log(`[game] imported: ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}`);
 } catch (e) { console.error("[game] import failed:", e.message); }
 if (gameImported || force || bootDue("link-game")) try {
-  const r = linkGame(db, { fixGameIds }), g = r.fix;
+  const r = linkGame(db, { fixGameIds, dataDir: DATA }), g = r.fix;
   if (g && g.changed + g.cleared + g.moved + g.dropped + g.icons) console.log(`[db] game ids: ${g.set} set, ${g.changed} corrected, ${g.cleared} cleared; meso.watch rows moved ${g.moved}, dropped ${g.dropped}; icons reset ${g.icons}`);
   if (r.merged.merged.length + r.created.created) console.log(`[game] duplicates merged ${r.merged.merged.length}; hub items made for game items ${r.created.created}`);
   if (r.merged.ambiguous.length || !r.guards.unique) console.warn(`[game] needs a look: ${r.merged.ambiguous.length} ambiguous game ids${r.guards.unique ? "" : "; " + r.guards.why}`);

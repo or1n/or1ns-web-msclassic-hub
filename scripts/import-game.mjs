@@ -21,7 +21,7 @@ try {
   console.log(counts ? `[game] imported: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}` : "[game] up to date (use --force to import again)");
   const meta = gameMeta(db);
   if (meta) console.log(`[game] client v${meta.client_version}, extracted ${meta.extracted_at}, imported ${meta.imported_at}`);
-  const r = linkGame(db, { fixGameIds });
+  const r = linkGame(db, { fixGameIds, dataDir: DATA });
   console.log(`[game] duplicates merged ${r.merged.merged.length}, ambiguous ${r.merged.ambiguous.length}; hub items created ${r.created.created} (${r.created.offset} with an offset id), skipped ${r.created.skipped.length}`);
   console.log(`[game] game ids: ${r.fix?.set ?? "?"} set, ${r.fix?.changed ?? 0} corrected, ${r.fix?.cleared ?? 0} cleared, ${r.fix?.conflicts ?? 0} conflicts; item_stats linked ${r.stats.linked}, unlinked ${r.stats.unlinked}`);
   console.log(`[game] unique game id per item: ${r.guards.unique ? "yes" : "no (" + r.guards.why + ")"}; orphans ${JSON.stringify(r.orphans)}`);
