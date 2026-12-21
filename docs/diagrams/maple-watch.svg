@@ -1,46 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 506" width="872" height="506" role="img" aria-label="Maple Watch: vitals, buffs and MWatch" font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
-<title>Maple Watch: vitals, buffs and MWatch</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1348 628" width="1348" height="628" role="img" aria-label="The game window is shared to the Maple Watch page once. Area readers for HP, MP, EXP, buffs and the map run every 100 ms and feed the hub's shared detector and sessions. The hub streams alerts, pause state and settings over SSE to MWatch, which draws the overlay and sends keys." font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
+<title>Maple Watch: one capture, one hub, MWatch overlays</title>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa7b4"/></marker></defs>
-<rect width="872" height="506" rx="14" fill="#0d1117"/>
-<text x="30" y="36" fill="#f0f6fc" font-size="19" font-weight="700">Maple Watch: vitals, buffs and MWatch</text>
-<text x="30" y="58" fill="#8b949e" font-size="13">The page watches the window you share; MWatch adds what a browser cannot do</text>
-<path d="M243 166L364.8 166" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
-<path d="M583.8 166L635.8 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M738.8 204L738.8 250" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M583.8 288L605.8 288L605.8 293L635.8 293" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
-<path d="M243 283.5L265 283.5L265 288L364.8 288" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
-<path d="M136.5 318L136.5 364" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M243 301.5L265 301.5L265 394L364.8 394" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-start="url(#a)"/>
-<path d="M136.5 258L136.5 196" fill="none" stroke="#f85149" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a)"/>
-<rect x="30" y="136" width="213" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="42" y="159" fill="#f0f6fc" font-size="13.5" font-weight="700">Game window</text>
-<text x="42" y="181" fill="#8b949e" font-size="12">you choose to share it</text>
-<rect x="30" y="258" width="213" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="42" y="281" fill="#f0f6fc" font-size="13.5" font-weight="700">MWatch (WinUI 3)</text>
-<text x="42" y="303" fill="#8b949e" font-size="12">status, recording, tray</text>
-<rect x="30" y="364" width="213" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="42" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Alert / vitals overlay</text>
-<text x="42" y="409" fill="#8b949e" font-size="12">click-through, never focused</text>
-<rect x="364.76" y="136" width="219" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="376.76" y="159" fill="#f0f6fc" font-size="13.5" font-weight="700">Screen capture (page)</text>
-<text x="376.76" y="181" fill="#8b949e" font-size="12">Windows capture, with consent</text>
-<rect x="364.76" y="258" width="219" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="376.76" y="281" fill="#f0f6fc" font-size="13.5" font-weight="700">SSE stream</text>
-<text x="376.76" y="303" fill="#8b949e" font-size="12">page state, start key, alerts</text>
-<rect x="364.76" y="364" width="219" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="376.76" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Raw Input start key</text>
-<text x="376.76" y="409" fill="#8b949e" font-size="12">a copy of your keys</text>
-<rect x="635.76" y="128" width="206" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="647.76" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Recognise</text>
-<text x="647.76" y="173" fill="#8b949e" font-size="12">buff icons + shade,</text>
-<text x="647.76" y="189" fill="#8b949e" font-size="12">countdown digits, HP/MP/EXP</text>
-<rect x="635.76" y="250" width="206" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="647.76" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">Hub</text>
-<text x="647.76" y="295" fill="#8b949e" font-size="12">countdown templates</text>
-<text x="647.76" y="311" fill="#8b949e" font-size="12">rules, recordings</text>
-<rect data-role="label" x="265" y="157" width="78" height="16" rx="4" fill="#0d1117"/><text x="304" y="169" text-anchor="middle" fill="#c9d1d9" font-size="11">pixels only</text>
-<rect x="30" y="443" width="14" height="12" rx="3" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/><text x="50" y="454" fill="#8b949e" font-size="11">Part of the app</text>
-<path d="M30 473h30" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="8 5" stroke-linecap="round" fill="none" marker-end="url(#a)"/><text x="68" y="476" fill="#8b949e" font-size="11">Read only or optional</text>
-<path d="M227.36 473h30" stroke="#9aa7b4" stroke-width="1.6" fill="none" marker-end="url(#a)"/><text x="265.36" y="476" fill="#8b949e" font-size="11">Data flow</text>
-<path d="M350.8 473h30" stroke="#f85149" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round" fill="none" marker-end="url(#a)"/><text x="388.8" y="476" fill="#8b949e" font-size="11">Never or refused</text>
+<rect width="1348" height="628" rx="14" fill="#0d1117"/>
+<text x="30" y="36" fill="#f0f6fc" font-size="19" font-weight="700">Maple Watch: one capture, one hub, MWatch overlays</text>
+<text x="30" y="58" fill="#8b949e" font-size="13">The page reads the shared game window once (areas every 100 ms); MWatch only draws and sends keys</text>
+<text x="30" y="114" fill="#8b949e" font-size="12" font-weight="700">GAME</text>
+<text x="246" y="114" fill="#8b949e" font-size="12" font-weight="700">WEB PAGE</text>
+<text x="491" y="114" fill="#8b949e" font-size="12" font-weight="700">READERS (EVERY 100 MS)</text>
+<text x="819.6" y="114" fill="#8b949e" font-size="12" font-weight="700">HUB</text>
+<text x="1111.08" y="114" fill="#8b949e" font-size="12" font-weight="700">MWATCH (WINDOWS)</text>
+<path d="M202 280L246 280" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M439 270L453 270L453 166L491 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M439 280L491 280" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M342.5 310L342.5 356" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M704 161L718 161L718 166L819.6 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M704 171L718 171L718 275L819.6 275" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M704 280L805.6 280L805.6 285L819.6 285" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1038.6 166L1097.1 166L1097.1 275L1111.1 275" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1038.6 394L1097.1 394L1097.1 285L1111.1 285" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M1214.1 242L1214.1 204" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="30" y="242" width="172" height="76" rx="8" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/>
+<text x="42" y="265" fill="#f0f6fc" font-size="13.5" font-weight="700">Game window</text>
+<text x="42" y="287" fill="#8b949e" font-size="12">you choose to share it</text>
+<text x="42" y="303" fill="#8b949e" font-size="12">pixels only</text>
+<rect x="246" y="250" width="193" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="258" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">Screen capture</text>
+<text x="258" y="295" fill="#8b949e" font-size="12">one capture, with consent</text>
+<rect x="246" y="356" width="193" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="258" y="379" fill="#f0f6fc" font-size="13.5" font-weight="700">Preview still</text>
+<text x="258" y="401" fill="#8b949e" font-size="12">1 picture per second</text>
+<text x="258" y="417" fill="#8b949e" font-size="12">to align the areas</text>
+<rect x="491" y="128" width="213" height="76" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
+<text x="503" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Area readers</text>
+<text x="503" y="173" fill="#8b949e" font-size="12">HP, MP, EXP, buff icons</text>
+<text x="503" y="189" fill="#8b949e" font-size="12">countdown digits</text>
+<rect x="491" y="242" width="213" height="76" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
+<text x="503" y="265" fill="#f0f6fc" font-size="13.5" font-weight="700">Map reader</text>
+<text x="503" y="287" fill="#8b949e" font-size="12">minimap title + picture</text>
+<text x="503" y="303" fill="#8b949e" font-size="12">checked against the map list</text>
+<rect x="819.6" y="128" width="219" height="76" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
+<text x="831.6" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Shared detector</text>
+<text x="831.6" y="173" fill="#8b949e" font-size="12">below threshold: alert on</text>
+<text x="831.6" y="189" fill="#8b949e" font-size="12">above or re-cast: off at once</text>
+<rect x="819.6" y="242" width="219" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="831.6" y="265" fill="#f0f6fc" font-size="13.5" font-weight="700">Training sessions</text>
+<text x="831.6" y="287" fill="#8b949e" font-size="12">EXP per hour, time, drops</text>
+<text x="831.6" y="303" fill="#8b949e" font-size="12">map, reset, pause</text>
+<rect x="819.6" y="356" width="219" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="831.6" y="379" fill="#f0f6fc" font-size="13.5" font-weight="700">Alert settings</text>
+<text x="831.6" y="401" fill="#8b949e" font-size="12">buff, HP, MP alerts</text>
+<text x="831.6" y="417" fill="#8b949e" font-size="12">icon, key, layout</text>
+<rect x="1111.08" y="242" width="206" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="1123.08" y="265" fill="#f0f6fc" font-size="13.5" font-weight="700">MWatch</text>
+<text x="1123.08" y="287" fill="#8b949e" font-size="12">tray, hotkeys: reset, pause</text>
+<text x="1123.08" y="303" fill="#8b949e" font-size="12">sends the start key</text>
+<rect x="1111.08" y="128" width="206" height="76" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.6"/>
+<text x="1123.08" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Overlay</text>
+<text x="1123.08" y="173" fill="#8b949e" font-size="12">alerts with icon and key</text>
+<text x="1123.08" y="189" fill="#8b949e" font-size="12">PAUSED badge, click-through</text>
+<rect data-role="label" x="733" y="266" width="72" height="16" rx="4" fill="#0d1117"/><text x="769" y="278" text-anchor="middle" fill="#c9d1d9" font-size="11">EXP, drops</text>
+<rect data-role="label" x="1090" y="266" width="29" height="16" rx="4" fill="#0d1117"/><text x="1104" y="278" text-anchor="middle" fill="#c9d1d9" font-size="11">SSE</text>
+<rect x="30" y="460" width="1288" height="92" rx="8" fill="#161b22" stroke="#30363d"/>
+<text x="42" y="482" fill="#f0f6fc" font-size="13.5" font-weight="700">Rules</text>
+<text x="42" y="504" fill="#8b949e" font-size="12">Screen capture only: nothing is injected and no game memory is read.</text>
+<text x="42" y="520" fill="#8b949e" font-size="12">Areas are read every 100 ms off the main thread; only the preview is 1 fps.</text>
+<text x="42" y="536" fill="#8b949e" font-size="12">MWatch quick reset (Ctrl+Shift+R) and pause (Ctrl+Shift+P) call the hub session routes.</text>
+<rect x="30" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/><text x="50" y="576" fill="#8b949e" font-size="11">Input or source</text>
+<rect x="162.4" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/><text x="182.4" y="576" fill="#8b949e" font-size="11">Part of the app</text>
+<rect x="294.8" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/><text x="314.8" y="576" fill="#8b949e" font-size="11">Code that does the work</text>
+<rect x="476.48" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/><text x="496.48" y="576" fill="#8b949e" font-size="11">Stored data</text>
+<rect x="584.24" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#3fb950" stroke-width="1.6"/><text x="604.24" y="576" fill="#8b949e" font-size="11">Output or consumer</text>
+<path d="M30 595h30" stroke="#9aa7b4" stroke-width="1.6" fill="none" marker-end="url(#a)"/><text x="68" y="598" fill="#8b949e" font-size="11">Data flow</text>
+<path d="M153.44 595h30" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="8 5" stroke-linecap="round" fill="none" marker-end="url(#a)"/><text x="191.44" y="598" fill="#8b949e" font-size="11">Read only or optional</text>
 </svg>

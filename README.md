@@ -71,6 +71,16 @@ The Nexon timeline: game version and maintenance posts, with times in your own t
 
 <img src="docs/screenshots/f6-nexon-version.png" width="900" alt="Game version and maintenance">
 
+### Maple Watch: tabs, one capture, sessions
+The page captures the MapleStory window once and reads everything from that capture: HP, MP, EXP, buff icons and the map name (from the minimap panel at the top left). The areas are read every 100 ms off the main thread; only the preview picture is 1 fps. MWatch (Windows) only draws the overlay and sends keys.
+
+![Maple Watch overview](docs/diagrams/maple-watch.svg)
+
+- **Tabs:** Buff watch (areas), Overlay (HP, MP, EXP areas and the map), Alerts (buff, HP and MP alerts), Sessions, Visual design (alert layout: icon and key scale together, placed top, bottom, left, right or overlapping, with a chosen order).
+- **HP and MP alerts:** a threshold in percent, an icon chosen from every use item that restores HP or MP, and the key to press. The alert shows below the threshold and goes away on the first reading above it, like a re-cast buff (one shared detector, `formulas/watch-threshold.mjs`).
+- **Training sessions:** map, time, EXP per hour and drops. Quick reset (Ctrl+Shift+R) and pause or resume (Ctrl+Shift+P, for AFK or repotting) work in the page and in MWatch. Meso tracking is a later step (roadmap M9).
+- **Rules:** screen capture only, nothing injected, no game memory read; styling from `shared/design`.
+
 ### Maple Watch: buff reader, rules and map clock
 Reads only the game window you choose to share and turns it into recast alerts. The watched area shows the buff icons it looks for.
 

@@ -1,90 +1,128 @@
 {
-  "title": "Maple Watch: vitals, buffs and MWatch",
-  "subtitle": "The page watches the window you share; MWatch adds what a browser cannot do",
-  "alt": "Maple Watch: vitals, buffs and MWatch",
+  "title": "Maple Watch: one capture, one hub, MWatch overlays",
+  "subtitle": "The page reads the shared game window once (areas every 100 ms); MWatch only draws and sends keys",
+  "alt": "The game window is shared to the Maple Watch page once. Area readers for HP, MP, EXP, buffs and the map run every 100 ms and feed the hub's shared detector and sessions. The hub streams alerts, pause state and settings over SSE to MWatch, which draws the overlay and sends keys.",
   "columns": [
     {
+      "title": "Game",
       "nodes": [
         {
-          "id": "n0",
+          "id": "game",
           "title": "Game window",
-          "role": "component",
-          "row": 0,
-          "lines": [
-            "you choose to share it"
-          ]
-        },
-        {
-          "id": "n5",
-          "title": "MWatch (WinUI 3)",
-          "role": "component",
+          "role": "source",
           "row": 1,
           "lines": [
-            "status, recording, tray"
-          ]
-        },
-        {
-          "id": "n6",
-          "title": "Alert / vitals overlay",
-          "role": "component",
-          "row": 2,
-          "lines": [
-            "click-through, never focused"
+            "you choose to share it",
+            "pixels only"
           ]
         }
       ]
     },
     {
+      "title": "Web page",
       "nodes": [
         {
-          "id": "n1",
-          "title": "Screen capture (page)",
-          "role": "component",
-          "row": 0,
-          "lines": [
-            "Windows capture, with consent"
-          ]
-        },
-        {
-          "id": "n4",
-          "title": "SSE stream",
+          "id": "cap",
+          "title": "Screen capture",
           "role": "component",
           "row": 1,
           "lines": [
-            "page state, start key, alerts"
+            "one capture, with consent"
           ]
         },
         {
-          "id": "n7",
-          "title": "Raw Input start key",
+          "id": "prev",
+          "title": "Preview still",
           "role": "component",
           "row": 2,
           "lines": [
-            "a copy of your keys"
+            "1 picture per second",
+            "to align the areas"
           ]
         }
       ]
     },
     {
+      "title": "Readers (every 100 ms)",
       "nodes": [
         {
-          "id": "n2",
-          "title": "Recognise",
-          "role": "component",
+          "id": "areas",
+          "title": "Area readers",
+          "role": "process",
           "row": 0,
           "lines": [
-            "buff icons + shade,",
-            "countdown digits, HP/MP/EXP"
+            "HP, MP, EXP, buff icons",
+            "countdown digits"
           ]
         },
         {
-          "id": "n3",
-          "title": "Hub",
+          "id": "map",
+          "title": "Map reader",
+          "role": "process",
+          "row": 1,
+          "lines": [
+            "minimap title + picture",
+            "checked against the map list"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Hub",
+      "nodes": [
+        {
+          "id": "det",
+          "title": "Shared detector",
+          "role": "process",
+          "row": 0,
+          "lines": [
+            "below threshold: alert on",
+            "above or re-cast: off at once"
+          ]
+        },
+        {
+          "id": "ses",
+          "title": "Training sessions",
+          "role": "store",
+          "row": 1,
+          "lines": [
+            "EXP per hour, time, drops",
+            "map, reset, pause"
+          ]
+        },
+        {
+          "id": "set",
+          "title": "Alert settings",
+          "role": "store",
+          "row": 2,
+          "lines": [
+            "buff, HP, MP alerts",
+            "icon, key, layout"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "MWatch (Windows)",
+      "nodes": [
+        {
+          "id": "mw",
+          "title": "MWatch",
           "role": "component",
           "row": 1,
           "lines": [
-            "countdown templates",
-            "rules, recordings"
+            "tray, hotkeys: reset, pause",
+            "sends the start key"
+          ]
+        },
+        {
+          "id": "ovl",
+          "title": "Overlay",
+          "role": "output",
+          "row": 0,
+          "lines": [
+            "alerts with icon and key",
+            "PAUSED badge, click-through"
           ]
         }
       ]
@@ -92,43 +130,56 @@
   ],
   "edges": [
     {
-      "from": "n0",
-      "to": "n1",
-      "style": "optional",
-      "label": "pixels only"
+      "from": "game",
+      "to": "cap"
     },
     {
-      "from": "n1",
-      "to": "n2"
+      "from": "cap",
+      "to": "areas"
     },
     {
-      "from": "n2",
-      "to": "n3"
+      "from": "cap",
+      "to": "map"
     },
     {
-      "from": "n3",
-      "to": "n4",
-      "reverse": true
-    },
-    {
-      "from": "n4",
-      "to": "n5",
-      "reverse": true
-    },
-    {
-      "from": "n5",
-      "to": "n6"
-    },
-    {
-      "from": "n7",
-      "to": "n5",
-      "reverse": true,
+      "from": "cap",
+      "to": "prev",
       "style": "optional"
     },
     {
-      "from": "n5",
-      "to": "n0",
-      "style": "never"
+      "from": "areas",
+      "to": "det"
+    },
+    {
+      "from": "areas",
+      "to": "ses",
+      "label": "EXP, drops"
+    },
+    {
+      "from": "map",
+      "to": "ses"
+    },
+    {
+      "from": "det",
+      "to": "mw",
+      "label": "SSE"
+    },
+    {
+      "from": "set",
+      "to": "mw",
+      "style": "optional"
+    },
+    {
+      "from": "mw",
+      "to": "ovl"
     }
-  ]
+  ],
+  "notes": {
+    "title": "Rules",
+    "lines": [
+      "Screen capture only: nothing is injected and no game memory is read.",
+      "Areas are read every 100 ms off the main thread; only the preview is 1 fps.",
+      "MWatch quick reset (Ctrl+Shift+R) and pause (Ctrl+Shift+P) call the hub session routes."
+    ]
+  }
 }

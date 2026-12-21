@@ -115,3 +115,5 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .full-canvas { width:100%; height:auto; max-width:100%; border:1px solid var(--line); border-radius:6px; cursor:crosshair; touch-action:none; }
 /* the cards wait (invisible, still in place) until the shared grid has arranged them: no jump when it does */
 #watch-grid:not(.bento-grid) > .tile-surface { visibility: hidden; }
+
+/* alert layout panel (M6) */

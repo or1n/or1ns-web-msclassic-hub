@@ -57,6 +57,7 @@ function onWorker(e) {
 }
 function apply(v) {
   const now = Date.now(); S.lastSeen = now;
+  queueMicrotask(() => H.onTick({ hp: v.hp || S.hp, mp: v.mp || S.mp, exp: v.exp || S.exp }, now));   // every read (about 100 ms): the alerts and the session counters
   if (v.hp && v.hp.max > 0 && v.hp.cur <= v.hp.max) S.hp = v.hp;
   if (v.mp && v.mp.max > 0 && v.mp.cur <= v.mp.max) S.mp = v.mp;
   if (v.exp) { S.exp = v.exp; tracker.push({ t: now, exp: v.exp.cur, pct: v.exp.pct }); }
@@ -100,6 +101,8 @@ export async function attachShare(stream) {
   catch (e) { S.error = "Could not read the share: " + e.message; }
   render();
 }
+/** The whole shared window as a canvas (or null when nothing is shared): the one capture every reader uses. */
+export const fullFrame = () => cap.full();
 export function detachShare() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
 function stop() { H.requestStop(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
@@ -193,8 +196,8 @@ function view() {
 const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
 let app = null;
 /** What the host page gives this reader: its share request, the saved options and who wants to know the latest numbers. */
-/** @type {{ requestShare: (...a: any[]) => any, requestStop: (...a: any[]) => any, setVitals: (v?: any) => void, vitals: () => any, onReading: (r?: any, now?: number) => void, [k: string]: any }} */
-let H = { requestShare() {}, requestStop() {}, setVitals() {}, vitals: () => ({ windowMs: 300_000, sprites: true }), onReading() {} };
+/** @type {{ requestShare: (...a: any[]) => any, requestStop: (...a: any[]) => any, setVitals: (v?: any) => void, vitals: () => any, onReading: (r?: any, now?: number) => void, onTick: (r?: any, now?: number) => void, [k: string]: any }} */
+let H = { requestShare() {}, requestStop() {}, setVitals() {}, onTick() {}, vitals: () => ({ windowMs: 300_000, sprites: true }), onReading() {} };
 export function mountVitals(root, hooks) {
   H = { ...H, ...hooks }; app = root;
   const o = H.vitals(); S.windowMs = o.windowMs === 300_000 ? 0 : o.windowMs;   // the old 5 min default becomes the whole session S.sprites = o.sprites; tracker.setWindow(S.windowMs);

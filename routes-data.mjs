@@ -35,7 +35,7 @@ let keySendSeq = 0;
 let lastSavedList = "";
 let vitalsState = { at: 0, sharing: false, hp: null, mp: null, exp: null, stats: {} };
 const stateOut = () => ({ ...buffState, age: buffState.at ? Date.now() - buffState.at : null, arm: buffArm, press: buffPress });
-function broadcast(who, event, data) {
+export function broadcast(who, event, data) {
   const line = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of buffClients) if (c.who === who) { try { c.res.write(line); } catch { buffClients.delete(c); } }
 }

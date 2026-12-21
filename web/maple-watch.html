@@ -27,11 +27,15 @@
     <a href="#map" role="tab" id="tabMap" aria-selected="false">Map</a>
     <a href="#design" role="tab" id="tabDesign" aria-selected="false">Visual alert design</a>
   </nav>
-  <iframe id="designFrame" title="Alert design" hidden class="design-frame"></iframe>
+  <section id="frameHost" class="ui-stack mw-host" aria-label="Game window preview" data-mount="frame-preview" hidden></section>
+  <section id="layoutHost" class="ui-stack mw-host" hidden aria-label="Alert layout"></section>
+  <iframe id="designFrame" title="Alert design: text, effects, parts and animation" hidden class="design-frame"></iframe>
 
-  <section id="vitalsHost" class="mw-host" hidden aria-label="HP, MP and EXP"></section>
-  <section id="rulesHost" class="mw-host" hidden aria-label="Rules"></section>
-  <section id="mapHost" class="mw-host" hidden aria-label="Map"></section>
+  <section id="vitalsHost" class="ui-stack mw-host" hidden aria-label="HP, MP and EXP"></section>
+  <section id="alertsHost" class="ui-stack mw-host" hidden aria-label="HP and MP alerts"></section>
+  <section id="rulesHost" class="ui-stack mw-host" hidden aria-label="Rules"></section>
+  <section id="mapHost" class="ui-stack mw-host" hidden aria-label="Map"></section>
+  <section id="sessionsHost" class="ui-stack mw-host" hidden aria-label="Sessions"></section>
 
   <section class="tile-surface" id="cScreen" data-bento-def="1" aria-label="Screen" data-title="Screen" data-sub="Share the MapleStory window so Maple Watch can read it">
     <div class="row">

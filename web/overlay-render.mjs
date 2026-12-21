@@ -10,7 +10,12 @@ export const DEFAULT = {
   v: 2, text: "{icon} Recast {buff} · press {key}", font: "Segoe UI", weight: 700, italic: false, size: 3, color: "#ffd23f", opacity: 100,
   x: 50, y: 22, effect: "outline", effectColor: "#000000", effectW: 3, anim: "pulse", speed: 0.8, show: 6,
   tokens: { buff: { color: "#ffffff", weight: 900, scale: 1.1, italic: false }, key: { color: "#7fdbff", weight: 700, scale: 1, italic: false }, icon: { color: "#ffffff", weight: 400, scale: 1.4, italic: false } },
+  // linked layout (M6): icon and key are one unit that scales with the alert; off = the old behaviour ({icon} and {key} sit in the text)
+  arr: { on: false, icon: true, key: true, place: "left", keyPlace: "overlap", front: "key", iconScale: 1.6, keyRatio: 0.6, overlap: 0.4, gap: 8 },
 };
+export const PLACES = ["left", "right", "top", "bottom", "overlay"];
+export const KEY_PLACES = ["right", "left", "top", "bottom", "overlap"];
+export const FRONTS = ["text", "icon", "key"];
 export const EFFECTS = ["none", "outline", "double", "glow", "neon", "shadow", "3d"];
 export const ANIMS = ["none", "pulse", "blink", "bob", "shake", "slide"];
 
@@ -23,6 +28,13 @@ export function upgrade(d) {
     d.tokens = structuredClone(DEFAULT.tokens); d.v = 2;
   }
   d.tokens = { buff: { ...DEFAULT.tokens.buff, ...(d.tokens?.buff || {}) }, key: { ...DEFAULT.tokens.key, ...(d.tokens?.key || {}) }, icon: { ...DEFAULT.tokens.icon, ...(d.tokens?.icon || {}) } };
+  d.arr = { ...DEFAULT.arr, ...(d.arr || {}) };
+  const clampN = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+  d.arr.on = !!d.arr.on; d.arr.icon = d.arr.icon !== false; d.arr.key = d.arr.key !== false;
+  if (!PLACES.includes(d.arr.place)) d.arr.place = "left";
+  if (!KEY_PLACES.includes(d.arr.keyPlace)) d.arr.keyPlace = "overlap";
+  if (!FRONTS.includes(d.arr.front)) d.arr.front = "key";
+  d.arr.iconScale = clampN(d.arr.iconScale, 0.5, 4, 1.6); d.arr.keyRatio = clampN(d.arr.keyRatio, 0.2, 1.5, 0.6); d.arr.overlap = clampN(d.arr.overlap, 0, 1, 0.4); d.arr.gap = clampN(d.arr.gap, -40, 80, 8);
   for (const k of ["weight", "size", "opacity", "x", "y", "effectW", "speed", "show"]) d[k] = Number(d[k]);
   return d;
 }
@@ -71,6 +83,7 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
     else { ctx.font = fontOf(st, px, d); w = ctx.measureText(r.text).width; }
     return { ...r, st, px, as, w };
   });
+  if (d.arr?.on) return renderLinked(ctx, d, parts, values, a, base, unit, draw, W, H);
   // layout "stack": the buff's picture on its own row, centred, with the rest (name, key) centred under it
   const icons = parts.filter((p) => p.as === "icon"), rest = parts.filter((p) => p.as !== "icon");
   const lines = d.layout === "stack" && icons.length && rest.length ? [icons, rest] : [parts];
@@ -89,6 +102,47 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
       x += p.w;
     }
   });
+  if (draw) ctx.restore();
+  return boxes;
+}
+
+/** Linked layout: icon and key are one unit (key sized as a ratio of the icon, so both scale together); the unit sits left/right/top/bottom of the text or over it, with a chosen top-most part. */
+function renderLinked(ctx, d, parts, values, a, base, unit, draw, W, H) {
+  const A = d.arr, gap = A.gap * unit, texts = parts.filter((p) => p.part !== "icon" && p.part !== "key");
+  const textW = texts.reduce((s2, p) => s2 + p.w, 0), textH = texts.length ? Math.max(...texts.map((p) => p.px)) * 1.15 : 0;
+  const iconPx = base * A.iconScale, keyPx = iconPx * A.keyRatio;
+  const mk = (part, px) => {
+    const st = styleOf(d, part), as = part === "icon" ? "icon" : st.mode === "icon" ? "keycap" : "text", text = part === "icon" ? "■" : String(values.key ?? "?"), q = { part, text, st, px, as, w: 0 };
+    if (as === "icon") q.w = px * 1.15;
+    else if (as === "keycap") { const cap = capOf(text); q.w = cap ? cap.width * capScale(px, cap.height) + px * 0.15 : Math.max(26, 8 + keyLabel(text).length * 7) / 26 * px + px * 0.15; }
+    else { ctx.font = fontOf(st, px, d); q.w = ctx.measureText(text).width; }
+    return q;
+  };
+  const ic = A.icon ? mk("icon", iconPx) : null, ky = A.key ? mk("key", keyPx) : null;
+  const ih = ic ? ic.px : 0, iw = ic ? ic.w : 0, kh = ky ? ky.px * 1.15 : 0, kw = ky ? ky.w : 0;
+  let mw = iw, mh = ih, ix = 0, iy = 0, kx = 0, kyy = 0;   // the unit: icon and key, origin top-left
+  if (ic && ky) {
+    const o = A.overlap;
+    if (A.keyPlace === "right") { mw = iw + gap + kw; mh = Math.max(ih, kh); iy = (mh - ih) / 2; kx = iw + gap; kyy = (mh - kh) / 2; }
+    else if (A.keyPlace === "left") { mw = iw + gap + kw; mh = Math.max(ih, kh); ix = kw + gap; iy = (mh - ih) / 2; kyy = (mh - kh) / 2; }
+    else if (A.keyPlace === "top") { mw = Math.max(iw, kw); mh = ih + gap + kh; ix = (mw - iw) / 2; iy = kh + gap; kx = (mw - kw) / 2; }
+    else if (A.keyPlace === "bottom") { mw = Math.max(iw, kw); mh = ih + gap + kh; ix = (mw - iw) / 2; kx = (mw - kw) / 2; kyy = ih + gap; }
+    else { kx = iw - kw * o; kyy = ih - kh * o; mw = Math.max(iw, kx + kw); mh = Math.max(ih, kyy + kh); }
+  } else if (ky) { mw = kw; mh = kh; }
+  const hasM = !!(ic || ky), hasT = textW > 0;
+  let tw, th, mx = 0, my = 0, tx = 0, ty = 0;
+  if (A.place === "overlay" || !hasM || !hasT) { tw = Math.max(mw, textW); th = Math.max(mh, textH); mx = (tw - mw) / 2; my = (th - mh) / 2; tx = (tw - textW) / 2; ty = (th - textH) / 2; }
+  else if (A.place === "left") { tw = mw + gap + textW; th = Math.max(mh, textH); my = (th - mh) / 2; tx = mw + gap; ty = (th - textH) / 2; }
+  else if (A.place === "right") { tw = mw + gap + textW; th = Math.max(mh, textH); mx = textW + gap; my = (th - mh) / 2; ty = (th - textH) / 2; }
+  else if (A.place === "top") { tw = Math.max(mw, textW); th = mh + gap + textH; mx = (tw - mw) / 2; tx = (tw - textW) / 2; ty = mh + gap; }
+  else { tw = Math.max(mw, textW); th = mh + gap + textH; mx = (tw - mw) / 2; tx = (tw - textW) / 2; my = textH + gap; }
+  const ox = W * d.x / 100 - tw / 2 + a.dx * base, oy = H * d.y / 100 - th / 2 + a.dy * base, boxes = [], items = [];
+  if (hasT) items.push({ id: "text", go: () => { let x = ox + tx; const cy = oy + ty + textH / 2; for (const p of texts) { const px0 = x + p.st.dx * unit, py0 = cy + p.st.dy * unit; boxes.push({ part: p.part, x: px0, y: py0 - p.px * 0.6, w: p.w, h: p.px * 1.2 }); if (draw) drawRun(ctx, p, px0, py0, d, unit); x += p.w; } } });
+  if (ic) items.push({ id: "icon", go: () => { const x = ox + mx + ix + ic.st.dx * unit, y = oy + my + iy + ih / 2 + ic.st.dy * unit; boxes.push({ part: "icon", x, y: y - ih / 2, w: iw, h: ih }); if (draw) drawIcon(ctx, ic, x, y, values.iconImg); } });
+  if (ky) items.push({ id: "key", go: () => { const x = ox + mx + kx + ky.st.dx * unit, y = oy + my + kyy + kh / 2 + ky.st.dy * unit; boxes.push({ part: "key", x, y: y - kh / 2, w: kw, h: kh }); if (draw) { if (ky.as === "keycap") drawKeycap(ctx, ky, x, y); else drawRun(ctx, ky, x, y, d, unit); } } });
+  items.sort((p, q) => (p.id === A.front ? 1 : 0) - (q.id === A.front ? 1 : 0));   // the chosen part is drawn last, so it is on top
+  if (draw) { ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, d.opacity / 100 * a.alpha)); ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.miterLimit = 2; }
+  for (const it of items) it.go();
   if (draw) ctx.restore();
   return boxes;
 }

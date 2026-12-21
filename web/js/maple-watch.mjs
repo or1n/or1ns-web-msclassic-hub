@@ -4,9 +4,14 @@
 import "/hub/js/buff-reader.mjs";
 import { html, draw, nothing } from "/shared/js/view.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
-import { mountVitals, attachShare, detachShare } from "/hub/js/vitals-reader.mjs";
+import { mountVitals, attachShare, detachShare, fullFrame } from "/hub/js/vitals-reader.mjs";
+import { createMapReader } from "/hub/js/map-reader.mjs";
 import { normalize, normalizeRule, keyFor, fromOldVitals, AREAS } from "/formulas/watch-settings.mjs";
 import { evaluate, freshState } from "/formulas/watch-rules.mjs";
+import { initTabs } from "/hub/js/watch-tabs.mjs";
+import { mountAlertLayout } from "/hub/js/alert-layout.mjs";
+import { mountHpMpAlerts } from "/hub/js/hpmp-alerts.mjs";
+import { mountSessions } from "/hub/js/sessions-panel.mjs";
 import { indexMaps, matchMap, createMapClock } from "/formulas/map-name.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -20,12 +25,13 @@ const rulesState = freshState(); let log = [];
 const note = (t) => { log = [`${new Date().toLocaleTimeString()}  ${t}`, ...log].slice(0, 8); renderRules(); };
 
 // ---- one share: whoever owns the picker, the vitals reader gets a copy of the stream
-shareBus.on((stream) => { if (stream) attachShare(stream); else detachShare(); });
+shareBus.on((stream) => { if (stream) { attachShare(stream); loadMaps().then(() => mapReader.start()); } else { detachShare(); mapReader.stop(); } });
 
 // ---- HP, MP and EXP
 mountVitals($("vitalsHost"), {
   requestShare: () => shareBus.ask.share(), requestStop: () => shareBus.ask.stop(),
   vitals: () => settings.vitals, setVitals: (v) => { settings.vitals = { ...settings.vitals, ...v }; save(); },
+  onTick: (r, now) => { hpmp.onReading(r, now); sessions.onReading(r); },   // every read, about 100 ms
   onReading: (r, now) => {
     const { alerts, presses, cleared } = evaluate(settings.rules, r, rulesState, now);
     for (const a of alerts) { const text = `${a.area.toUpperCase()} below ${a.below}${a.mode === "pct" ? " %" : ""}`; note(text); postAlert({ text, buff: "rule:" + a.id }); }
@@ -87,6 +93,8 @@ export function feedMapTitle(text) {
   lastRead = text || ""; const m = text ? matchMap(text, mapIndex) : null; lastTry = text ? m : lastTry;
   clock.push(m ? m.id : null, Date.now()); renderMap();
 }
+// M11: the map comes from the minimap panel in the one shared capture (title letters checked against the minimap picture and the map list), about once per second.
+const mapReader = createMapReader({ getFrame: () => fullFrame(), onChange: (m) => { if (!mapIndex) return; clock.push(m ? m.id : null, Date.now()); lastRead = m ? m.name : ""; renderMap(); } });
 function renderMap() {
   const secs = Object.entries(clock.seconds()).sort((a, b) => b[1] - a[1]).slice(0, 10), cur = clock.current;
   draw(html`<section class="tile-surface" aria-label="Map">
@@ -109,3 +117,22 @@ setInterval(() => {
 renderRules(); renderMap();
 $("tabMap").addEventListener("click", loadMaps);
 if (location.hash === "#map") loadMaps();
+
+// ---- tabs (M2), alert layout and the design frame (M1), sessions
+// M1: the design page inside the frame starts hidden until the shell script reveals it; embedded there is no shell script, so it stayed blank. Reveal it.
+const frame = $("designFrame");
+frame.addEventListener("load", () => {
+  try { const f = /** @type {HTMLElement | null} */ (/** @type {HTMLIFrameElement} */ (frame).contentDocument?.querySelector(".frame")); if (f) f.style.setProperty("visibility", "visible", "important"); } catch { /* other origin: nothing to do */ }
+});
+const layout = mountAlertLayout($("layoutHost"), { onSaved: () => { try { /** @type {HTMLIFrameElement} */ (frame).contentWindow?.location.reload(); } catch { /* not loaded yet */ } } });
+const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note });
+const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
+initTabs({ onShow: (id) => { if (id === "overlay" || id === "sessions") loadMaps(); if (id === "alerts") hpmp.reload(); if (id === "sessions") sessions.load(); if (id === "design") layout.refresh(); } });
+// M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buff watch and Overlay.
+// Area rectangles go in its `overlay` slot once the single shared reader config exists; until then it shows the picture only.
+Promise.all([import("/hub/js/frame-preview.mjs"), import("/hub/js/br-core.mjs")]).then(([{ mountFramePreview }, core]) => {
+  const host = $("frameHost"); const fp = mountFramePreview(host, { grab: () => (core.SRC() ? { source: core.SRC(), w: core.SW(), h: core.SH() } : null) });
+  const sync = () => { const h = location.hash.slice(1); host.hidden = !["buffs", "overlay", "watch", "vitals", ""].includes(h); };
+  sync(); addEventListener("hashchange", sync); document.querySelector(".tabs")?.addEventListener("click", () => setTimeout(sync, 0));
+  addEventListener("pagehide", () => fp.stop());
+}).catch(() => { $("frameHost").hidden = true; });
