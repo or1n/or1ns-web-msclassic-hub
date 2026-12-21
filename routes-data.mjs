@@ -2,7 +2,7 @@ import { BODY } from "./lib/body-shapes.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
-import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
+import { fileMesoWatchList, fileMesoWatchRecent } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
 import { readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
@@ -129,6 +129,7 @@ export const dataPostRoutes = createRouteTable()
       }
       return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
   } })
+  .add({ method: "POST", limit: 4 * 1024 * 1024, path: "/api/mesowatch/recent", body: BODY["/api/mesowatch/recent"], summary: "The meso.watch recent-listings feed: { rows: [{ id: \"basil:<game id>\", price, qty, seller, map, room, channel, seen }] } (up to 5000), filed as one scan of listings per known item.", handler: async (req, res, c) => c.send(req, res, 200, fileMesoWatchRecent(c.db, c.body)) })
   .add({ method: "POST", limit: 1024, path: "/api/fix-categories", body: BODY["/api/fix-categories"], summary: "Read /api/fix-categories", handler: async (req, res, c) => {
     const { send, db } = c;
       let n = 0; for (const r of db.prepare("SELECT json FROM cards").all()) { try { applyCard(db, JSON.parse(r.json)); n++; } catch { /* skip */ } }
