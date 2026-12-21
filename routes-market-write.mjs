@@ -1,5 +1,6 @@
 // Market write routes (POST).
 import { BODY } from "./lib/body-shapes.mjs";
+import { saleStored } from "./lib/sales-dedup.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 import { canonicalId, knownItemId, skipUnknown, upsertItems, createJob, upsertItemStats } from "./lib/db.mjs";
@@ -54,7 +55,7 @@ export const marketPostRoutes = createRouteTable()
       const ins = db.prepare("INSERT OR IGNORE INTO sales (item_id, sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json, captured_at, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       let n = 0; const now = new Date().toISOString();
       txBegin(db);
-      try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } txCommit(db); } catch (e) { txRollback(db); throw e; }
+      try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; if (saleStored(db, id, s)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } txCommit(db); } catch (e) { txRollback(db); throw e; }
       return send(req, res, 200, { ok: true, added: n });
   } })
   .add({ method: "POST", limit: 64 * 1024, path: "/api/market-snapshot", body: BODY["/api/market-snapshot"], summary: "Read /api/market-snapshot", handler: async (req, res, c) => {

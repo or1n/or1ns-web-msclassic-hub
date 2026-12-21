@@ -2,7 +2,7 @@ import { BODY } from "./lib/body-shapes.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
-import { fileMesoWatchList, fileMesoWatchRecent } from "./lib/mesowatch-market.mjs";
+import { fileMesoWatchList, fileMesoWatchRecent, putLiveListings } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
 import { readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
@@ -122,11 +122,7 @@ export const dataPostRoutes = createRouteTable()
       if (!item) return send(req, res, 200, { ok: true, matched: false });
       const at = new Date().toISOString(); let days = 0, listings = 0;
       if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, 'meso.watch', ?, ?, ?, ?, ?)"); for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } }
-      if (Array.isArray(b.rows) && b.rows.length) {
-        const scan = db.prepare("INSERT INTO scans (item_id, window_label, window_seconds, captured_at, source, listing_count) VALUES (?, ?, ?, ?, ?, ?)").run(item.id, "meso.watch live", 86400, at, "meso.watch", b.rows.length);
-        const ins = db.prepare("INSERT INTO listings (scan_id, item_id, price, qty, channel, room, shop, map_name, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        for (const r of b.rows) { if (r.price > 0) { ins.run(scan.lastInsertRowid, item.id, r.price, r.qty ?? 1, r.channel ?? null, r.room ?? null, r.seller ?? null, r.map ?? null, r.seen ?? null); listings++; } }
-      }
+      if (Array.isArray(b.rows) && b.rows.length) { listings = putLiveListings(db, item.id, "meso.watch live", b.rows.filter((x) => x && x.price > 0).map((x) => ({ price: Math.round(x.price), qty: x.qty, channel: x.channel, room: x.room, seller: typeof x.seller === "string" ? x.seller.slice(0, 40) : null, map: typeof x.map === "string" ? x.map.slice(0, 80) : null, seen: typeof x.seen === "string" ? x.seen.slice(0, 40) : null })), at, true); }
       return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
   } })
   .add({ method: "POST", limit: 4 * 1024 * 1024, path: "/api/mesowatch/recent", body: BODY["/api/mesowatch/recent"], summary: "The meso.watch recent-listings feed: { rows: [{ id: \"basil:<game id>\", price, qty, seller, map, room, channel, seen }] } (up to 5000), filed as one scan of listings per known item.", handler: async (req, res, c) => c.send(req, res, 200, fileMesoWatchRecent(c.db, c.body)) })
