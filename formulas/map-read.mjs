@@ -8,7 +8,14 @@ import { readMapTitle } from "./map-title-reader.mjs";
 
 /** Prepares the lookups once (sprite signatures become Float32Arrays). */
 export function prepareMapData(maps, sprites) {
-  return { maps, byId: new Map(maps.map((m) => [m.id, m])), sprites: (sprites || []).map((s) => ({ id: s.id, w: s.w, h: s.h, sig: Float32Array.from(s.sig) })) };
+  return { maps, byId: new Map(maps.map((m) => [m.id, m])), sprites: indexSprites(sprites || []) };
+}
+
+/** Sprites with a precomputed aspect ratio, sorted by it: matchPicture then only compares the sprites near the picture's aspect. */
+function indexSprites(list) {
+  const rows = list.map((s) => ({ id: s.id, w: s.w, h: s.h, aspect: s.w / s.h, sig: Float32Array.from(s.sig) })).sort((p, q) => p.aspect - q.aspect);
+  rows.byAspect = true;
+  return rows;
 }
 
 /**

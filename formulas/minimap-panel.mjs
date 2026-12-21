@@ -68,6 +68,28 @@ export function titleCrop(img, panel) {
 
 /** The minimap picture: the dark rectangle below the title. Returns { x, y, w, h } in frame pixels, or null. */
 export function pictureBox(img, panel) {
+  return layoutBox(img, panel) || darkBox(img, panel);
+}
+
+/**
+ * The picture box from the panel layout: top 72 game pixels below the panel top, bottom where the uniform frame colour of the left margin
+ * ends (the panel is 13 game pixels taller than the picture), left and right where the picture differs from that frame colour.
+ * Works for bright map pictures, which the dark-rectangle search below cannot see.
+ */
+function layoutBox(img, panel) {
+  const u = panel.scale, W = img.width, H = img.height, d = img.data;
+  const y = Math.round(panel.y + 72 * u), sx = Math.round(panel.x + 2.5 * u), x0 = Math.round(panel.x + 3 * u), x1 = Math.min(W - 1, panel.right - Math.round(3 * u));
+  if (sx < 0 || x1 - x0 < 8 * u || y + 8 * u >= H) return null;
+  const r = d[(y * W + sx) * 4], g = d[(y * W + sx) * 4 + 1], b = d[(y * W + sx) * 4 + 2];
+  const frameAt = (x, yy) => { const o = (yy * W + x) * 4; return Math.abs(d[o] - r) + Math.abs(d[o + 1] - g) + Math.abs(d[o + 2] - b) < 24; };
+  let yb = y; while (yb + 1 < H && yb < y + 500 * u && frameAt(sx, yb + 1)) yb++;
+  const h = Math.round(yb - y + 1 - 13 * u); if (h < 8 * u) return null;
+  let xl = -1, xr = -1;
+  for (let x = x0; x <= x1; x++) { let hit = false; for (let yy = y; yy < y + h && !hit; yy += 2) if (!frameAt(x, yy)) hit = true; if (hit) { if (xl < 0) xl = x; xr = x; } }
+  return xl >= 0 && xr - xl >= 8 * u ? { x: xl, y, w: xr - xl + 1, h } : null;
+}
+
+function darkBox(img, panel) {
   const u = panel.scale, W = img.width, d = img.data, top = Math.round(panel.y + 66 * u), x0 = Math.round(panel.x + 3 * u), x1 = Math.min(W - 1, panel.right - Math.round(3 * u));
   const bottom = Math.min(img.height - 1, Math.round(panel.y + 66 * u + 400 * u));
   const dark = (o) => d[o] + d[o + 1] + d[o + 2] < 330, wide = x1 - x0 + 1; if (wide < 8) return null;
@@ -108,10 +130,12 @@ export function ncc(a, b) {
  */
 export function matchPicture(picture, sprites, { aspectTol = 0.07, top = 5 } = {}) {
   const aspect = picture.width / picture.height, grid = lumaGrid(picture), out = [];
-  for (const s of sprites) {
-    const a = s.w / s.h; if (Math.abs(a - aspect) / a > aspectTol) continue;
-    out.push({ id: s.id, score: ncc(grid, s.sig) });
-  }
+  const take = (s) => { const a = s.aspect ?? s.w / s.h; if (Math.abs(a - aspect) / a <= aspectTol) out.push({ id: s.id, score: ncc(grid, s.sig) }); };
+  if (sprites.byAspect) {            // sorted by aspect (prepareMapData): binary search, then only the neighbours are compared
+    const lo = aspect / (1 + aspectTol) / (1 + aspectTol), hi = (aspect * (1 + aspectTol)) / (1 - aspectTol);
+    let i = 0, j = sprites.length; while (i < j) { const m = (i + j) >> 1; if (sprites[m].aspect < lo) i = m + 1; else j = m; }
+    for (; i < sprites.length && sprites[i].aspect <= hi; i++) take(sprites[i]);
+  } else for (const s of sprites) take(s);
   return out.sort((p, q) => q.score - p.score).slice(0, top);
 }
 

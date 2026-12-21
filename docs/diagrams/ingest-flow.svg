@@ -7,11 +7,11 @@
 <path d="M222 161L236 161L236 166L282 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
 <path d="M474 166L558.8 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
 <path d="M644.8 204L644.8 242" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M474 275L496 275L496 285L558.8 285" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
-<path d="M222 275L244 275L244 280L282 280" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
+<path d="M474 407L496 407L496 285L558.8 285" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
+<path d="M222 285L244 285L244 402L282 402" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
 <path d="M126 318L126 364" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M378 318L378 364" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
-<path d="M222 171L236 171L236 397L282 397" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-start="url(#a)"/>
+<path d="M378 364L378 318" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M222 171L236 171L236 275L282 275" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-start="url(#a)"/>
 <rect x="30" y="128" width="192" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
 <text x="42" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">1. What do you need?</text>
 <text x="42" y="173" fill="#8b949e" font-size="12">extension asks the hub</text>
@@ -28,14 +28,14 @@
 <text x="294" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">2. Polite read</text>
 <text x="294" y="173" fill="#8b949e" font-size="12">fixed gaps, conditional</text>
 <text x="294" y="189" fill="#8b949e" font-size="12">backoff on Retry-After</text>
-<rect x="282" y="242" width="192" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="294" y="265" fill="#f0f6fc" font-size="13.5" font-weight="700">5. node:sqlite</text>
-<text x="294" y="287" fill="#8b949e" font-size="12">additive migrations</text>
-<text x="294" y="303" fill="#8b949e" font-size="12">idempotent upsert</text>
 <rect x="282" y="364" width="192" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
-<text x="294" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Wiki and data health</text>
-<text x="294" y="409" fill="#8b949e" font-size="12">coverage and freshness</text>
-<text x="294" y="425" fill="#8b949e" font-size="12">shows what is missing</text>
+<text x="294" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">5. node:sqlite</text>
+<text x="294" y="409" fill="#8b949e" font-size="12">additive migrations</text>
+<text x="294" y="425" fill="#8b949e" font-size="12">idempotent upsert</text>
+<rect x="282" y="242" width="192" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="294" y="265" fill="#f0f6fc" font-size="13.5" font-weight="700">Wiki and data health</text>
+<text x="294" y="287" fill="#8b949e" font-size="12">coverage and freshness</text>
+<text x="294" y="303" fill="#8b949e" font-size="12">shows what is missing</text>
 <rect x="558.8" y="128" width="172" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
 <text x="570.8" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">3. Extract fields</text>
 <text x="570.8" y="173" fill="#8b949e" font-size="12">declared fields only</text>

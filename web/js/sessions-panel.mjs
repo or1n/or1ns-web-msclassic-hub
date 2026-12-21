@@ -1,6 +1,7 @@
-// Sessions tab (M7): start (map from the minimap reader), stop, Quick reset (button and Ctrl+Shift+R), live EXP per hour, elapsed time and drops per map.
+// Sessions tab (M7): start (map from the minimap reader), stop, Quick reset (button and its configurable key), live EXP per hour, elapsed time and drops per map.
 // While a session runs, EXP gained (a delta of the reader's EXP number) and drops are batched and posted to /api/sessions/tick at most once per second.
 import { html, draw, nothing } from "/shared/js/view.mjs";
+import { hotkeyKeys, hotkeyMatch, loadHotkeys } from "/hub/js/hotkeys-panel.mjs";
 
 const clock = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
 /** @param {HTMLElement} root @param {{ profile: string, currentMap: () => { id?: number | null, name: string } }} o */
@@ -57,11 +58,11 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
     const cur = currentMap();
     draw(html`<section class="tile-surface ui-stack" aria-label="Sessions">
       <h2>Training sessions</h2>
-      <p class="note">One session = one stretch of training on a map. Start reads the map from the minimap name (${cur.name || "not read yet"}). Quick reset (Ctrl+Shift+R while this page is in front) zeroes EXP per hour, time and drops. Pause (Ctrl+Shift+P) stops counting while you are away.</p>
+      <p class="note">One session = one stretch of training on a map. Start reads the map from the minimap name (${cur.name || "not read yet"}). Quick reset (${hotkeyKeys().reset} while this page is in front) zeroes EXP per hour, time and drops. Pause (${hotkeyKeys().pause}) stops counting while you are away.</p>
       <div class="row">
         <button class="btn btn--primary btn--lg" type="button" ?disabled=${busy || !!run} @click=${start}>Start session</button>
-        <button class="btn btn--danger btn--lg" type="button" ?disabled=${busy || !run} title="Zeroes EXP per hour, time and drops of the running session (Ctrl+Shift+R)" @click=${quickReset}>Quick reset</button>
-        <button class="btn btn--lg" type="button" ?disabled=${busy || !run} aria-pressed=${String(paused)} title="Pause for AFK or repotting: no EXP or drops are counted (Ctrl+Shift+P)" @click=${togglePause}>${paused ? "Resume" : "Pause"}</button>
+        <button class="btn btn--danger btn--lg" type="button" ?disabled=${busy || !run} title="Zeroes EXP per hour, time and drops of the running session (${hotkeyKeys().reset})" @click=${quickReset}>Quick reset</button>
+        <button class="btn btn--lg" type="button" ?disabled=${busy || !run} aria-pressed=${String(paused)} title="Pause for AFK or repotting: no EXP or drops are counted (${hotkeyKeys().pause})" @click=${togglePause}>${paused ? "Resume" : "Pause"}</button>
         <button class="btn btn--lg" type="button" ?disabled=${busy || !run} @click=${stop}>Stop</button>
         <span class="note" role="status">${run ? `${paused ? "PAUSED on" : "Running on"} ${run.mapName || "an unknown map"}` : "No session running"} ${msg}</span>
         ${!cur.name && !run ? html`<label class="field">Map (not read yet) <input class="input" maxlength="80" .value=${manualMap} @input=${(e) => { manualMap = e.target.value; }}></label>` : nothing}
@@ -87,7 +88,9 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
     if (!run || root.closest("[hidden]")) return;
     for (const [id, v] of [["ssPerHour", livePerHour().toLocaleString()], ["ssElapsed", clock(liveSecs())], ["ssExp", ((run.exp || 0) + pendExp).toLocaleString()]]) { const el = root.querySelector("#" + id); if (el) el.textContent = v; }
   }, 1000);
-  addEventListener("keydown", (e) => { if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "r") { e.preventDefault(); quickReset(); } else if (e.ctrlKey && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); togglePause(); } });
+  addEventListener("keydown", (e) => { const a = hotkeyMatch(e); if (a === "reset") { e.preventDefault(); quickReset(); } else if (a === "pause") { e.preventDefault(); togglePause(); } });
+  addEventListener("mw-hotkeys", () => view());
+  loadHotkeys(profile);
   view(); load();
   return { load, onReading, addDrops };
 }

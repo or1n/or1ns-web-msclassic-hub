@@ -93,7 +93,26 @@ test("real map sprites from the extract: picture identifies the map, title agree
     if (r.read?.id === id) ok++; else if (r.read) wrong++;
   }
   assert.equal(wrong, 0, "no wrong map");
-  assert.ok(ok >= Math.floor(n * 0.8), `picture read ${ok}/${n}`);
+  console.log(`minimap sprites ${n} at 1x: read ${ok}, wrong ${wrong}, null ${n - ok - wrong} (${((ok / n) * 100).toFixed(1)} %)`);
+  assert.ok(ok >= Math.floor(n * 0.85), `picture read ${ok}/${n}`);
+  // the loop above is every sprite at 1x (0 wrong); here every third sprite at 2x (drawing frames is the slow part), rate and time reported
+  for (const u of [2]) {
+    let okU = 0, wrongU = 0, nulls = 0, ms = 0;
+    let n2 = 0;
+    for (const id of Object.keys(sprites).map(Number).filter((_, i) => i % 3 === 0)) {
+      n2++; const s = sprites[id], W = Math.ceil(Math.max(1400, (s.w + 40) * u * 2 + 60)), H = Math.ceil(Math.max(1000, ((85 + s.h) * u + 40) / 0.55));
+      const f = frame(W, H, 12, 8, u, { w: s.w, h: s.h, rgba: s.rgba }, false), t0 = performance.now(), r = readMap(f, data); ms += performance.now() - t0;
+      if (r.read?.id === id) okU++; else if (r.read) wrongU++; else nulls++;
+    }
+    console.log(`minimap sprites ${n2}/${n} at ${u}x: read ${okU}, wrong ${wrongU}, null ${nulls} (${((okU / n2) * 100).toFixed(1)} %), ${(ms / n2).toFixed(1)} ms per read incl. panel search`);
+    assert.equal(wrongU, 0, `no wrong map at ${u}x`);
+  }
+  // matcher alone with thousands of signatures: indexed by aspect, one read stays cheap
+  { const many = []; for (let k = 0; k < 20; k++) for (const s of sig) many.push({ id: s.id + k * 1e9, w: s.w, h: s.h, sig: s.sig }); // ~7000
+    const big = prepareMapData(maps, many), s0 = sprites[sig[0].id], img = { width: s0.w, height: s0.h, data: s0.rgba }, t0 = performance.now();
+    for (let k = 0; k < 20; k++) matchPicture(img, big.sprites);
+    const per = (performance.now() - t0) / 20; console.log(`matchPicture over ${many.length} signatures: ${per.toFixed(2)} ms per read`);
+    assert.ok(per < 50, `match too slow: ${per} ms`); }
   // sprite 1000 with the "Victoria Road / Ellinia" title: the title picks Ellinia only when the picture does not firmly contradict it
   const r = readMap(frame(1400, 1000, 12, 8, 2, { w: sprites[1000].w, h: sprites[1000].h, rgba: sprites[1000].rgba }), data);
   assert.equal(r.read, null);

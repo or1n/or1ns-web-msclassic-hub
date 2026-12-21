@@ -17,6 +17,7 @@ import { crateItemIds } from "./lib/catalog-crates.mjs";
 import { describeGameVersion, rebuildGameVersion, gameVersionRev } from "./lib/game-version.mjs";
 import { trackerRoutes } from "./routes-trackers.mjs";
 import { sessionRoutes } from "./routes-watch-sessions.mjs";
+import { hotkeyRoutes } from "./routes-hotkeys.mjs";
 import { BODY } from "./lib/body-shapes.mjs";
 import { sinRoutes } from "./routes-sin.mjs";
 import { scrollRoutes } from "./routes-scroll.mjs";
@@ -194,6 +195,7 @@ export async function routeApi(req, res, p, url, { db, DATA, send, shutdown, wat
   if (await apiRoutes.dispatch(req, res, p, { db, DATA, send, shutdown, url, watch, extTokens })) return true;
   if (await trackerRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await sessionRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await hotkeyRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await sinRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await scrollRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await tableRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;

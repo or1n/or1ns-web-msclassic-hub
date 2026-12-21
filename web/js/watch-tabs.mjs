@@ -13,7 +13,7 @@ const $ = (id) => document.getElementById(id);
 /** @param {{ onShow?: (id: string) => void }} o */
 export function initTabs({ onShow } = {}) {
   let busy = false;
-  const hosts = { sessions: $("sessionsHost"), layout: $("layoutHost"), alerts: $("alertsHost") };
+  const hosts = { sessions: $("sessionsHost"), layout: $("layoutHost"), alerts: $("alertsHost"), hotkeys: $("hotkeysHost") };
   function show(id, push) {
     const t = TABS.find((x) => x.id === id) || TABS[0];
     if (!busy) { busy = true; $(t.el).click(); busy = false; }   // the legacy code swaps the cards
@@ -21,6 +21,7 @@ export function initTabs({ onShow } = {}) {
     $("mapHost").hidden = t.id !== "overlay";
     hosts.sessions.hidden = t.id !== "sessions";
     hosts.alerts.hidden = t.id !== "alerts";
+    hosts.hotkeys.hidden = t.id !== "alerts";
     hosts.layout.hidden = t.id !== "design";
     for (const x of TABS) { const a = $(x.el); a.setAttribute("aria-selected", String(x.id === t.id)); if (x.id === t.id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
     history.replaceState(null, "", "#" + t.id);   // the legacy click above wrote its own name

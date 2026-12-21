@@ -12,6 +12,7 @@ import { initTabs } from "/hub/js/watch-tabs.mjs";
 import { mountAlertLayout } from "/hub/js/alert-layout.mjs";
 import { mountHpMpAlerts } from "/hub/js/hpmp-alerts.mjs";
 import { mountSessions } from "/hub/js/sessions-panel.mjs";
+import { mountHotkeys } from "/hub/js/hotkeys-panel.mjs";
 import { indexMaps, matchMap, createMapClock } from "/formulas/map-name.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -126,6 +127,7 @@ frame.addEventListener("load", () => {
 });
 const layout = mountAlertLayout($("layoutHost"), { onSaved: () => { try { /** @type {HTMLIFrameElement} */ (frame).contentWindow?.location.reload(); } catch { /* not loaded yet */ } } });
 const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note });
+mountHotkeys($("hotkeysHost"), { profile: PROFILE_ID });
 const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
 initTabs({ onShow: (id) => { if (id === "overlay" || id === "sessions") loadMaps(); if (id === "alerts") hpmp.reload(); if (id === "sessions") sessions.load(); if (id === "design") layout.refresh(); } });
 // M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buff watch and Overlay.
