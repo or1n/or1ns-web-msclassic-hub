@@ -22,6 +22,12 @@ onmessage = (e) => {
       const P = tol === "loose" ? LOOSE : STRICT, r = readVitals(whiteness(rgba, m.w, m.h, P.lo, P.hi), m.w, m.h, part, fonts, P);
       for (const k of Object.keys(part)) out[k] = r[k];
     }
+    // the EXP line is two colours (white number, green percent) and the box read can fail on it: look again, only around where it was, so the EXP never waits for a full scan
+    const eb = m.boxes.exp?.box;
+    if (eb && !out.exp) {
+      const pad = 14, x = Math.max(0, eb.x - pad), y = Math.max(0, eb.y - pad), region = { x, y, w: Math.min(m.w - x, eb.w + pad * 2 + 40), h: Math.min(m.h - y, eb.h + pad * 2) };
+      const f = scanFrame(rgba, m.w, m.h, fonts.filter((q) => q.name === "mainbar-exp"), { region }); if (f.vitals.exp) out.exp = f.vitals.exp;
+    }
     postMessage({ type: "read", id: m.id, ms: performance.now() - t0, vitals: plain(out) });
   }
 };
