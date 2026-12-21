@@ -12,7 +12,7 @@
 const MIN_RATE_MS = 20_000;                  // a rate needs at least this much time behind it
 const SPIKE = 25;                            // a jump of more than this many percent in one step is read twice before it is believed
 
-export function createTracker({ windowMs = 5 * 60_000, maxSamples = 4000 } = {}) {
+export function createTracker({ windowMs = 0, maxSamples = 4000 } = {}) {
   let s = fresh();
   function fresh() { return { startT: null, last: null, total: null, totals: [], gained: 0, lost: 0, levelUps: 0, samples: [], pending: null, rejected: 0 }; }
 
@@ -58,7 +58,7 @@ export function createTracker({ windowMs = 5 * 60_000, maxSamples = 4000 } = {})
   /** Numbers for the page at time `now`. perHour is over the last `windowMs`; perHourSession over everything since the start. null while there is too little to say. */
   function stats(now) {
     if (!s.last) return empty();
-    const elapsed = now - s.startT, from = Math.max(s.startT, now - windowMs), span = now - from;
+    const elapsed = now - s.startT, from = windowMs > 0 ? Math.max(s.startT, now - windowMs) : s.startT, span = now - from;
     const perHour = span >= MIN_RATE_MS ? ((s.gained - gainedAt(from)) / span) * 3_600_000 : null;
     const perHourSession = elapsed >= MIN_RATE_MS ? (s.gained / elapsed) * 3_600_000 : null;
     const remaining = s.total ? Math.max(0, s.total - s.last.exp) : null;

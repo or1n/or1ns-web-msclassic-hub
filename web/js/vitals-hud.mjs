@@ -61,12 +61,20 @@ function levelBadge(A, L, reading) {
 }
 
 /** The overlay for a window of size win. reading = { hp, mp, exp, stats } as the hub keeps it; fonts = the glyph fonts with .img loaded (optional). */
-export function hudView(L, reading, win, { fonts = null, sprites = true } = {}) {
+/** The buffs that are running (Maple Watch's reading of the game's buff row), as a row of icons under the bars; the time left is the number under each icon. */
+function buffsView(A, buffs) {
+  const on = (buffs || []).filter((b) => b.cls === "on" || b.cls === "low"); if (!on.length) return nothing;
+  const k = Math.max(1, A.scale), sz = Math.round(26 * k), top = Math.round(Math.max(A.panel ? A.panel.y + A.panel.h : 0, ...A.parts.map((r) => r.y + r.h)) + 6 * k), left = A.panel ? A.panel.x : Math.min(...A.parts.map((r) => r.x));
+  return html`<div class="buffs" role="list" aria-label="Active buffs" ${sty(`left:${left}px;top:${top}px;--bs:${sz}px;font-size:${Math.max(8, Math.round(9 * k))}px`)}>${on.map((b) => html`<figure role="listitem" class=${b.cls === "low" ? "low" : ""} title=${b.name}>${b.icon ? html`<img src=${b.icon} alt=${b.name}>` : html`<b>${b.name.slice(0, 2)}</b>`}<figcaption>${String(b.status || "").split(" · ")[0].replace(/^~/, "")}</figcaption></figure>`)}</div>`;
+}
+
+export function hudView(L, reading, win, { fonts = null, sprites = true, buffs = null } = {}) {
   const A = arrange(L, win), rd = { hp: reading?.hp, mp: reading?.mp, exp: reading?.exp, stats: reading?.stats };
   return html`<div class="hud ${L.style}" ${sty(`--k:${A.scale};opacity:${L.opacity / 100};width:${win.w}px;height:${win.h}px`)}>
     ${A.panel ? html`<div class="panel" ${sty(`left:${A.panel.x}px;top:${A.panel.y}px;width:${A.panel.w}px;height:${A.panel.h}px`)}></div>` : nothing}
     ${levelBadge(A, L, reading)}
-    ${A.parts.map((r) => (r.id === "stats" ? statsView(r, L, rd, A.scale) : barView(r, L, rd, fonts, A.scale, sprites)))}</div>`;
+    ${A.parts.map((r) => (r.id === "stats" ? statsView(r, L, rd, A.scale) : barView(r, L, rd, fonts, A.scale, sprites)))}
+    ${buffsView(A, buffs)}</div>`;
 }
 
 export const imgOf = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });

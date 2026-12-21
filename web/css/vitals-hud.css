@@ -38,3 +38,9 @@
 .hud .gauge i { position:absolute; left:calc(1px * var(--gs)); right:calc(1px * var(--gs)); top:calc(1px * var(--gs)); height:calc(14px * var(--gs)); background:var(--fill) 0 0 / 100% 100%;
   image-rendering:pixelated; clip-path:inset(0 var(--rest) 0 0); transition:clip-path .25s steps(12); }
 .hud .gauge b { position:absolute; inset:0; box-sizing:border-box; border-style:solid; border-width:0 calc(4px * var(--gs)); border-image:var(--frame) 0 4 0 4 fill / 0 calc(4px * var(--gs)) 0 calc(4px * var(--gs)) stretch; image-rendering:pixelated; }
+
+.hud .buffs { position:absolute; display:flex; flex-wrap:wrap; gap:4px; max-width:100%; }
+.hud .buffs figure { margin:0; width:var(--bs); text-align:center; color:var(--ms-head-ink); text-shadow:0 0 2px var(--ms-frame), 0 0 2px var(--ms-frame); }
+.hud .buffs img, .hud .buffs b { display:block; width:var(--bs); height:var(--bs); object-fit:contain; image-rendering:pixelated; background:color-mix(in srgb, var(--ms-frame) 40%, transparent); border-radius:3px; }
+.hud .buffs .low img, .hud .buffs .low b { outline:2px solid var(--ms-head-1); }
+.hud .buffs figcaption { line-height:1.1; }

@@ -5,18 +5,20 @@ import { createCapture, ticker } from "/hub/js/capture.mjs";
 import { createDesigner } from "/hub/js/vitals-designer.mjs";
 
 
-const KEY = "msclassic.vitals.v1", WINDOWS = [[60_000, "1 min"], [300_000, "5 min"], [900_000, "15 min"], [3_600_000, "1 hour"]];
+const KEY = "msclassic.vitals.v1", WINDOWS = [[0, "Whole session"], [60_000, "1 min"], [300_000, "5 min"], [900_000, "15 min"], [3_600_000, "1 hour"]];
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const saved = load();
 // where HP and MP, and where EXP, are read from: fractions of the whole window (the window's own proportions), or null = found automatically
 const AREAS_KEY = "msclassic.vitals.areas.v1";
 const loadAreas = () => { try { const a = JSON.parse(localStorage.getItem(AREAS_KEY)); const ok = (r) => (r && r.w > 0.01 && r.h > 0.01 ? { x: +r.x, y: +r.y, w: +r.w, h: +r.h } : null); return { vitals: ok(a?.vitals), exp: ok(a?.exp) }; } catch { return { vitals: null, exp: null }; } };
 const saveAreas = () => { try { localStorage.setItem(AREAS_KEY, JSON.stringify(S.areas)); } catch { /* not kept */ } };
-const S = { areas: { vitals: null, exp: null }, pick: null, scanStep: 0, scanKey: "all", part: null, sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 300_000, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
+const S = { areas: { vitals: null, exp: null }, pick: null, scanStep: 0, scanKey: "all", part: null, sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 0, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
 S.areas = loadAreas();
+/** For looking at what the scanner sees (the lines it found), from the browser console: __vitals.lines */
+globalThis.__vitals = S;
 const tracker = createTracker({ windowMs: S.windowMs }); tracker.restore(saved.tracker);
 const cap = createCapture();
-let fonts = null, worker = null, busy = false, id = 0, lastScan = 0, lastGrab = null, lastPost = 0;
+let fonts = null, worker = null, busy = false, id = 0, lastScan = 0, lastGrab = null, lastPost = 0, lastDraw = 0;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ tracker: tracker.snapshot() })); } catch { /* storage full: the session just is not kept */ } };
 
 // ---- reading
@@ -49,9 +51,9 @@ function onWorker(e) {
     }
   } else if (m.type === "read") {
     S.readMs = m.ms; const any = m.vitals.hp || m.vitals.mp || m.vitals.exp;
-    if (any) { S.misses = 0; apply(m.vitals); } else if (++S.misses >= 12) { S.boxes = null; S.status = "Lost the bar, looking again…"; }
+    if (any) { S.misses = 0; apply(m.vitals); const t = Date.now(); if (t - lastPost >= 100) { lastPost = t; S.stats = tracker.stats(t); post(); } } else if (++S.misses >= 12) { S.boxes = null; S.status = "Lost the bar, looking again…"; }
   }
-  render();
+  const t = performance.now(); if (m.type === "read" && t - lastDraw < 250) return; lastDraw = t; render();   // the page redraws four times a second at most; the numbers go to the overlay on every read
 }
 function apply(v) {
   const now = Date.now(); S.lastSeen = now;
@@ -195,9 +197,9 @@ let app = null;
 let H = { requestShare() {}, requestStop() {}, setVitals() {}, vitals: () => ({ windowMs: 300_000, sprites: true }), onReading() {} };
 export function mountVitals(root, hooks) {
   H = { ...H, ...hooks }; app = root;
-  const o = H.vitals(); S.windowMs = o.windowMs; S.sprites = o.sprites; tracker.setWindow(S.windowMs);
+  const o = H.vitals(); S.windowMs = o.windowMs === 300_000 ? 0 : o.windowMs;   // the old 5 min default becomes the whole session S.sprites = o.sprites; tracker.setWindow(S.windowMs);
   boot(); designer.init(); render();
-  ticker(step, 250); ticker(everySecond, 1000);
+  ticker(step, 100); ticker(everySecond, 1000);
 }
 function render() { if (app) draw(view(), app); }
 
