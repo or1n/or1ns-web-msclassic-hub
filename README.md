@@ -131,4 +131,5 @@ Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETa
 ### Backup and settings
 A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins.
 
-
+## Rules for changes
+Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md); this app's own rules are in its `AGENTS.md`.
