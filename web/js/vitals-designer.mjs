@@ -49,6 +49,9 @@ export function createDesigner({ onChange, getReading, toast }) {
         ${sel("Placement", () => L.mode, (v) => { L.mode = v; }, [["together", "Together as one group"], ["separate", "Each part on its own"]])}</div>
       ${L.mode === "together" ? html`<div class="grid">${grid("Group position", () => T.anchor, (a) => { L.together.anchor = a; })}${sel("Direction", () => T.orientation, (v) => { L.together.orientation = v; }, [["vertical", "Stacked (one under another)"], ["horizontal", "Side by side"]])}
         ${num("Across", () => T.dx, (v) => { L.together.dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => T.dy, (v) => { L.together.dy = v; }, -50, 50, 0.5, " %")}${num("Gap", () => T.gap, (v) => { L.together.gap = v; }, 0, 40, 1, " px")}${chk("Frame around the group", () => T.panel, (v) => { L.together.panel = v; })}</div>` : nothing}
+      <div class="blk">${chk("Active buffs", () => L.buffs.show, (v) => { L.buffs.show = v; })}<div class="blk-body" ?hidden=${!L.buffs.show}>
+        <div class="grid">${sel("Position", () => L.buffs.anchor, (v) => { L.buffs.anchor = v; }, [["auto", "Under the bars"], ...ANCHORS.map((a) => [a, ANCHOR_TIP(a)])])}${num("Picture size", () => L.buffs.size, (v) => { L.buffs.size = v; }, 14, 64, 1, " px")}
+        ${L.buffs.anchor !== "auto" ? html`${num("Across", () => L.buffs.dx, (v) => { L.buffs.dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => L.buffs.dy, (v) => { L.buffs.dy = v; }, -50, 50, 0.5, " %")}` : nothing}</div></div></div>
       ${barBlock("hp", "HP bar")}${barBlock("mp", "MP bar")}${barBlock("exp", "EXP bar")}
       <div class="blk">${chk("EXP numbers", () => S.show, (v) => { L.stats.show = v; })}<div class="blk-body" ?hidden=${!S.show}>
         <div class="items" role="group" aria-label="EXP numbers shown">${STAT_ITEMS.map(([k, n]) => chk(n, () => S.items[k], (v) => { L.stats.items[k] = v; }))}</div>

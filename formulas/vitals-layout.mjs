@@ -17,6 +17,7 @@ export const DEFAULT_LAYOUT = {
     mp: { show: true, w: 300, h: 22, text: "both", anchor: "bottom-center", dx: 18, dy: -9 },
     exp: { show: true, w: 300, h: 22, text: "both", anchor: "bottom-center", dx: 0, dy: -2 },
   },
+  buffs: { show: true, size: 26, anchor: "auto", dx: 0, dy: 0 },   // the running buffs: "auto" = a row under the bars, else placed like a group
   stats: { show: true, orientation: "grid", cellW: 142, cellH: 18, items: { perHour: true, toLevel: true, gained: true, left: true, levelUps: false, session: false }, anchor: "middle-right", dx: -1, dy: 0 },
 };
 
@@ -34,6 +35,7 @@ export function normalize(input) {
     together: { anchor: pick(t.anchor, ANCHORS, D.together.anchor), dx: clamp(t.dx, -50, 50, D.together.dx), dy: clamp(t.dy, -50, 50, D.together.dy), orientation: pick(t.orientation, ["vertical", "horizontal"], D.together.orientation), gap: clamp(t.gap, 0, 40, D.together.gap), panel: bool(t.panel, D.together.panel), order },
     bars: {}, stats: { show: bool(st.show, D.stats.show), orientation: pick(st.orientation, ["grid", "row", "column"], D.stats.orientation), cellW: clamp(st.cellW, 90, 260, D.stats.cellW), cellH: clamp(st.cellH, 12, 40, D.stats.cellH), items: {}, anchor: pick(st.anchor, ANCHORS, D.stats.anchor), dx: clamp(st.dx, -50, 50, D.stats.dx), dy: clamp(st.dy, -50, 50, D.stats.dy) },
   };
+  const bf = i.buffs || {}; out.buffs = { show: bool(bf.show, D.buffs.show), size: clamp(bf.size, 14, 64, D.buffs.size), anchor: pick(bf.anchor, ["auto", ...ANCHORS], D.buffs.anchor), dx: clamp(bf.dx, -50, 50, D.buffs.dx), dy: clamp(bf.dy, -50, 50, D.buffs.dy) };
   out.level = Math.round(clamp(i.level, 0, 300, 0));   // manual level for the badge (0 = hidden); a level the reader sends wins
   for (const b of BARS) { const x = (i.bars || {})[b] || {}, d = D.bars[b]; out.bars[b] = { show: bool(x.show, d.show), w: clamp(x.w, 60, 900, d.w), h: clamp(x.h, 8, 80, d.h), text: pick(x.text, TEXT_MODES, d.text), anchor: pick(x.anchor, ANCHORS, d.anchor), dx: clamp(x.dx, -50, 50, d.dx), dy: clamp(x.dy, -50, 50, d.dy) }; }
   for (const [k] of STAT_ITEMS) out.stats.items[k] = bool((st.items || {})[k], D.stats.items[k]);
@@ -81,4 +83,11 @@ export function arrange(L, win) {
     if (T.panel) panel = { x: at.x, y: at.y, w: W, h: H };
   }
   return { scale: k, panel, parts, win: { ...win } };
+}
+
+/** Where the row of n running buffs goes (real pixels): under the bars, or placed like a group. Pictures are L.buffs.size design pixels, the time left under each. */
+export function buffSlot(L, A, n) {
+  const b = L.buffs, k = A.scale, size = Math.max(8, Math.round(b.size * k)), gap = Math.max(2, Math.round(4 * k)), w = Math.max(1, n) * (size + gap) - gap, h = size + Math.round(size * 0.5);
+  if (b.anchor === "auto") { const bottom = Math.max(A.panel ? A.panel.y + A.panel.h : 0, ...A.parts.map((r) => r.y + r.h)), left = A.panel ? A.panel.x : A.parts.length ? Math.min(...A.parts.map((r) => r.x)) : 0, at = place(A.win, w, h, "top-left", 0, 0); return { x: Math.min(left, Math.max(0, A.win.w - w)), y: Math.min(bottom + Math.round(6 * k), Math.max(0, A.win.h - h)), w, h, size, gap, ok: at != null }; }
+  const at = place(A.win, w, h, b.anchor, b.dx, b.dy); return { ...at, w, h, size, gap, ok: true };
 }

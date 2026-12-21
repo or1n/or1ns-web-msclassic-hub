@@ -1,7 +1,7 @@
 // The HP / MP / EXP overlay drawn as a page: one function from (layout, reading, window size) to a lit-html template. Used by the pop-out overlay and by the live preview in the designer.
 // "maple" style re-creates the look of the classic MapleStory interface (cream and navy panel, grooved gauges with banded fills, the game's own pixel font for numbers).
 import { html, nothing, ref, sty } from "/shared/js/view.mjs";
-import { arrange } from "/formulas/vitals-layout.mjs";
+import { arrange, buffSlot } from "/formulas/vitals-layout.mjs";
 import { short, duration } from "/formulas/exp.mjs";
 
 const BAR = { hp: ["HP", "hp"], mp: ["MP", "mp"], exp: ["EXP", "xp"] };
@@ -62,10 +62,10 @@ function levelBadge(A, L, reading) {
 
 /** The overlay for a window of size win. reading = { hp, mp, exp, stats } as the hub keeps it; fonts = the glyph fonts with .img loaded (optional). */
 /** The buffs that are running (Maple Watch's reading of the game's buff row), as a row of icons under the bars; the time left is the number under each icon. */
-function buffsView(A, buffs) {
-  const on = (buffs || []).filter((b) => b.cls === "on" || b.cls === "low"); if (!on.length) return nothing;
-  const k = Math.max(1, A.scale), sz = Math.round(26 * k), top = Math.round(Math.max(A.panel ? A.panel.y + A.panel.h : 0, ...A.parts.map((r) => r.y + r.h)) + 6 * k), left = A.panel ? A.panel.x : Math.min(...A.parts.map((r) => r.x));
-  return html`<div class="buffs" role="list" aria-label="Active buffs" ${sty(`left:${left}px;top:${top}px;--bs:${sz}px;font-size:${Math.max(8, Math.round(9 * k))}px`)}>${on.map((b) => html`<figure role="listitem" class=${b.cls === "low" ? "low" : ""} title=${b.name}>${b.icon ? html`<img src=${b.icon} alt=${b.name}>` : html`<b>${b.name.slice(0, 2)}</b>`}<figcaption>${String(b.status || "").split(" · ")[0].replace(/^~/, "")}</figcaption></figure>`)}</div>`;
+function buffsView(L, A, buffs) {
+  const on = (buffs || []).filter((b) => b.cls === "on" || b.cls === "low"); if (!on.length || !L.buffs.show) return nothing;
+  const s = buffSlot(L, A, on.length);
+  return html`<div class="buffs" role="list" aria-label="Active buffs" ${sty(`left:${s.x}px;top:${s.y}px;gap:${s.gap}px;--bs:${s.size}px;font-size:${Math.max(8, Math.round(9 * A.scale))}px`)}>${on.map((b) => html`<figure role="listitem" class=${b.cls === "low" ? "low" : ""} title=${b.name}>${b.icon ? html`<img src=${b.icon} alt=${b.name}>` : html`<b>${b.name.slice(0, 2)}</b>`}<figcaption>${String(b.status || "").split(" · ")[0].replace(/^~/, "")}</figcaption></figure>`)}</div>`;
 }
 
 export function hudView(L, reading, win, { fonts = null, sprites = true, buffs = null } = {}) {
@@ -74,7 +74,7 @@ export function hudView(L, reading, win, { fonts = null, sprites = true, buffs =
     ${A.panel ? html`<div class="panel" ${sty(`left:${A.panel.x}px;top:${A.panel.y}px;width:${A.panel.w}px;height:${A.panel.h}px`)}></div>` : nothing}
     ${levelBadge(A, L, reading)}
     ${A.parts.map((r) => (r.id === "stats" ? statsView(r, L, rd, A.scale) : barView(r, L, rd, fonts, A.scale, sprites)))}
-    ${buffsView(A, buffs)}</div>`;
+    ${buffsView(L, A, buffs)}</div>`;
 }
 
 export const imgOf = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
