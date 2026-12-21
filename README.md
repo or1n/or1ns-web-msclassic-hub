@@ -28,6 +28,10 @@ Open source, and no credit is taken for any dataset. Only what the game client d
 ### How the hub is layered
 
 ![How the hub is layered](docs/diagrams/hub-layers.svg)
+### How the data is linked
+![Hub data model](docs/diagrams/data-model.svg)
+Every app reads from the hub; the hub holds one record per game item id. The game files lead, the Chrome extension adds what the sites know (prices, sales, listings, cards, wear) and keeps each source's tag. An item knows where it comes from (`obtain`: NPC shops and prices, monster drops, quest rewards, crafting) and the same sale or listing seen on two sites is stored once. Rules: `shared/UI-RULES.md` section 11.
+
 
 ![MSClassic Hub: the Wiki](docs/screenshots/00-app.png)
 

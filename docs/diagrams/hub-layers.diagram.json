@@ -1,0 +1,118 @@
+{
+  "title": "MSClassic hub: layers",
+  "subtitle": "Database to report to route; apps and the extension only talk HTTP",
+  "alt": "MSClassic hub: layers",
+  "columns": [
+    {
+      "nodes": [
+        {
+          "id": "n0",
+          "title": "Extension and MWatch",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "POST captures, SSE events"
+          ]
+        },
+        {
+          "id": "n5",
+          "title": "Game extract",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "own extractor (tools/wz)",
+            "local only, not committed"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n1",
+          "title": "routes-*.mjs",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "declared shapes",
+            "paged, capped answers"
+          ]
+        },
+        {
+          "id": "n4",
+          "title": "node:sqlite",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "additive migrations",
+            "snapshot-tested"
+          ]
+        },
+        {
+          "id": "n6",
+          "title": "Apps and Wiki",
+          "role": "component",
+          "row": 2,
+          "lines": [
+            "import /formulas/... to draw"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n2",
+          "title": "lib/",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "database to report",
+            "memoised, content-hash ETag"
+          ]
+        },
+        {
+          "id": "n3",
+          "title": "formulas/",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "pure modules, node:test",
+            "no DOM, no I/O"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "n0",
+      "to": "n1"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "reverse": true,
+      "style": "optional"
+    },
+    {
+      "from": "n5",
+      "to": "n4",
+      "style": "optional"
+    },
+    {
+      "from": "n4",
+      "to": "n6",
+      "style": "optional",
+      "label": "via API"
+    }
+  ]
+}

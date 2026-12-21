@@ -1,0 +1,134 @@
+{
+  "title": "Maple Watch: vitals, buffs and MWatch",
+  "subtitle": "The page watches the window you share; MWatch adds what a browser cannot do",
+  "alt": "Maple Watch: vitals, buffs and MWatch",
+  "columns": [
+    {
+      "nodes": [
+        {
+          "id": "n0",
+          "title": "Game window",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "you choose to share it"
+          ]
+        },
+        {
+          "id": "n5",
+          "title": "MWatch (WinUI 3)",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "status, recording, tray"
+          ]
+        },
+        {
+          "id": "n6",
+          "title": "Alert / vitals overlay",
+          "role": "component",
+          "row": 2,
+          "lines": [
+            "click-through, never focused"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n1",
+          "title": "Screen capture (page)",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "Windows capture, with consent"
+          ]
+        },
+        {
+          "id": "n4",
+          "title": "SSE stream",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "page state, start key, alerts"
+          ]
+        },
+        {
+          "id": "n7",
+          "title": "Raw Input start key",
+          "role": "component",
+          "row": 2,
+          "lines": [
+            "a copy of your keys"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n2",
+          "title": "Recognise",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "buff icons + shade,",
+            "countdown digits, HP/MP/EXP"
+          ]
+        },
+        {
+          "id": "n3",
+          "title": "Hub",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "countdown templates",
+            "rules, recordings"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "n0",
+      "to": "n1",
+      "style": "optional",
+      "label": "pixels only"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "reverse": true
+    },
+    {
+      "from": "n4",
+      "to": "n5",
+      "reverse": true
+    },
+    {
+      "from": "n5",
+      "to": "n6"
+    },
+    {
+      "from": "n7",
+      "to": "n5",
+      "reverse": true,
+      "style": "optional"
+    },
+    {
+      "from": "n5",
+      "to": "n0",
+      "style": "never"
+    }
+  ]
+}

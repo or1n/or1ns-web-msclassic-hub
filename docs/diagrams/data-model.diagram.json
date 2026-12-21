@@ -1,0 +1,234 @@
+{
+  "title": "Hub data model: one record per game item id",
+  "subtitle": "The game files lead, every site adds to the same item with its source tag, every app only reads from the hub",
+  "alt": "Game files and the Chrome extension feed the hub, which keeps one item per game id with linked prices, sales, listings, where-to-get data and wear; the apps read it through the hub API.",
+  "columns": [
+    {
+      "title": "Inputs",
+      "nodes": [
+        {
+          "id": "game",
+          "title": "Game client",
+          "role": "source",
+          "row": 0,
+          "lines": [
+            "items, mobs, NPCs, quests,",
+            "maps, icons (read only)"
+          ]
+        },
+        {
+          "id": "ext",
+          "title": "Chrome extension",
+          "role": "source",
+          "row": 2,
+          "lines": [
+            "cozy.markets, meso.watch,",
+            "meowdb, kerning.gg, g2g,",
+            "classicrank, nexon"
+          ]
+        },
+        {
+          "id": "ref",
+          "title": "Reference files",
+          "role": "reference",
+          "row": 4,
+          "lines": [
+            "crafting.json, npc-shops.json",
+            "crate-index.json"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Check",
+      "nodes": [
+        {
+          "id": "resolve",
+          "title": "Import and ingest checks",
+          "role": "process",
+          "row": 2,
+          "lines": [
+            "game import, extension posts and",
+            "reference files all pass here:",
+            "body shape, size, rate limit,",
+            "resolveItem(): game id first,",
+            "unmatched goes to a queue"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Hub item",
+      "nodes": [
+        {
+          "id": "items",
+          "title": "items",
+          "role": "store",
+          "row": 2,
+          "lines": [
+            "one row per game id",
+            "item_ids: every site id",
+            "points to this item"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Linked data",
+      "nodes": [
+        {
+          "id": "prices",
+          "title": "Prices",
+          "role": "store",
+          "row": 0,
+          "lines": [
+            "price_points, daily_prices,",
+            "market_snapshots per source"
+          ]
+        },
+        {
+          "id": "sales",
+          "title": "Sales",
+          "role": "store",
+          "row": 1,
+          "lines": [
+            "one row per sale, same sale",
+            "from two sites stored once"
+          ]
+        },
+        {
+          "id": "listings",
+          "title": "Listings",
+          "role": "store",
+          "row": 2,
+          "lines": [
+            "scans for detail, live_listings",
+            "merged by seller and price"
+          ]
+        },
+        {
+          "id": "obtain",
+          "title": "Where to get it",
+          "role": "store",
+          "row": 3,
+          "lines": [
+            "NPC shops and price, drops,",
+            "quest rewards, crafting"
+          ]
+        },
+        {
+          "id": "wear",
+          "title": "Wear and cards",
+          "role": "store",
+          "row": 4,
+          "lines": [
+            "classicrank worn counts,",
+            "meowdb cards, item_stats"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Hub API",
+      "nodes": [
+        {
+          "id": "api",
+          "title": "Hub API",
+          "role": "process",
+          "row": 2,
+          "lines": [
+            "/api/items/:id, route tables",
+            "paged, capped, declared fields"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Used by",
+      "nodes": [
+        {
+          "id": "apps",
+          "title": "Apps",
+          "role": "output",
+          "row": 2,
+          "lines": [
+            "Sin Builder, Scroll Lab,",
+            "NX Portfolio, Market,",
+            "Wiki, Maple Watch, MWatch"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "game",
+      "to": "resolve"
+    },
+    {
+      "from": "ref",
+      "to": "resolve"
+    },
+    {
+      "from": "ext",
+      "to": "resolve"
+    },
+    {
+      "from": "resolve",
+      "to": "items"
+    },
+    {
+      "from": "items",
+      "to": "prices"
+    },
+    {
+      "from": "items",
+      "to": "sales"
+    },
+    {
+      "from": "items",
+      "to": "listings"
+    },
+    {
+      "from": "items",
+      "to": "obtain"
+    },
+    {
+      "from": "items",
+      "to": "wear"
+    },
+    {
+      "from": "api",
+      "to": "apps"
+    },
+    {
+      "from": "prices",
+      "to": "api"
+    },
+    {
+      "from": "sales",
+      "to": "api"
+    },
+    {
+      "from": "listings",
+      "to": "api"
+    },
+    {
+      "from": "obtain",
+      "to": "api"
+    },
+    {
+      "from": "wear",
+      "to": "api"
+    }
+  ],
+  "notes": {
+    "title": "One fact, one row (dedup keys)",
+    "lines": [
+      "Sale: item + price + seller + time within 2 minutes (and channel when both know it).",
+      "Live listing: item + source + seller + channel + room + price; a complete post replaces the old set.",
+      "History and price points: item + source + day; each source keeps its rows, readers merge at read time.",
+      "Wear: game id + world + window + day; joins by game id and never creates an item."
+    ]
+  }
+}

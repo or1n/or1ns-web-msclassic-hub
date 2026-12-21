@@ -1,56 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 934 486" width="934" height="486" role="img" aria-label="Maple Watch: vitals, buffs and MWatch" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 872 506" width="872" height="506" role="img" aria-label="Maple Watch: vitals, buffs and MWatch" font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
 <title>Maple Watch: vitals, buffs and MWatch</title>
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
-<rect width="934" height="486" rx="14" fill="#0d1117"/>
-<text x="30" y="34" fill="#f0f6fc" font-size="19" font-weight="700">Maple Watch: vitals, buffs and MWatch</text>
-<text x="30" y="54" fill="#8b949e" font-size="13">The page watches the window you share; MWatch adds what a browser cannot do</text>
-<path d="M244 103H360" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-dasharray="8 5" marker-end="url(#a)"/>
-<path d="M574 103H690" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M797 136V188" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M690 221H574" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M360 221H244" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M137 254V306" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M467 306V221H244" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-dasharray="8 5" marker-end="url(#a)"/>
-<path d="M137 188V136" fill="none" stroke="#f85149" stroke-width="1.8" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a)"/>
-<rect x="30" y="70" width="214" height="66" rx="9" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="6 4"/>
-<rect x="30" y="80" width="4" height="46" rx="2" fill="#8b949e"/>
-<text x="46" y="97" fill="#f0f6fc" font-size="14.5" font-weight="650">Game window</text>
-<text x="46" y="116" fill="#a9b4c0" font-size="11.5">you choose to share it</text>
-<rect x="360" y="70" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="360" y="80" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="376" y="97" fill="#f0f6fc" font-size="14.5" font-weight="650">Screen capture (page)</text>
-<text x="376" y="116" fill="#a9b4c0" font-size="11.5">Windows capture, with consent</text>
-<rect x="690" y="70" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="690" y="80" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="706" y="97" fill="#f0f6fc" font-size="14.5" font-weight="650">Recognise</text>
-<text x="706" y="112" fill="#a9b4c0" font-size="11.5">buff icons + shade,</text>
-<text x="706" y="126" fill="#a9b4c0" font-size="11.5">countdown digits, HP/MP/EXP</text>
-<rect x="690" y="188" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="690" y="198" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="706" y="215" fill="#f0f6fc" font-size="14.5" font-weight="650">Hub</text>
-<text x="706" y="230" fill="#a9b4c0" font-size="11.5">countdown templates</text>
-<text x="706" y="244" fill="#a9b4c0" font-size="11.5">rules, recordings</text>
-<rect x="360" y="188" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="360" y="198" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="376" y="215" fill="#f0f6fc" font-size="14.5" font-weight="650">SSE stream</text>
-<text x="376" y="234" fill="#a9b4c0" font-size="11.5">page state, start key, alerts</text>
-<rect x="30" y="188" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="30" y="198" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="46" y="215" fill="#f0f6fc" font-size="14.5" font-weight="650">MWatch (WinUI 3)</text>
-<text x="46" y="234" fill="#a9b4c0" font-size="11.5">status, recording, tray</text>
-<rect x="30" y="306" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="30" y="316" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="46" y="333" fill="#f0f6fc" font-size="14.5" font-weight="650">Alert / vitals overlay</text>
-<text x="46" y="352" fill="#a9b4c0" font-size="11.5">click-through, never focused</text>
-<rect x="360" y="306" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="360" y="316" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="376" y="333" fill="#f0f6fc" font-size="14.5" font-weight="650">Raw Input start key</text>
-<text x="376" y="352" fill="#a9b4c0" font-size="11.5">a copy of your keys</text>
-<rect x="261.35" y="84" width="81.3" height="17" rx="4" fill="#0d1117" fill-opacity=".92"/>
-<text x="267.35" y="96" fill="#d0d7de" font-size="11.5">pixels only</text>
-<rect x="147" y="154" width="125.39999999999999" height="17" rx="4" fill="#0d1117" fill-opacity=".92"/>
-<text x="153" y="166" fill="#d0d7de" font-size="11.5">no input, no hooks</text>
-<path d="M30 464h34" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/><text x="72" y="468" fill="#8b949e" font-size="11.5">data flow</text>
-<path d="M150 464h34" stroke="#8b949e" stroke-width="1.8" stroke-dasharray="8 5" marker-end="url(#a)"/><text x="192" y="468" fill="#8b949e" font-size="11.5">read only / optional</text>
-<path d="M330 464h34" stroke="#f85149" stroke-width="1.8" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a)"/><text x="372" y="468" fill="#8b949e" font-size="11.5">never / refused</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa7b4"/></marker></defs>
+<rect width="872" height="506" rx="14" fill="#0d1117"/>
+<text x="30" y="36" fill="#f0f6fc" font-size="19" font-weight="700">Maple Watch: vitals, buffs and MWatch</text>
+<text x="30" y="58" fill="#8b949e" font-size="13">The page watches the window you share; MWatch adds what a browser cannot do</text>
+<path d="M243 166L364.8 166" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M583.8 166L635.8 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M738.8 204L738.8 250" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M583.8 288L605.8 288L605.8 293L635.8 293" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
+<path d="M243 283.5L265 283.5L265 288L364.8 288" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#a)"/>
+<path d="M136.5 318L136.5 364" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M243 301.5L265 301.5L265 394L364.8 394" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-start="url(#a)"/>
+<path d="M136.5 258L136.5 196" fill="none" stroke="#f85149" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a)"/>
+<rect x="30" y="136" width="213" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="42" y="159" fill="#f0f6fc" font-size="13.5" font-weight="700">Game window</text>
+<text x="42" y="181" fill="#8b949e" font-size="12">you choose to share it</text>
+<rect x="30" y="258" width="213" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="42" y="281" fill="#f0f6fc" font-size="13.5" font-weight="700">MWatch (WinUI 3)</text>
+<text x="42" y="303" fill="#8b949e" font-size="12">status, recording, tray</text>
+<rect x="30" y="364" width="213" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="42" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Alert / vitals overlay</text>
+<text x="42" y="409" fill="#8b949e" font-size="12">click-through, never focused</text>
+<rect x="364.76" y="136" width="219" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="376.76" y="159" fill="#f0f6fc" font-size="13.5" font-weight="700">Screen capture (page)</text>
+<text x="376.76" y="181" fill="#8b949e" font-size="12">Windows capture, with consent</text>
+<rect x="364.76" y="258" width="219" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="376.76" y="281" fill="#f0f6fc" font-size="13.5" font-weight="700">SSE stream</text>
+<text x="376.76" y="303" fill="#8b949e" font-size="12">page state, start key, alerts</text>
+<rect x="364.76" y="364" width="219" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="376.76" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Raw Input start key</text>
+<text x="376.76" y="409" fill="#8b949e" font-size="12">a copy of your keys</text>
+<rect x="635.76" y="128" width="206" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="647.76" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Recognise</text>
+<text x="647.76" y="173" fill="#8b949e" font-size="12">buff icons + shade,</text>
+<text x="647.76" y="189" fill="#8b949e" font-size="12">countdown digits, HP/MP/EXP</text>
+<rect x="635.76" y="250" width="206" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="647.76" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">Hub</text>
+<text x="647.76" y="295" fill="#8b949e" font-size="12">countdown templates</text>
+<text x="647.76" y="311" fill="#8b949e" font-size="12">rules, recordings</text>
+<rect data-role="label" x="265" y="157" width="78" height="16" rx="4" fill="#0d1117"/><text x="304" y="169" text-anchor="middle" fill="#c9d1d9" font-size="11">pixels only</text>
+<rect x="30" y="443" width="14" height="12" rx="3" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/><text x="50" y="454" fill="#8b949e" font-size="11">Part of the app</text>
+<path d="M30 473h30" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="8 5" stroke-linecap="round" fill="none" marker-end="url(#a)"/><text x="68" y="476" fill="#8b949e" font-size="11">Read only or optional</text>
+<path d="M227.36 473h30" stroke="#9aa7b4" stroke-width="1.6" fill="none" marker-end="url(#a)"/><text x="265.36" y="476" fill="#8b949e" font-size="11">Data flow</text>
+<path d="M350.8 473h30" stroke="#f85149" stroke-width="1.6" stroke-dasharray="2 5" stroke-linecap="round" fill="none" marker-end="url(#a)"/><text x="388.8" y="476" fill="#8b949e" font-size="11">Never or refused</text>
 </svg>
