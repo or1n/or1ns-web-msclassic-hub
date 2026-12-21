@@ -23,7 +23,6 @@ const SOURCES = [
   ["maplestorywiki-net", "maplestorywiki.net", "https://maplestorywiki.net/w/Classic_World", "allowed except Bucket pages", "check terms", "Browse only"],
   ["maplestoryclassicwiki", "maplestoryclassicwiki.com", "https://maplestoryclassicwiki.com/", "allowed (no rule)", "check terms", "Browse only"],
   ["maplestorymarket", "maplestorymarket.com", "https://maplestorymarket.com/", "allowed (no rule)", "check terms", "Browse only"],
-  ["maplestory-io", "maplestory.io", "https://maplestory.io/", "game data API (not used for Classic IDs: they do not match)", "check terms", "Reference only"],
 ];
 const up = db.prepare(`INSERT INTO sources (id, name, url, robots, terms, access, notes, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET name=excluded.name, url=excluded.url, robots=excluded.robots, terms=excluded.terms, access=excluded.access, notes=excluded.notes, checked_at=excluded.checked_at`);

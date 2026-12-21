@@ -68,20 +68,6 @@ export const marketPostRoutes = createRouteTable()
         .run(id, new Date().toISOString(), b.source || "cozy.markets", s.count ?? null, s.low ?? null, s.p25 ?? null, s.median ?? null, s.high ?? null, s.last ?? null, s.sold ?? null, s.sold_median ?? null, s.last_sold ?? null, s.day_listed ?? null, s.day_listed_avg ?? null, s.day_sold ?? null, s.day_sold_avg ?? null, s.day_volume ?? null);
       return send(req, res, 200, { ok: true });
   } })
-  .add({ method: "POST", limit: 64 * 1024, path: "/api/icons/resolve", body: BODY["/api/icons/resolve"], summary: "Fill in the game id and picture of items that have none (from maplestory.io, saved locally). Body: { limit, item_id }.", handler: async (req, res, c) => {
-    const { send, DATA, db } = c;
-      const b = c.body ?? {};
-      const { resolveIcons } = await import("./lib/icons.mjs");
-      const opts = { limit: Math.min(Number(b?.limit) || 150, 6000), only: Number(b?.item_id) || null, ids: Array.isArray(b?.ids) ? b.ids : null };
-      if (b?.stream) {
-        // one JSON line per item as it finishes, then the summary: the page shows "n of N" live
-        res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
-        const sum = await resolveIcons(db, DATA, { ...opts, onItem: (x) => res.write(JSON.stringify(x) + "\n") });
-        res.end(JSON.stringify({ summary: sum }) + "\n");
-        return true;
-      }
-      return send(req, res, 200, await resolveIcons(db, DATA, opts));
-  } })
   .add({ method: "POST", limit: 4 * 1024, path: "/api/items/relink", body: BODY["/api/items/relink"], summary: "The extension found an item's real cozy.markets id with the site's search: the hub's item moves to it (merged if it is there already).", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body, from = Number(b?.from), to = Number(b?.to);

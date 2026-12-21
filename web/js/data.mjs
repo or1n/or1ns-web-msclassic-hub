@@ -76,8 +76,7 @@ async function main() {
       if (!g.total) { say("nothing missing."); return; }
       const parts = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
       const run = async (kind, list, size, key) => { let asked = 0; for (const part of parts(list, size)) { await getNewData({ kind, params: { [key]: part } }, { onProgress: (t) => say(`${t} (${asked + part.length} of ${list.length})`) }); asked += part.length; } };
-      if (field === "icons") { say(`looking up ${g.total} icons…`); const r = await hubPost("/api/icons/resolve", { ids: g.ids, limit: g.ids.length }); say(`${r.found ?? r.resolved ?? 0} icons found.`); }
-      else if (["has_card", "has_level", "has_job", "has_type", "has_game_id"].includes(field)) { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, 200, "meowdb_ids"); await hubPost("/api/fix-categories", {}); }
+      if (["has_card", "has_level", "has_job", "has_type", "has_game_id"].includes(field)) { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, 200, "meowdb_ids"); await hubPost("/api/fix-categories", {}); }
       else if (field === "history") { if (!g.meowdb_ids.length) { say("no meowdb page known for these items yet."); return; } await run("history-scan", g.meowdb_ids, 300, "meowdb_ids"); }
       else if (field === "listings" || field === "cozy_price" || field === "sales") await run("items-scan", g.ids, 40, "ids");
       else if (field === "meso_price") { if (!g.game_ids.length) { say("no game id known for these items yet: get their meowdb cards first."); return; } await run("mesowatch-scan", g.game_ids, 150, "game_ids"); }

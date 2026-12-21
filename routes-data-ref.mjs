@@ -170,11 +170,6 @@ export const dataGetRoutes = createRouteTable()
       if (j && db) {
         const memo = new Map(), look = (n) => { if (memo.has(n)) return memo.get(n); const f = findItem(db, n); const r = f ? db.prepare("SELECT id, icon_url, usual FROM items WHERE id = ?").get(f.id) : null; const v = r ? { id: r.id, icon_url: r.icon_url, usual: r.usual } : null; memo.set(n, v); return v; };
         for (const r of j.recipes || []) { const o = look(r.name); if (o) { r.item_id = o.id; r.icon_url = o.icon_url; r.usual = o.usual; } for (const g of r.ingredients || []) { const i = look(g.name); if (i) { g.item_id = i.id; g.icon_url = i.icon_url; g.usual = i.usual; } } }
-        // Names with no items row or no icon: use the name cache, and fill it in the background for next time.
-        const { iconByName, resolveNames } = await import("./lib/icons.mjs");
-        const missing = [];
-        for (const r of j.recipes || []) for (const x of [r, ...(r.ingredients || [])]) { if (x.icon_url) continue; const u = iconByName(DATA, x.name); if (u) x.icon_url = u; else if (u === undefined) missing.push(x.name); }
-        if (missing.length) resolveNames(DATA, missing).catch(() => {});
       }
       return send(req, res, j ? 200 : 404, j || { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded" });
   } })
