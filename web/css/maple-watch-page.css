@@ -112,6 +112,6 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 .bcard .bset { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; border-top: 1px solid var(--line); padding-top: .45rem; }
 .bcard .bset input[data-hk] { width: 7rem; }
 .design-frame { width:100%; border:0; min-height:80vh; background:transparent; }
-.full-canvas { width:100%; max-width:30rem; border:1px solid var(--line); border-radius:6px; cursor:crosshair; touch-action:none; }
+.full-canvas { width:100%; height:auto; max-width:100%; border:1px solid var(--line); border-radius:6px; cursor:crosshair; touch-action:none; }
 /* the cards wait (invisible, still in place) until the shared grid has arranged them: no jump when it does */
-#watch-grid:not(.bento-grid) > .card { visibility: hidden; }
+#watch-grid:not(.bento-grid) > .tile-surface { visibility: hidden; }

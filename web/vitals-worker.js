@@ -10,7 +10,7 @@ onmessage = (e) => {
   if (!fonts) return;
   const rgba = new Uint8ClampedArray(m.rgba), t0 = performance.now();
   if (m.type === "scan") {
-    const region = { x: 0, y: 0, w: m.w, h: m.h }, main = fonts.filter((q) => q.name === "mainbar-gauge" || q.name === "mainbar-exp");   // the common bar first (twice as fast); the 800 x 600 and classic bars only when it gave nothing
+    const R = m.region, region = R && R.w > 8 && R.h > 8 ? { x: R.x, y: R.y, w: R.w, h: R.h } : { x: 0, y: 0, w: m.w, h: m.h }, main = fonts.filter((q) => q.name === "mainbar-gauge" || q.name === "mainbar-exp");   // the common bar first (twice as fast); the 800 x 600 and classic bars only when it gave nothing
     let f = scanFrame(rgba, m.w, m.h, main, { region }); if (!f.vitals.hp && !f.vitals.mp && !f.vitals.exp) f = scanFrame(rgba, m.w, m.h, fonts, { region });
     postMessage({ type: "scan", id: m.id, ms: performance.now() - t0, vitals: plain(f.vitals), boxes: f.boxes, tolerance: f.tolerance, lines: f.lines.slice(0, 16).map((l) => ({ text: l.text, font: l.font, box: l.box, score: l.score })) });
   } else if (m.type === "read") {

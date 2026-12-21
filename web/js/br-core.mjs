@@ -7,7 +7,7 @@ import { pos, set_pos } from "./br-match.mjs";
 import { clearAlert, drawBuffs, openSet, voices } from "./br-ui.mjs";
 
 enableCollapse();
-initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".card" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
+initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".tile-surface" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
 // old browser keys (msc.buffWatch.*) are copied once to the new names (msc.mwatch.*); the old ones stay, so nothing is lost
 try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("msc.buffWatch.")) { const n = "msc.mwatch." + k.slice(14); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k) || ""); } } } catch { /* storage blocked: the page runs without it */ }
@@ -32,14 +32,14 @@ export function setArea(a) {
   if (typeof pos !== "undefined") { set_pos({}); }   // icons are searched again inside the new area
   drawFull();
 }
-// the whole shared window, small, with the watched area drawn on it; drag on it to choose a new area
+// the whole shared window at its own full resolution (the page shows it scaled), once a second, with the watched area drawn on it; drag on it to choose a new area
 export let dragFrom = null;
 export function drawFull() {
   const c = document.getElementById("full"); if (!c || typeof video === "undefined" || !SW() || !c.closest("details")?.open) return;
-  const vw = SW(), vh = SH(); /** @type {any} */ (c).height = 140; /** @type {any} */ (c).width = Math.round(140 * vw / vh);
+  const vw = SW(), vh = SH(); /** @type {any} */ (c).height = vh; /** @type {any} */ (c).width = vw;
   const cx = /** @type {any} */ (c).getContext("2d"); cx.drawImage(SRC(), 0, 0, /** @type {any} */ (c).width, /** @type {any} */ (c).height);
   const a = dragFrom?.now || AREA;
-  cx.strokeStyle = "#f0952e"; cx.lineWidth = 2; cx.setLineDash(dragFrom ? [5, 4] : []);
+  cx.strokeStyle = "#f0952e"; cx.lineWidth = Math.max(2, Math.round(vw / 480)); cx.setLineDash(dragFrom ? [5, 4] : []);
   cx.strokeRect(a.x * /** @type {any} */ (c).width, a.y * /** @type {any} */ (c).height, a.w * /** @type {any} */ (c).width, a.h * /** @type {any} */ (c).height);
 }
 export const ICON = 24;          // a buff icon is matched as a 24x24 picture

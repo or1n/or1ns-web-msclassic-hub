@@ -60,7 +60,7 @@ function ruleView(r) {
 }
 function renderRules() {
   const R = settings.rules;
-  draw(html`<section class="card" aria-label="Rules">
+  draw(html`<section class="tile-surface" aria-label="Rules">
     <h2>Rules</h2>
     <p class="note">Each rule watches one number from the status bar. Below your limit it raises the alert (drawn by MWatch over the game, and here). Nothing is pressed unless you switch key presses on below.</p>
     ${R.list.length ? R.list.map(ruleView) : html`<p class="note">No rules yet. Add one: for example HP below 30 %.</p>`}
@@ -89,7 +89,7 @@ export function feedMapTitle(text) {
 }
 function renderMap() {
   const secs = Object.entries(clock.seconds()).sort((a, b) => b[1] - a[1]).slice(0, 10), cur = clock.current;
-  draw(html`<section class="card" aria-label="Map">
+  draw(html`<section class="tile-surface" aria-label="Map">
     <h2>Map</h2>
     <p class="note">The map's name is drawn by the game in the top-left of the minimap in the client's UI face, which is not in the game files, so it is read by letter shapes (tall, short, dropping, narrow, wide) and matched against the ${mapIndex?.length ?? "…"} game maps, which corrects it and keeps the time you spend on each map. The shape reader (formulas/map-title-reader.mjs) is built and tested on captures; feeding it from the shared screen is not wired yet, so the box below tests the correction.</p>
     <div class="mapnow">${cur != null ? mapNames.get(cur) : "No map yet"}</div>

@@ -44,3 +44,5 @@ label.opt { display:inline-flex; gap:.4rem; align-items:center; }
 .anch { border:0; padding:0; margin:0; } .anch legend { font-size:.85rem; color:var(--muted); padding:0 0 .2rem; }
 .a9 { display:grid; grid-template-columns:repeat(3,1.6rem); gap:3px; width:max-content; }
 .a9 button { width:1.6rem; height:1.6rem; padding:0; border-radius:3px; } .a9 button.on { background:var(--accent); border-color:var(--accent); }
+
+.areas { width:100%; height:auto; cursor:crosshair; touch-action:none; image-rendering:pixelated; }

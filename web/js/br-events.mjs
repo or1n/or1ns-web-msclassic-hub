@@ -79,7 +79,7 @@ $("slots").addEventListener("click", (e) => {
     else setArea({ ...AREA, x: AREA.x + d[0] * s, y: AREA.y + d[1] * s });
   });
   $("areaBox").addEventListener("toggle", drawFull);
-  setInterval(() => { if (!dragFrom && !document.hidden) drawFull(); }, 2000);
+  setInterval(() => { if (!dragFrom && !document.hidden) drawFull(); }, 1000);   // one frame a second, full resolution
   setArea(AREA);
 }
 // review of a recording: tick/untick frames, then save or discard

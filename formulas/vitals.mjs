@@ -136,7 +136,7 @@ export function findLines(W, ww, hh, fonts, region = { x: 0, y: 0, w: ww, h: hh 
 }
 
 const num = (s) => Number(String(s).replace(/,/g, ""));
-const HP_MP = /^\[?(\d[\d,]*)\/(\d[\d,]*)\]?$/, EXP = /^(\d[\d,]*)\[(\d+(?:\.\d+)?)%\]$/;
+const HP_MP = /^\[?(\d[\d,]*)\/(\d[\d,]*)\]?$/, EXP = /^(\d[\d,]*)\[(\d+(?:\.\d+)?)%?\]?$/, EXP_NUM = /^\d{1,3}(?:,\d{3})+$/, EXP_PCT = /^\[?(\d{1,3}\.\d{1,2})%?\]?$/;
 
 /** Turns found lines into the vitals. colourAt(x, y) -> [r, g, b] tells the red HP gauge from the blue MP gauge when the two lines are not told apart by place. */
 export function parseVitals(lines, colourAt = null) {
@@ -145,6 +145,11 @@ export function parseVitals(lines, colourAt = null) {
     const hm = HP_MP.exec(l.text), em = EXP.exec(l.text);
     if (hm && num(hm[1]) <= num(hm[2]) && num(hm[2]) > 0) pairs.push({ cur: num(hm[1]), max: num(hm[2]), box: l.box, font: l.font, score: l.score, text: l.text });
     else if (em && (!out.exp || l.score > out.exp.score)) out.exp = { cur: num(em[1]), pct: Number(em[2]), box: l.box, font: l.font, score: l.score, text: l.text };
+  }
+  // the number and the green [percent] are drawn in two colours, so they can come as two lines on one row: put them together
+  if (!out.exp) {
+    const nums = lines.filter((l) => EXP_NUM.test(l.text)), pcts = lines.filter((l) => EXP_PCT.test(l.text) && Number(EXP_PCT.exec(l.text)[1]) <= 100);
+    for (const n of nums) { const p = pcts.find((q) => Math.abs(q.box.y - n.box.y) <= 3 && q.box.x >= n.box.x + n.box.w - 2 && q.box.x - (n.box.x + n.box.w) < 40); if (p) { out.exp = { cur: num(n.text), pct: Number(EXP_PCT.exec(p.text)[1]), box: { x: n.box.x, y: n.box.y, w: p.box.x + p.box.w - n.box.x, h: n.box.h }, font: n.font, score: Math.min(n.score, p.score), text: n.text + "[" + p.text.replace(/[\[\]%]/g, "") + "%]" }; break; } }
   }
   // two fonts can read the same line (the 800 x 600 box font looks like the wide one): one line, once
   const overlap = (a, b) => { const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return w > 0 && h > 0 ? (w * h) / (Math.min(a.w, b.w) * Math.min(a.h, b.h)) : 0; };

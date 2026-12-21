@@ -9,6 +9,7 @@ export function createCapture() {
   const video = document.createElement("video"); video.muted = true; video.playsInline = true;
   let stream = null, frame = null, frames = 0, frameAt = 0, useProc = false, onEnd = null;
   const cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently: true });
+  const fullCv = document.createElement("canvas"), fullCx = fullCv.getContext("2d");
 
   async function pump(track) {
     const reader = new (/** @type {any} */ (globalThis).MediaStreamTrackProcessor)({ track }).readable.getReader();
@@ -50,6 +51,14 @@ export function createCapture() {
       try { cx.drawImage(source(), 0, sy, vw, vh - sy, 0, 0, fw, h); } catch { return null; }
       const d = cx.getImageData(0, 0, fw, h);
       return { rgba: d.data.buffer, w: fw, h, vw, vh, y0: fh - h };
+    },
+    /** The whole window as it is now, at the game's own size: for choosing where HP, MP and EXP are read. */
+    full() {
+      const { w: vw, h: vh } = size(); if (!stream || !vw) return null;
+      const rs = Math.min(1, GAME_WIDTH / vw), fw = Math.round(vw * rs), fh = Math.round(vh * rs);
+      if (fullCv.width !== fw || fullCv.height !== fh) { fullCv.width = fw; fullCv.height = fh; }
+      try { fullCx.drawImage(source(), 0, 0, vw, vh, 0, 0, fw, fh); } catch { return null; }
+      return fullCv;
     },
     /** A picture of that bottom part as it was last grabbed, for the "where it reads" preview. */
     get canvas() { return cv; },

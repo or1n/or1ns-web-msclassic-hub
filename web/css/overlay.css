@@ -7,7 +7,7 @@ main > * { grid-column:1 / -1; }
   main > [aria-label="Parts"] { grid-column:span 8; order:2; }
   main > [aria-label="Effect"] { grid-column:span 6; order:3; }
   main > [aria-label="Position and animation"] { grid-column:span 6; order:4; }
-  main > [aria-label="Text"] ~ *:not(.card) { order:5; }
+  main > [aria-label="Text"] ~ *:not(.card):not(.tile-surface) { order:5; }
   .parts { grid-template-columns:repeat(3, minmax(0, 1fr)); }
 }
 .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:.75rem; display:grid; gap:.6rem; }

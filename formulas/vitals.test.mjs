@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { prepareFonts, whiteness, scanFrame, readVitals } from "./vitals.mjs";
+import { prepareFonts, whiteness, scanFrame, readVitals, parseVitals } from "./vitals.mjs";
 
 const file = fileURLToPath(new URL("../data/game/vitals-fonts.json", import.meta.url));
 const have = existsSync(file);
@@ -55,4 +55,12 @@ test("once found, the places are read again each picture, and a changed number i
 test("a picture without the status bar gives nothing, not a wrong number", { skip: !have }, () => {
   const px = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) px.set([90, 120, 80, 255], i * 4);
   const v = scanFrame(px, W, H, fonts).vitals; assert.deepEqual([v.hp, v.mp, v.exp], [null, null, null]);
+});
+
+test("EXP drawn in two colours comes as two lines on one row and is put together", () => {
+  const L = (text, x, y, w) => ({ text, font: "mainbar-exp", score: 0.9, box: { x, y, w, h: 9 } });
+  const v = parseVitals([L("409,539", 500, 740, 44), L("[57.70%]", 548, 740, 50)]);
+  assert.deepEqual([v.exp?.cur, v.exp?.pct], [409539, 57.7]);
+  assert.equal(parseVitals([L("409,539", 500, 740, 44), L("57.70", 548, 700, 40)]).exp, null);   // another row: not the same line
+  assert.deepEqual([parseVitals([L("409,539[57.70", 500, 740, 90)]).exp?.pct], [57.7]);
 });

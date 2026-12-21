@@ -33,7 +33,7 @@
   <section id="rulesHost" class="mw-host" hidden aria-label="Rules"></section>
   <section id="mapHost" class="mw-host" hidden aria-label="Map"></section>
 
-  <section class="card" id="cScreen" data-bento-def="1" aria-label="Screen" data-collapse="screen">
+  <section class="tile-surface" id="cScreen" data-bento-def="1" aria-label="Screen" data-title="Screen" data-sub="Share the MapleStory window so Maple Watch can read it">
     <div class="row">
       <button id="share" class="primary" type="button">Share the MapleStory window</button>
       <span id="bwStat" class="note" role="status">MWatch: checking…</span><a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the MWatch Windows app (start it once after installing so the link works)">Open MWatch</a>
@@ -54,7 +54,7 @@
       <label>Pause between voice repeats (after it is fully said) ms <input id="voiceMs" type="number" min="0" max="20000" step="100"></label>
     </div>
     <p class="note" id="shareNote">Pick the MapleStory window in the dialog. Choose "Window", not "Entire screen", if you can.</p>
-    <details id="areaBox">
+    <details id="areaBox" open>
       <summary>Watched area</summary>
       <p class="note">Drag a box on the window below around where your buff icons appear (normally the top-right). Only that part is watched.</p>
       <canvas id="full" width="480" height="270" class="full-canvas" aria-label="Whole shared window; drag to choose the watched area"></canvas>
@@ -92,7 +92,7 @@
     </details>
   </section>
 
-  <section class="card" id="cPreset" data-bento-def="1" aria-label="Preset" data-collapse="preset">
+  <section class="tile-surface" id="cPreset" data-bento-def="1" aria-label="Preset">
     <h2>Preset</h2>
     <div class="row">
       <select id="preset" aria-label="Preset"></select>
@@ -108,7 +108,7 @@
     <div id="pskills"></div></div>
   </section>
 
-  <section class="card" id="cAdd" data-bento-def="1" aria-label="Add buffs" data-collapse="add">
+  <section class="tile-surface" id="cAdd" data-bento-def="1" aria-label="Add buffs">
     <h2>Add buffs</h2>
     <p class="note" id="addNote">Only the buffs this character can use. A skill's length comes from its level in the skill build above.</p>
       <div class="row">
@@ -124,7 +124,7 @@
       <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
   </section>
 
-  <section class="card" id="cBuffs" data-bento-def="1" aria-label="Buffs" data-collapse="buffs">
+  <section class="tile-surface" id="cBuffs" data-bento-def="1" aria-label="Buffs">
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>

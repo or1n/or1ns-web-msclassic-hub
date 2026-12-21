@@ -280,7 +280,11 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
       const body = parseJsonSafe(await readBody(req, 20_000)), n = (v, hi = 1e15) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Math.max(0, Math.min(hi, Number(v))) : null);
       const bar = (b) => (b && n(b.max) ? { cur: n(b.cur), max: n(b.max), pct: Math.round((Math.min(b.cur, b.max) / b.max) * 1000) / 10 } : null);
       const e = body?.exp, st = body?.stats || {};
-      vitalsState = { at: Date.now(), sharing: !!body?.sharing, hp: bar(body?.hp), mp: bar(body?.mp), exp: e && n(e.cur) != null ? { cur: n(e.cur), pct: n(e.pct, 100) } : null, level: n(body?.level, 300),
+      // Every open Maple Watch page posts here. A page that is not sharing must not wipe out the page that is (two tabs made the overlay flicker): its post is ignored while
+      // another page shared within the last 5 s. The sharing page's own "stopped" post (same page id) is always taken.
+      const page = String(body?.page ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 16);
+      if (!body?.sharing && vitalsState.sharing && vitalsState.page && vitalsState.page !== page && Date.now() - vitalsState.at < 5000) return send(req, res, 200, { ok: true, ignored: "another page is sharing" });
+      vitalsState = { at: Date.now(), page, sharing: !!body?.sharing, hp: bar(body?.hp), mp: bar(body?.mp), exp: e && n(e.cur) != null ? { cur: n(e.cur), pct: n(e.pct, 100) } : null, level: n(body?.level, 300),
         stats: { gained: n(st.gained), lost: n(st.lost), perHour: n(st.perHour), perHourSession: n(st.perHourSession), remaining: n(st.remaining), etaMs: n(st.etaMs, 1e12), levelSize: n(st.levelSize), levelUps: n(st.levelUps, 1e4), elapsedMs: n(st.elapsedMs, 1e12) } };
       return send(req, res, 200, { ok: true });
     }

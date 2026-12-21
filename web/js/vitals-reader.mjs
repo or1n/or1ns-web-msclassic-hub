@@ -8,7 +8,12 @@ import { createDesigner } from "/hub/js/vitals-designer.mjs";
 const KEY = "msclassic.vitals.v1", WINDOWS = [[60_000, "1 min"], [300_000, "5 min"], [900_000, "15 min"], [3_600_000, "1 hour"]];
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const saved = load();
-const S = { sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 300_000, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
+// where HP and MP, and where EXP, are read from: fractions of the whole window (the window's own proportions), or null = found automatically
+const AREAS_KEY = "msclassic.vitals.areas.v1";
+const loadAreas = () => { try { const a = JSON.parse(localStorage.getItem(AREAS_KEY)); const ok = (r) => (r && r.w > 0.01 && r.h > 0.01 ? { x: +r.x, y: +r.y, w: +r.w, h: +r.h } : null); return { vitals: ok(a?.vitals), exp: ok(a?.exp) }; } catch { return { vitals: null, exp: null }; } };
+const saveAreas = () => { try { localStorage.setItem(AREAS_KEY, JSON.stringify(S.areas)); } catch { /* not kept */ } };
+const S = { areas: { vitals: null, exp: null }, pick: null, scanStep: 0, scanKey: "all", part: null, sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 300_000, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
+S.areas = loadAreas();
 const tracker = createTracker({ windowMs: S.windowMs }); tracker.restore(saved.tracker);
 const cap = createCapture();
 let fonts = null, worker = null, busy = false, id = 0, lastScan = 0, lastGrab = null, lastPost = 0;
@@ -31,7 +36,17 @@ function onWorker(e) {
   busy = false;
   if (m.type === "scan") {
     S.scanMs = m.ms; S.lines = m.lines;
-    if (m.vitals.hp || m.vitals.mp || m.vitals.exp) { S.boxes = m.boxes; S.tol = m.tolerance; S.misses = 0; apply(m.vitals); S.status = "Reading"; } else S.status = "Looking for the status bar…";
+    if (S.scanKey === "all") {
+      if (m.vitals.hp || m.vitals.mp || m.vitals.exp) { S.boxes = m.boxes; S.tol = m.tolerance; S.misses = 0; apply(m.vitals); S.status = "Reading"; } else S.status = "Looking for the status bar…";
+    } else {   // an HP and MP area and an EXP area: each is scanned on its own, then the finds are put together
+      S.part = S.part || { boxes: {}, vitals: {} };
+      for (const k of S.scanKey === "vitals" ? ["hp", "mp"] : ["exp"]) { if (m.boxes?.[k]) S.part.boxes[k] = m.boxes[k]; if (m.vitals?.[k]) S.part.vitals[k] = m.vitals[k]; }
+      S.scanStep++;
+      if (S.scanKey === "exp") {
+        const p = S.part; S.part = null;
+        if (Object.keys(p.boxes).length) { S.boxes = p.boxes; S.tol = m.tolerance; S.misses = 0; apply({ hp: p.vitals.hp || null, mp: p.vitals.mp || null, exp: p.vitals.exp || null }); S.status = "Reading"; } else S.status = "Nothing found in the chosen areas: move or enlarge them";
+      }
+    }
   } else if (m.type === "read") {
     S.readMs = m.ms; const any = m.vitals.hp || m.vitals.mp || m.vitals.exp;
     if (any) { S.misses = 0; apply(m.vitals); } else if (++S.misses >= 12) { S.boxes = null; S.status = "Lost the bar, looking again…"; }
@@ -44,12 +59,21 @@ function apply(v) {
   if (v.mp && v.mp.max > 0 && v.mp.cur <= v.mp.max) S.mp = v.mp;
   if (v.exp) { S.exp = v.exp; tracker.push({ t: now, exp: v.exp.cur, pct: v.exp.pct }); }
 }
+/** How much of the window, from the bottom, is taken: the usual status bar part, or more when a chosen area reaches higher. */
+function grabFraction() { const ys = [S.areas.vitals, S.areas.exp].filter(Boolean).map((a) => a.y); return ys.length ? Math.min(1, Math.max(0.4, 1 - Math.min(...ys))) : 0.4; }
+/** An area (fractions of the window) in pixels of the grabbed picture. */
+function regionOf(a, g) { if (!a) return null; const fh = g.y0 + g.h, x = Math.max(0, Math.round(a.x * g.w)), y = Math.max(0, Math.round(a.y * fh - g.y0)), w = Math.min(g.w - x, Math.round(a.w * g.w)), h = Math.min(g.h - y, Math.round(a.h * fh)); return w > 8 && h > 8 ? { x, y, w, h } : null; }
+/** What the next scan looks at: everything (automatic), one area, or the two areas one after the other. */
+function scanPlan(g) {
+  if (S.areas.vitals && S.areas.exp) { const key = S.scanStep % 2 === 0 ? "vitals" : "exp"; return { key, region: regionOf(S.areas[key], g) }; }
+  return { key: "all", region: regionOf(S.areas.vitals || S.areas.exp, g) };
+}
 function step() {
   if (!cap.active || !worker || !S.ready || busy) return;
   const now = performance.now();
   if (!S.boxes && now - lastScan < 1500) return;
-  const g = cap.grab(0.4); if (!g) return; lastGrab = g; busy = true; id++;
-  if (!S.boxes) { lastScan = now; worker.postMessage({ type: "scan", id, rgba: g.rgba, w: g.w, h: g.h }, [g.rgba]); }
+  const g = cap.grab(grabFraction()); if (!g) return; lastGrab = g; busy = true; id++;
+  if (!S.boxes) { lastScan = now; const plan = scanPlan(g); S.scanKey = plan.key; worker.postMessage({ type: "scan", id, rgba: g.rgba, w: g.w, h: g.h, region: plan.region }, [g.rgba]); }
   else worker.postMessage({ type: "read", id, rgba: g.rgba, w: g.w, h: g.h, boxes: S.boxes }, [g.rgba]);
 }
 function everySecond() {
@@ -58,8 +82,12 @@ function everySecond() {
   if (Date.now() - lastPost > 900) { lastPost = Date.now(); post(); }
   H.onReading({ hp: S.hp, mp: S.mp, exp: S.exp }, Date.now()); persist(); render();
 }
+const PAGE = Math.random().toString(36).slice(2, 10);   // names this page to the hub: a page that is not sharing never overrides the one that is
+let posting = false;
 function post() {
-  fetch("/api/vitals/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sharing: cap.active, hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) }).catch(() => {});
+  if (!cap.active && !posting) return;   // an idle page says nothing (it only announces once that it stopped)
+  posting = cap.active;
+  fetch("/api/vitals/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: PAGE, sharing: cap.active, hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) }).catch(() => {});
 }
 
 // ---- actions
@@ -73,7 +101,7 @@ export async function attachShare(stream) {
 export function detachShare() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
 function stop() { H.requestStop(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
-function findAgain() { S.boxes = null; S.misses = 0; lastScan = 0; S.status = "Looking for the status bar…"; render(); }
+function findAgain() { S.boxes = null; S.misses = 0; S.scanStep = 0; S.part = null; lastScan = 0; S.status = "Looking for the status bar…"; render(); }
 function popOut() { const w = window.open("/hub/vitals-overlay.html", "vitals-overlay", "popup,width=960,height=540"); if (!w) { S.error = "The pop-up was blocked. Allow pop-ups for this page."; render(); } }
 function csv() {
   const rows = ["seconds,gained_exp"].concat(tracker.snapshot().samples.map((p, i, a) => `${Math.round((p.t - a[0].t) / 1000)},${p.g}`));
@@ -110,6 +138,29 @@ function preview() {
     cx.lineWidth = 1; for (const [k, col] of [["hp", "#e5484d"], ["mp", "#3b82f6"], ["exp", "#e8b930"]]) { const b = S.boxes?.[k]?.box; if (b) { cx.strokeStyle = col; cx.strokeRect(b.x - 1.5, b.y - 1.5, b.w + 3, b.h + 3); } } };
   return html`<div class="prev"><canvas aria-label="The part of the screen being read" ${ref(paint)}></canvas><p class="note">Coloured boxes show where HP, MP and EXP were found.</p></div>`;
 }
+// ---- choosing where HP, MP and EXP are read (drag a box on the picture of the whole window)
+let areaCv = null, dragA = null;
+const rectOf = (a, w, h) => ({ x: a.x * w, y: a.y * h, w: a.w * w, h: a.h * h });
+function paintAreas(cv) {
+  areaCv = cv; if (!cv) return; const full = cap.full(); if (!full) return;
+  cv.width = full.width; cv.height = full.height; const cx = cv.getContext("2d"); cx.drawImage(full, 0, 0);
+  cx.lineWidth = Math.max(2, Math.round(full.width / 400));
+  for (const [k, col] of [["vitals", "#f0952e"], ["exp", "#e8b930"]]) { const a = dragA && S.pick === k ? dragA : S.areas[k]; if (!a) continue; const r = rectOf(a, full.width, full.height); cx.strokeStyle = col; cx.setLineDash(dragA && S.pick === k ? [8, 6] : []); cx.strokeRect(r.x, r.y, r.w, r.h); cx.fillStyle = col; cx.font = Math.round(full.width / 70) + "px sans-serif"; cx.fillText(k === "vitals" ? "HP and MP" : "EXP", r.x + 4, r.y - 4); }
+}
+const at = (e) => { const r = /** @type {HTMLElement} */ (e.currentTarget).getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
+function pickArea(k) { S.pick = k; dragA = null; render(); }
+function clearAreas() { S.areas = { vitals: null, exp: null }; S.pick = null; saveAreas(); findAgain(); }
+function areasCard() {
+  const down = (e) => { if (!S.pick) return; const p = at(e); dragA = { x: p.x, y: p.y, w: 0, h: 0, ox: p.x, oy: p.y }; /** @type {any} */ (e.currentTarget).setPointerCapture(e.pointerId); };
+  const move = (e) => { if (!dragA) return; const p = at(e); dragA = { ...dragA, x: Math.min(p.x, dragA.ox), y: Math.min(p.y, dragA.oy), w: Math.abs(p.x - dragA.ox), h: Math.abs(p.y - dragA.oy) }; paintAreas(areaCv); };
+  const up = () => { if (!dragA) return; const a = dragA; dragA = null; if (a.w > 0.01 && a.h > 0.01 && S.pick) { S.areas[S.pick] = { x: a.x, y: a.y, w: a.w, h: a.h }; saveAreas(); S.pick = null; findAgain(); } else render(); };
+  return html`<section class="card" aria-label="Where HP, MP and EXP are read"><div class="row"><h2>Where to read</h2><div class="row">
+      <button @click=${() => pickArea("vitals")} ?aria-pressed=${S.pick === "vitals"}>${S.areas.vitals ? "Move" : "Set"} the HP and MP area</button>
+      <button @click=${() => pickArea("exp")} ?aria-pressed=${S.pick === "exp"}>${S.areas.exp ? "Move" : "Set"} the EXP area</button>
+      <button @click=${clearAreas} ?disabled=${!S.areas.vitals && !S.areas.exp}>Back to automatic</button></div></div>
+    <p class="note">${S.pick ? "Drag a box around the " + (S.pick === "vitals" ? "HP and MP numbers" : "EXP number and percentage") + " on the picture." : "The whole window, once a second at full size. Orange is where HP and MP are read, yellow where EXP is read; nothing set means the status bar is found by itself."}</p>
+    <canvas class="areas" aria-label="Whole game window: drag to choose an area" ${ref(paintAreas)} @pointerdown=${down} @pointermove=${move} @pointerup=${up}></canvas></section>`;
+}
 function view() {
   const st = S.stats, live = cap.active;
   const top = html`<section class="card"><div class="row"><div><span class="dot ${S.boxes ? "on" : live ? "warn" : ""}"></span><span role="status">${S.status}</span>
@@ -135,7 +186,7 @@ function view() {
       <div><dt>Level-ups</dt><dd>${st?.levelUps ?? 0}</dd></div>
       <div><dt>Lost (deaths)</dt><dd>${num(st?.lost)}</dd></div>
     </dl>${spark()}</section>
-  ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>` : nothing}${designer.card()}`;
+  ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>${areasCard()}` : nothing}${designer.card()}`;
 }
 const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
 let app = null;
