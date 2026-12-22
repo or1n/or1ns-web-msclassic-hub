@@ -1,5 +1,7 @@
 // Maple Watch reader: events, picker and sharing (split from buff-reader.mjs).
 import "./br-ui.mjs";
+import { resizeFromAnchor, anchorName } from "/shared/js/anchor-box.mjs";
+import { stepValue } from "/shared/js/number-field.mjs";
 import { html, nothing, fresh } from "/shared/js/view.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
 import { buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
@@ -60,34 +62,8 @@ $("slots").addEventListener("click", (e) => {
   if (!stream) { banner("Share the MapleStory window first"); return; }
   pendingLearn = Number(b.dataset.learn); banner(`Now click the ${preset().buffs[pendingLearn].name} icon in the preview`);
 });
-// watched area: drag on the full view, or type the numbers
-{
-  const full = $("full"), at = (e) => { const r = full.getBoundingClientRect(); return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) }; };
-  full.addEventListener("pointerdown", (e) => { full.setPointerCapture(e.pointerId); const p = at(e); set_dragFrom({ ...p, now: { x: p.x, y: p.y, w: 0, h: 0 } }); });
-  full.addEventListener("pointermove", (e) => { if (!dragFrom) return; const p = at(e); dragFrom.now = { x: Math.min(p.x, dragFrom.x), y: Math.min(p.y, dragFrom.y), w: Math.abs(p.x - dragFrom.x), h: Math.abs(p.y - dragFrom.y) }; drawFull(); });
-  full.addEventListener("pointerup", () => { if (!dragFrom) return; const a = dragFrom.now; set_dragFrom(null); if (a.w > .02 && a.h > .02) setArea(a); else drawFull(); });
-  for (const k of ["areaX", "areaY", "areaW", "areaH"]) $(k).addEventListener("change", () => setArea({ x: $("areaX").value / 100, y: $("areaY").value / 100, w: $("areaW").value / 100, h: $("areaH").value / 100 }));
-  $("areaReset").addEventListener("click", () => setArea({ ...AREA_DEFAULT }));
-  // anchor + size in % from that corner
-  const anchorApply = () => {
-    const a = $("areaAnchor").value, w = $("anchorW").value / 100, h = $("anchorH").value / 100; if (!(w > 0 && h > 0)) return;
-    setArea({ x: a[1] === "r" ? 1 - w : 0, y: a[0] === "b" ? 1 - h : 0, w, h });
-  };
-  for (const k of ["areaAnchor", "anchorW", "anchorH"]) $(k).addEventListener("change", anchorApply);
-  $("iconPx").value = ICON_PX; $("iconPx").addEventListener("change", () => setIconPx(Number($("iconPx").value) || ICON));
-  $("anchorW").value = Math.round(AREA.w * 1000) / 10; $("anchorH").value = Math.round(AREA.h * 1000) / 10;
-  // arrow keys on the picture: move, Shift = resize, Alt = bigger steps
-  full.tabIndex = 0;
-  full.addEventListener("keydown", (e) => {
-    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
-    e.preventDefault(); const s = (e.altKey ? 5 : 1) * .005;
-    if (e.shiftKey) setArea({ ...AREA, w: AREA.w + d[0] * s, h: AREA.h + d[1] * s });
-    else setArea({ ...AREA, x: AREA.x + d[0] * s, y: AREA.y + d[1] * s });
-  });
-  $("areaBox").addEventListener("toggle", drawFull);
-  setInterval(() => { if (!dragFrom && !document.hidden) drawFull(); }, 1000);   // one frame a second, full resolution
-  setArea(AREA);
-}
+// the watched area is edited in the Setup tab (the Buff watch area); this applies the saved one at start
+setArea(AREA);
 // review of a recording: tick/untick frames, then save or discard
 $("reviewGrid").addEventListener("change", (e) => { const k = /** @type {any} */ (e.target).dataset.rv; if (k == null || !review) return; review.frames[k].keep = /** @type {any} */ (e.target).checked; drawReview(); });
 $("rvAll").addEventListener("click", () => { if (!review) return; review.frames.forEach((f) => f.keep = true); drawReview(); });
@@ -293,15 +269,12 @@ shareBus.ask.share = () => $("share").click(); shareBus.ask.stop = endShare;
 // ---- tabs: Buffs shows the four buff cards; Vitals and Sessions are drawn by watch-tabs.mjs. The alert design page (text, effects, parts, animation) sits in a
 // collapsed section of Buffs and loads only when it is opened, so the screen share keeps running and the first paint stays light ----
 const TABS = ["watch", "vitals", "map"];
-const BUFF_CARDS = ["cScreen", "cPreset", "cAdd", "cBuffs"];
+const BUFF_CARDS = ["cPreset"];   // cAdd and cBuffs (which buffs to track) live in Alerts, step 1
 function showTab(which) {
   for (const id of BUFF_CARDS) $(id).hidden = which !== "watch";
   for (const w of TABS) { const a = $("tab" + w[0].toUpperCase() + w.slice(1)); a.setAttribute("aria-selected", String(w === which)); if (w === which) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
 }
 for (const w of TABS) $("tab" + w[0].toUpperCase() + w.slice(1)).addEventListener("click", (e) => { e.preventDefault(); history.replaceState(null, "", "#" + w); showTab(w); });
-{ const fr = $("designFrame"), det = $("designDet");
-  det.addEventListener("toggle", () => { if (det.open && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: true }, location.origin); fr.src = "/hub/overlay.html?embed=1"; } fr.contentWindow?.postMessage({ designVisible: det.open }, location.origin); });
-  addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.frameHeight) fr.style.height = e.data.frameHeight + "px"; }); }
 { const w = location.hash.slice(1); if (TABS.includes(w) && w !== "watch") showTab(w); }
 
 drawAll();

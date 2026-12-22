@@ -1,5 +1,8 @@
 // Maple Watch reader: template search and checking buffs (split from buff-reader.mjs).
 import "./br-match.mjs";
+import { AREA as WATCHED, preset as presetNow } from "./br-core.mjs";
+import { was as wasUp, pos as posNow, best as bestNow, seenAt as seenNow, NW as nativeW, NH as nativeH, lastSec as secsNow } from "./br-match.mjs";
+import { readRecord } from "/hub/js/last-read.mjs";
 import { $, SH, SRC, SW, banner, endAlert, frameAt, frameCount, frozenShown, lastSearch, preset, save, set_frozenShown, takeArea, useProc } from "./br-core.mjs";
 import { postJson, rec, recordTick } from "./br-record.mjs";
 import { GONE_MS, NG, NH, NW, TPL, bandProbes, best, idAt, inDigits, lastSec, loadTemplates, nat, patchVar, pos, prepBand, prepTpl, seenAt, takeNative, upSince, was } from "./br-match.mjs";
@@ -237,3 +240,17 @@ export const TRK = {}, PEND = {};
 export const set_lastColorDiff = (v) => { lastColorDiff = v; };
 export const set_lastDarkAt = (v) => { lastDarkAt = v; };
 export const set_shareAt = (v) => { shareAt = v; };
+
+/**
+ * What the buff reader sees (last-read.mjs records, kind "buff"): one per buff of the active preset, the icon's box in pixels of the whole
+ * shared picture scaled to `frame` (the game size the watched area is read at), its match score and the seconds read under it.
+ * frame defaults to the watched area's size mapped back to the whole window.
+ */
+export function buffReads(now = Date.now()) {
+  const A = WATCHED, W = nativeW / A.w, H = nativeH / A.h, frame = nativeW ? { w: Math.round(W), h: Math.round(H) } : null;
+  return presetNow().buffs.map((b, i) => {
+    const p = posNow[i], s = Math.max(1, b.tplW || 0);
+    return readRecord({ kind: "buff", rect: p && frame ? { x: A.x * W + p.x, y: A.y * H + p.y, w: s, h: s } : null, frame, value: { name: b.name, up: !!wasUp[i], secs: secsNow[i] ?? null },
+      text: b.name, confidence: bestNow[i] ?? null, at: seenNow[i] || 0 }, now);
+  });
+}

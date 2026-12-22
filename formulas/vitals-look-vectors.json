@@ -1,0 +1,545 @@
+{
+ "note": "frozen layout vectors for vitals-look.mjs and MWatch PanelLayouts.VitalsBlock; regenerate only with the schema owner",
+ "cases": [
+  {
+   "name": "game w120 k1",
+   "look": {
+    "preset": "game",
+    "frame": true,
+    "outline": true,
+    "gradient": "panel",
+    "labelPos": "above",
+    "valuePos": "above",
+    "percentPos": "hidden",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": true
+   },
+   "input": {
+    "w": 120,
+    "k": 1,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 120,
+    "h": 34,
+    "pad": 2,
+    "panel": true,
+    "gauge": {
+     "x": 2,
+     "y": 16,
+     "w": 116,
+     "h": 16,
+     "s": 1
+    },
+    "label": {
+     "s": 1,
+     "x": 2,
+     "y": 2
+    },
+    "value": {
+     "s": 1,
+     "x": 21,
+     "y": 7
+    },
+    "percent": null
+   }
+  },
+  {
+   "name": "game w300 k2",
+   "look": {
+    "preset": "game",
+    "frame": true,
+    "outline": true,
+    "gradient": "panel",
+    "labelPos": "above",
+    "valuePos": "above",
+    "percentPos": "hidden",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": true
+   },
+   "input": {
+    "w": 300,
+    "k": 2,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 300,
+    "h": 68,
+    "pad": 4,
+    "panel": true,
+    "gauge": {
+     "x": 4,
+     "y": 32,
+     "w": 292,
+     "h": 32,
+     "s": 2
+    },
+    "label": {
+     "s": 1,
+     "x": 4,
+     "y": 4
+    },
+    "value": {
+     "s": 1,
+     "x": 24,
+     "y": 14
+    },
+    "percent": null
+   }
+  },
+  {
+   "name": "compact w120 k1",
+   "look": {
+    "preset": "compact",
+    "frame": false,
+    "outline": false,
+    "gradient": "panel",
+    "labelPos": "inside",
+    "valuePos": "inside",
+    "percentPos": "inside",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": true
+   },
+   "input": {
+    "w": 120,
+    "k": 1,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 120,
+    "h": 20,
+    "pad": 2,
+    "panel": true,
+    "gauge": {
+     "x": 2,
+     "y": 2,
+     "w": 116,
+     "h": 16,
+     "s": 1
+    },
+    "label": {
+     "s": 1,
+     "x": 5,
+     "y": 3.5
+    },
+    "value": {
+     "s": 1,
+     "x": 49,
+     "y": 6.5
+    },
+    "percent": {
+     "s": 1,
+     "x": 94,
+     "y": 6.5
+    }
+   }
+  },
+  {
+   "name": "compact w300 k2",
+   "look": {
+    "preset": "compact",
+    "frame": false,
+    "outline": false,
+    "gradient": "panel",
+    "labelPos": "inside",
+    "valuePos": "inside",
+    "percentPos": "inside",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": true
+   },
+   "input": {
+    "w": 300,
+    "k": 2,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 300,
+    "h": 40,
+    "pad": 4,
+    "panel": true,
+    "gauge": {
+     "x": 4,
+     "y": 4,
+     "w": 292,
+     "h": 32,
+     "s": 2
+    },
+    "label": {
+     "s": 1,
+     "x": 10,
+     "y": 7
+    },
+    "value": {
+     "s": 1,
+     "x": 223,
+     "y": 13
+    },
+    "percent": {
+     "s": 1,
+     "x": 269,
+     "y": 13
+    }
+   }
+  },
+  {
+   "name": "minimal w120 k1",
+   "look": {
+    "preset": "minimal",
+    "frame": false,
+    "outline": false,
+    "gradient": "off",
+    "labelPos": "hidden",
+    "valuePos": "hidden",
+    "percentPos": "inside",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": false
+   },
+   "input": {
+    "w": 120,
+    "k": 1,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 120,
+    "h": 16,
+    "pad": 0,
+    "panel": false,
+    "gauge": {
+     "x": 0,
+     "y": 0,
+     "w": 120,
+     "h": 16,
+     "s": 1
+    },
+    "label": null,
+    "value": null,
+    "percent": {
+     "s": 1,
+     "x": 96,
+     "y": 4.5
+    }
+   }
+  },
+  {
+   "name": "minimal w300 k2",
+   "look": {
+    "preset": "minimal",
+    "frame": false,
+    "outline": false,
+    "gradient": "off",
+    "labelPos": "hidden",
+    "valuePos": "hidden",
+    "percentPos": "inside",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": false
+   },
+   "input": {
+    "w": 300,
+    "k": 2,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 300,
+    "h": 32,
+    "pad": 0,
+    "panel": false,
+    "gauge": {
+     "x": 0,
+     "y": 0,
+     "w": 300,
+     "h": 32,
+     "s": 2
+    },
+    "label": null,
+    "value": null,
+    "percent": {
+     "s": 1,
+     "x": 273,
+     "y": 9
+    }
+   }
+  },
+  {
+   "name": "top-strip w120 k1",
+   "look": {
+    "preset": "top-strip",
+    "frame": false,
+    "outline": false,
+    "gradient": "top",
+    "labelPos": "left",
+    "valuePos": "right",
+    "percentPos": "top",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 2,
+    "stripes": false
+   },
+   "input": {
+    "w": 120,
+    "k": 1,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 120,
+    "h": 29,
+    "pad": 2,
+    "panel": true,
+    "gauge": {
+     "x": 22,
+     "y": 11,
+     "w": 50,
+     "h": 16,
+     "s": 1
+    },
+    "label": {
+     "s": 1,
+     "x": 2,
+     "y": 12.5
+    },
+    "value": {
+     "s": 1,
+     "x": 74,
+     "y": 15.5
+    },
+    "percent": {
+     "s": 1,
+     "x": 97,
+     "y": 2
+    }
+   }
+  },
+  {
+   "name": "top-strip w300 k2",
+   "look": {
+    "preset": "top-strip",
+    "frame": false,
+    "outline": false,
+    "gradient": "top",
+    "labelPos": "left",
+    "valuePos": "right",
+    "percentPos": "top",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 2,
+    "stripes": false
+   },
+   "input": {
+    "w": 300,
+    "k": 2,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 300,
+    "h": 58,
+    "pad": 4,
+    "panel": true,
+    "gauge": {
+     "x": 26,
+     "y": 22,
+     "w": 222,
+     "h": 32,
+     "s": 2
+    },
+    "label": {
+     "s": 1,
+     "x": 4,
+     "y": 25
+    },
+    "value": {
+     "s": 1,
+     "x": 252,
+     "y": 31
+    },
+    "percent": {
+     "s": 1,
+     "x": 275,
+     "y": 4
+    }
+   }
+  },
+  {
+   "name": "outline-only w120 k1",
+   "look": {
+    "preset": "outline-only",
+    "frame": false,
+    "outline": true,
+    "gradient": "off",
+    "labelPos": "above",
+    "valuePos": "above",
+    "percentPos": "hidden",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": true
+   },
+   "input": {
+    "w": 120,
+    "k": 1,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 120,
+    "h": 34,
+    "pad": 2,
+    "panel": true,
+    "gauge": {
+     "x": 2,
+     "y": 16,
+     "w": 116,
+     "h": 16,
+     "s": 1
+    },
+    "label": {
+     "s": 1,
+     "x": 2,
+     "y": 2
+    },
+    "value": {
+     "s": 1,
+     "x": 21,
+     "y": 7
+    },
+    "percent": null
+   }
+  },
+  {
+   "name": "outline-only w300 k2",
+   "look": {
+    "preset": "outline-only",
+    "frame": false,
+    "outline": true,
+    "gradient": "off",
+    "labelPos": "above",
+    "valuePos": "above",
+    "percentPos": "hidden",
+    "labelSize": 1,
+    "valueSize": 1,
+    "barHeight": 1,
+    "gap": 1,
+    "stripes": true
+   },
+   "input": {
+    "w": 300,
+    "k": 2,
+    "labelW": 18,
+    "valueW": 44,
+    "percentW": 21
+   },
+   "expect": {
+    "w": 300,
+    "h": 68,
+    "pad": 4,
+    "panel": true,
+    "gauge": {
+     "x": 4,
+     "y": 32,
+     "w": 292,
+     "h": 32,
+     "s": 2
+    },
+    "label": {
+     "s": 1,
+     "x": 4,
+     "y": 4
+    },
+    "value": {
+     "s": 1,
+     "x": 24,
+     "y": 14
+    },
+    "percent": null
+   }
+  },
+  {
+   "name": "custom big",
+   "look": {
+    "preset": "custom",
+    "frame": true,
+    "outline": true,
+    "gradient": "panel",
+    "labelPos": "left",
+    "valuePos": "right",
+    "percentPos": "top",
+    "labelSize": 2,
+    "valueSize": 2,
+    "barHeight": 2,
+    "gap": 3,
+    "stripes": true
+   },
+   "input": {
+    "w": 400,
+    "k": 1,
+    "labelW": 25,
+    "valueW": 50,
+    "percentW": 28
+   },
+   "expect": {
+    "w": 400,
+    "h": 53,
+    "pad": 2,
+    "panel": true,
+    "gauge": {
+     "x": 55,
+     "y": 19,
+     "w": 240,
+     "h": 32,
+     "s": 2
+    },
+    "label": {
+     "s": 2,
+     "x": 2,
+     "y": 22
+    },
+    "value": {
+     "s": 2,
+     "x": 298,
+     "y": 28
+    },
+    "percent": {
+     "s": 2,
+     "x": 342,
+     "y": 2
+    }
+   }
+  }
+ ]
+}

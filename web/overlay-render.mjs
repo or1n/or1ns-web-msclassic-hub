@@ -6,12 +6,17 @@
 //             anim: none|pulse|blink|bob|shake|slide, speed (s), show (s),
 //             tokens: { buff: { color, weight, scale, italic }, key: { ... } } }
 
+import { layoutAura, aura2FromDesign, adaptStored } from "./js/aura-layout.mjs";
+import { drawBar } from "./overlay-bar.mjs";
+import { drawVitalsBar } from "./overlay-vitals-look.mjs";
+export { layoutAura, aura2FromDesign, adaptStored };
+
 export const DEFAULT = {
   v: 2, text: "{icon} Recast {buff} · press {key}", font: "Segoe UI", weight: 700, italic: false, size: 3, color: "#ffd23f", opacity: 100,
   x: 50, y: 22, effect: "outline", effectColor: "#000000", effectW: 3, anim: "pulse", speed: 0.8, show: 6,
   tokens: { buff: { color: "#ffffff", weight: 900, scale: 1.1, italic: false }, key: { color: "#7fdbff", weight: 700, scale: 1, italic: false }, icon: { color: "#ffffff", weight: 400, scale: 1.4, italic: false } },
   // linked layout (M6): icon and key are one unit that scales with the alert; off = the old behaviour ({icon} and {key} sit in the text)
-  arr: { on: false, icon: true, key: true, place: "left", keyPlace: "overlap", front: "key", iconScale: 1.6, keyRatio: 0.6, overlap: 0.4, gap: 8 },
+  arr: { on: false, text: true, icon: true, key: true, place: "left", keyPlace: "overlap", front: "key", iconScale: 1.6, keyRatio: 0.6, overlap: 0.4, gap: 8 },
 };
 export const PLACES = ["left", "right", "top", "bottom", "overlay"];
 export const KEY_PLACES = ["right", "left", "top", "bottom", "overlap"];
@@ -30,7 +35,7 @@ export function upgrade(d) {
   d.tokens = { buff: { ...DEFAULT.tokens.buff, ...(d.tokens?.buff || {}) }, key: { ...DEFAULT.tokens.key, ...(d.tokens?.key || {}) }, icon: { ...DEFAULT.tokens.icon, ...(d.tokens?.icon || {}) } };
   d.arr = { ...DEFAULT.arr, ...(d.arr || {}) };
   const clampN = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
-  d.arr.on = !!d.arr.on; d.arr.icon = d.arr.icon !== false; d.arr.key = d.arr.key !== false;
+  d.arr.on = !!d.arr.on; d.arr.icon = d.arr.icon !== false; d.arr.text = d.arr.text !== false; d.arr.key = d.arr.key !== false;
   if (!PLACES.includes(d.arr.place)) d.arr.place = "left";
   if (!KEY_PLACES.includes(d.arr.keyPlace)) d.arr.keyPlace = "overlap";
   if (!FRONTS.includes(d.arr.front)) d.arr.front = "key";
@@ -108,7 +113,7 @@ export function render(ctx, W, H, d, values, t = 0, draw = true) {
 
 /** Linked layout: icon and key are one unit (key sized as a ratio of the icon, so both scale together); the unit sits left/right/top/bottom of the text or over it, with a chosen top-most part. */
 function renderLinked(ctx, d, parts, values, a, base, unit, draw, W, H) {
-  const A = d.arr, gap = A.gap * unit, texts = parts.filter((p) => p.part !== "icon" && p.part !== "key");
+  const A = d.arr, gap = A.gap * unit, texts = A.text === false ? [] : parts.filter((p) => p.part !== "icon" && p.part !== "key");   // arr.text off: the picture and key stand alone
   const textW = texts.reduce((s2, p) => s2 + p.w, 0), textH = texts.length ? Math.max(...texts.map((p) => p.px)) * 1.15 : 0;
   const iconPx = base * A.iconScale, keyPx = iconPx * A.keyRatio;
   const mk = (part, px) => {
@@ -147,7 +152,7 @@ function renderLinked(ctx, d, parts, values, a, base, unit, draw, W, H) {
   return boxes;
 }
 
-function drawRun(ctx, p, x, y, d, unit) {
+export function drawRun(ctx, p, x, y, d, unit) {
   ctx.font = fontOf(p.st, p.px, d);
   const w = Math.max(0, d.effectW) * unit, ec = d.effectColor, fill = p.st.color;
   const stroke = (width, color) => { if (width <= 0) return; ctx.lineWidth = width; ctx.strokeStyle = color; ctx.strokeText(p.text, x, y); };
@@ -169,7 +174,7 @@ function drawRun(ctx, p, x, y, d, unit) {
 // {icon}: the buff's picture, square, as tall as its font size, with a small gap after it (AlertRender.DrawIcon does the same)
 // the game's own buff slot (UI/BuffIcon.img/IconBase, 32 x 32) goes behind the picture, hard pixels, as in the game's buff row
 const SLOT = typeof Image === "function" ? Object.assign(new Image(), { src: "/data/sprites/ui/BuffIcon/IconBase/0.png" }) : null;
-function drawIcon(ctx, p, x, y, img) {
+export function drawIcon(ctx, p, x, y, img) {
   const s = p.px;
   if (SLOT?.complete && SLOT.naturalWidth) { const pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(SLOT, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = pv; } if (!img || !img.complete || !img.naturalWidth) { ctx.fillStyle = "#ffffff33"; ctx.fillRect(x, y - s / 2, s, s); return; }
   const prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = prev;
@@ -199,7 +204,7 @@ function capImage(name) {
   let im = CAP_IMG.get(url); if (!im) { im = new Image(); im.src = url; CAP_IMG.set(url, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-function drawKeycap(ctx, p, x, y) {
+export function drawKeycap(ctx, p, x, y) {
   const name = capName(p.text), cap = KEYCAPS?.[name], im = cap && capImage(name);
   if (im) { const s = capScale(p.px, im.naturalHeight), prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(im, x, y - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); ctx.imageSmoothingEnabled = prev; return; }
   drawKeycapFallback(ctx, p, x, y);
@@ -219,3 +224,28 @@ function drawKeycapFallback(ctx, p, x, y) {
   const s = p.px / kh, prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   ctx.drawImage(c, x, y - p.px / 2, kw * s, p.px); ctx.imageSmoothingEnabled = prev;
 }
+
+// ---- v3 aura (overlay spec section 2): boxes come from layoutAura (icon centred on the anchor), effects and animation as above ----
+/** Draws one v3 aura (icon, key, text, bar) with its effects and animation; returns the layout boxes. draw=false only lays out (hit testing). */
+export function renderAura(ctx, W, H, aura, values = {}, t = 0, draw = true) {
+  const rawParts = (Array.isArray(aura?.display) ? aura.display : aura?.display?.parts) || [], barPart = rawParts.find((p) => p?.type === "bar"), barStyle = barPart?.style || "game", barLook = barPart?.look || aura?.look;   // adaptStored drops style
+  aura = adaptStored(aura);   // stored v3 shape or the render shape
+  const fx = { ...DEFAULT, ...(aura.effects || {}) }, measure = (s, px) => { ctx.font = `${fx.italic ? "italic " : ""}${fx.weight} ${px}px "${fx.font}", "Segoe UI", sans-serif`; return ctx.measureText(s).width; };
+  const L = layoutAura(aura, { w: W, h: H }, { values, measure });
+  if (!draw) return L;
+  const a = animate(fx.anim, t, Number(fx.speed) || 0.8), unit = H / 1080, em = H * (Number(fx.size) || 3) / 100;
+  ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, (Number(fx.opacity) || 100) / 100 * a.alpha)); ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.miterLimit = 2;
+  ctx.translate(L.anchor.x + a.dx * em, L.anchor.y + a.dy * em); ctx.scale(a.scale, a.scale); ctx.translate(-L.anchor.x, -L.anchor.y);
+  const parts = (Array.isArray(aura.display) ? aura.display : aura.display?.parts) || [];
+  if (L.bar) { const b = L.bar, src = parts.find((p) => p.type === "bar")?.source || "hp", f = Math.max(0, Math.min(1, Number(values[`${src}Pct`] ?? 1)));
+    const raw = String(values[src] ?? ""), value = raw && raw !== "-" ? `[${raw}]` : "", percent = `${src === "exp" ? (f * 100).toFixed(2) : Math.round(f * 100)}%`;
+    if (!(barStyle === "game" && drawVitalsBar(ctx, b, src, f, barLook, { value, percent }))) drawBar(ctx, b, src, barStyle === "game" ? "plain" : barStyle, f, unit); }
+  if (L.icon) drawIcon(ctx, { px: L.icon.h }, L.icon.x, L.icon.y + L.icon.h / 2, values.iconImg);
+  if (L.key) { const text = String(values.key ?? "?"), q = { text, px: L.key.h }; drawKeycap(ctx, q, L.key.x, L.key.y + L.key.h / 2); }
+  if (L.text && L.text.str) { const tx = parts.find((p) => p.type === "text") || {}, st = { color: fx.color, weight: Number(fx.weight), scale: 1, italic: !!fx.italic };
+    drawRun(ctx, { text: L.text.str, st, px: L.text.px }, L.text.x, L.text.y + L.text.h / 2, fx, unit); void tx; }
+  ctx.restore();
+  return L;
+}
+/** A saved v2 design drawn through the v3 path (old data keeps rendering). */
+export const renderDesign = (ctx, W, H, design, values, t, draw) => renderAura(ctx, W, H, aura2FromDesign(design), values, t, draw);

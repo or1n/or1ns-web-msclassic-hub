@@ -4,7 +4,7 @@ import { createTracker, short, duration } from "/formulas/exp.mjs";
 import { createCapture, ticker } from "/hub/js/capture.mjs";
 import { onFps } from "/hub/js/parse-rate-store.mjs";
 import { periodMs } from "/formulas/parse-rate.mjs";
-import { createDesigner } from "/hub/js/vitals-designer.mjs";
+import { readRecord } from "/hub/js/last-read.mjs";
 
 
 const KEY = "msclassic.vitals.v1", WINDOWS = [[0, "Whole session"], [60_000, "1 min"], [300_000, "5 min"], [900_000, "15 min"], [3_600_000, "1 hour"]];
@@ -92,7 +92,7 @@ let posting = false;
 function post() {
   if (!cap.active && !posting) return;   // an idle page says nothing (it only announces once that it stopped)
   posting = cap.active;
-  fetch("/api/vitals/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: PAGE, sharing: cap.active, hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) }).catch(() => {});
+  fetch("/api/vitals/state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: PAGE, sharing: cap.active, hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats, ...(H.extra?.() || {}) }) }).catch(() => {});
 }
 
 // ---- actions
@@ -106,12 +106,22 @@ export async function attachShare(stream) {
 /** The whole shared window as a canvas (or null when nothing is shared): the one capture every reader uses. */
 export const fullFrame = () => cap.full();
 /** What one read costs now (ms, measured in the reader worker), for the parse rate card. */
-export const readCost = () => ({ readMs: typeof S.readMs === "number" && S.sharing ? S.readMs : null });
-/** The HP/MP/EXP readout switch and arrangement of the saved overlay design (the same layout the pop-out overlay and MWatch draw). */
-export const readoutApi = {
-  get: () => ({ show: designer.layout.show !== false, mode: designer.layout.mode }),
-  set: (p) => designer.patch((L) => { if (typeof p.show === "boolean") L.show = p.show; if (p.mode === "together" || p.mode === "separate") L.mode = p.mode; }),
+/**
+ * What was read, as plain records (last-read.mjs): { hp, mp, exp, level } with the box in pixels of the whole shared picture (game size),
+ * the parsed value, the confidence (the scanner's score, null if none) and the age. The level is not read from the screen yet: its record has no value.
+ */
+export const lastRead = (now = Date.now()) => {
+  const g = lastGrab, frame = g ? { w: g.w, h: g.y0 + g.h } : null, at = S.lastSeen || 0;
+  const one = (k, value) => { const b = S.boxes?.[k]; const box = b?.box;
+    return readRecord({ kind: k, rect: box && g ? { x: box.x, y: box.y + g.y0, w: box.w, h: box.h } : null, frame, value: value ? { ...value } : null, confidence: b && typeof b.score === "number" ? b.score : null, at: value ? at : 0 }, now); };
+  return { hp: one("hp", S.hp), mp: one("mp", S.mp), exp: one("exp", S.exp), level: readRecord({ kind: "level" }, now) };
 };
+export const readCost = () => ({ readMs: typeof S.readMs === "number" && S.sharing ? S.readMs : null });
+/** The rough areas the user pinned in Setup (fractions of the window, or null = automatic). The reader finds the exact part inside them. */
+export function setAreas(a) {
+  const ok = (r) => (r && r.w > 0.01 && r.h > 0.01 ? { x: +r.x, y: +r.y, w: +r.w, h: +r.h } : null), n = { vitals: ok(a?.vitals), exp: ok(a?.exp) };
+  if (JSON.stringify(n) === JSON.stringify(S.areas)) return; S.areas = n; saveAreas(); S.boxes = null; S.misses = 0;
+}
 export function detachShare() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
 function stop() { H.requestStop(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
@@ -181,7 +191,7 @@ function view() {
       ${S.size ? html`<span class="note"> · ${S.size.w}×${S.size.h}${S.scanMs != null ? ` · scan ${S.scanMs.toFixed(0)} ms` : ""}${S.readMs != null ? ` · read ${S.readMs.toFixed(0)} ms` : ""}</span>` : nothing}</div>
     <div class="row">${live ? html`<button @click=${findAgain}>Find again</button><button @click=${stop}>Stop</button>` : html`<button class="primary" @click=${share} ?disabled=${!S.ready}>Share the game window</button>`}</div></div>
     ${S.error ? html`<p class="err" role="alert">${S.error}</p>` : nothing}</section>`;
-  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="tile-surface empty" data-bento-def="1"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>${designer.card()}`;
+  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="tile-surface empty" data-bento-def="1"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>`;
   return html`${top}
   <section class="tile-surface" data-bento-def="1" aria-label="HP, MP and EXP">
     ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}
@@ -200,9 +210,8 @@ function view() {
       <div><dt>Level-ups</dt><dd>${st?.levelUps ?? 0}</dd></div>
       <div><dt>Lost (deaths)</dt><dd>${num(st?.lost)}</dd></div>
     </dl>${spark()}</section>
-  ${live ? html`<section class="tile-surface" data-bento-def="1"><h2>What is being read</h2>${preview()}</section>${areasCard()}` : nothing}${designer.card()}`;
+  ${live ? html`<section class="tile-surface" data-bento-def="1"><h2>What is being read</h2>${preview()}</section>${areasCard()}` : nothing}`;
 }
-const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
 let app = null;
 /** What the host page gives this reader: its share request, the saved options and who wants to know the latest numbers. */
 /** @type {{ requestShare: (...a: any[]) => any, requestStop: (...a: any[]) => any, setVitals: (v?: any) => void, vitals: () => any, onReading: (r?: any, now?: number) => void, onTick: (r?: any, now?: number) => void, [k: string]: any }} */
@@ -210,7 +219,7 @@ let H = { requestShare() {}, requestStop() {}, setVitals() {}, onTick() {}, vita
 export function mountVitals(root, hooks) {
   H = { ...H, ...hooks }; app = root;
   const o = H.vitals(); S.windowMs = o.windowMs === 300_000 ? 0 : o.windowMs;   // the old 5 min default becomes the whole session S.sprites = o.sprites; tracker.setWindow(S.windowMs);
-  boot(); designer.init(); render();
+  boot(); render();
   let stopStep = () => {}; onFps((fps) => { stopStep(); stopStep = ticker(step, periodMs(fps)); S.fps = fps; });   // the reading follows the parse rate (1 to 10 a second), restarted when it changes
   ticker(everySecond, 1000);
 }

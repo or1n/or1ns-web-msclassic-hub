@@ -32,7 +32,7 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
   async function load() {
     try {
       const r = await fetch(`/api/sessions?profile=${encodeURIComponent(profile)}&limit=50`);
-      if (r.ok) { rows = (await r.json()).sessions || []; run = rows.find((s) => !s.endedAt) || null; fetchedAt = Date.now(); } else err = `Could not load (${r.status})`;
+      if (r.ok) { rows = (await r.json()).sessions || []; run = rows.find((s) => !s.endedAt) || null; if (run && run.paused != null) paused = !!run.paused; fetchedAt = Date.now(); } else err = `Could not load (${r.status})`;
     } catch { err = "The hub is not running"; }
     view();
   }
@@ -92,5 +92,9 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
   addEventListener("mw-hotkeys", () => view());
   loadHotkeys(profile);
   view(); load();
-  return { load, onReading, addDrops };
+  /** For the Overlay tab's session bar: the same actions and live numbers, no second copy of the logic. */
+  const subs = new Set();
+  const snapshot = () => ({ startedAt: run?.startedAt ? Date.parse(run.startedAt) || Number(run.startedAt) || null : null, running: !!run, paused: !!run && (paused || !!run.paused), busy, msg, err, map: run?.mapName || currentMap().name || "", secs: liveSecs(), perHour: livePerHour(), exp: run ? (run.exp || 0) + pendExp : 0, clock: clock(liveSecs()) });
+  setInterval(() => { for (const f of subs) f(snapshot()); }, 1000);
+  return { load, onReading, addDrops, snapshot, start, stop, togglePause, quickReset, subscribe: (f) => { subs.add(f); return () => subs.delete(f); } };
 }

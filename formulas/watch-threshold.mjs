@@ -13,6 +13,7 @@ export const pctOf = (value, max) => (Number.isFinite(value) && Number.isFinite(
 /** Is a reading below the rule? mode "pct" compares a percent, mode "value" the raw number. */
 export const isBelow = (reading, below) => Number.isFinite(reading) && Number.isFinite(below) && reading < below;
 
+/** @type {Readonly<{ on: boolean, since: number | null }>} */
 export const IDLE = Object.freeze({ on: false, since: null });
 
 /**

@@ -1,0 +1,38 @@
+[
+ {
+  "id": "buff",
+  "name": "Buff watch area",
+  "group": "buff",
+  "tone": "accent"
+ },
+ {
+  "id": "vitals",
+  "name": "Vitals watch area",
+  "group": "vitals",
+  "tone": "info"
+ },
+ {
+  "id": "hp",
+  "name": "HP watch area",
+  "group": "vitals",
+  "tone": "hp"
+ },
+ {
+  "id": "mp",
+  "name": "MP watch area",
+  "group": "vitals",
+  "tone": "mp"
+ },
+ {
+  "id": "exp",
+  "name": "EXP watch area",
+  "group": "vitals",
+  "tone": "exp"
+ },
+ {
+  "id": "map",
+  "name": "Map watch area",
+  "group": "map",
+  "tone": "map"
+ }
+]

@@ -22,62 +22,33 @@
   </header>
 <main id="watch-grid" data-settle-hold>
   <nav class="tabs" role="tablist" aria-label="Maple Watch" data-settle-keep>
-    <a href="#buffs" role="tab" id="tabWatch" aria-current="page" aria-selected="true" title="Reads only the picture you share of the game's top-right corner: no game files, nothing sent to the game. The sound repeats while a buff icon is gone.">Buffs</a>
-    <a href="#vitals" role="tab" id="tabVitals" aria-selected="false">Vitals</a>
+    <a href="#setup" role="tab" id="tabOverlay" aria-current="page" aria-selected="true" title="Watch areas: where the readers look on the game picture">Setup</a>
+    <a href="#alerts" role="tab" id="tabAlerts" aria-selected="false" title="Buff, HP, MP and EXP alerts">Alerts</a>
+    <a href="#vitals" role="tab" id="tabPanels" aria-selected="false" title="EXP, HP and MP bars, info panel, buffs row">Vitals</a>
+    <a href="#looks" role="tab" id="tabLooks" aria-selected="false" title="Templates, copy a style, import and export">Looks</a>
+    <a href="#preset" role="tab" id="tabWatch" aria-selected="false" title="Share the game window, the buff preset and each buff's picture. Reads only the picture you share: no game files, nothing sent to the game.">Profile</a>
+    <a href="#readers" role="tab" id="tabVitals" aria-selected="false" hidden>Readers</a>
     <a href="#sessions" role="tab" id="tabMap" aria-selected="false">Sessions</a>
   </nav>
   <section id="frameHost" class="ui-stack mw-host" aria-label="Game window preview" data-mount="frame-preview"></section>
+  <section id="overlayHost" class="ui-stack mw-host" aria-label="Overlay"></section>
   <section id="sessionsHost" class="ui-stack mw-host" hidden aria-label="Sessions"></section>
   <!-- Vitals: these hosts are flattened into the shared two-column grid (see the arrange option in br-core.mjs), so each card is a block like the Buffs cards -->
   <section id="vitalsHost" class="ui-stack mw-host mw-flat" hidden aria-label="HP, MP and EXP"></section>
-  <!-- order matters: the grid packs each block into the shorter column, so the tall cards come first and the parts card fills the gap (columns end within about 150 px at 1440 and 2560) -->
-  <section id="alertsHost" class="ui-stack mw-host mw-flat" hidden aria-label="HP and MP alerts"></section>
-  <section id="vitalsLayoutHost" class="ui-stack mw-host mw-flat" hidden aria-label="Alert layout for HP and MP"></section>
-  <section id="overlayPartsHost" class="ui-stack mw-host mw-flat" hidden aria-label="Overlay parts and parse rate"></section>
-  <section id="rulesHost" class="ui-stack mw-host mw-flat" hidden aria-label="Rules"></section>
+    <section id="rulesHost" class="ui-stack mw-host mw-flat" hidden aria-label="Rules"></section>
   <section id="hotkeysHost" class="ui-stack mw-host mw-flat" hidden aria-label="Shortcuts"></section>
   <section id="mapHost" class="ui-stack mw-host mw-flat" hidden aria-label="Map"></section>
 
-  <section class="tile-surface" id="cScreen" data-bento-def="1" aria-label="Screen" data-title="Screen" data-sub="Share the MapleStory window so Maple Watch can read it">
+  <!-- Moved into the tabs by script: cCapture into Setup (capture card), cSound into Sessions. #share stays for the wiring; the centred card and the chip click it. -->
+  <section id="cCapture" class="ui-stack" hidden aria-label="Capture">
     <div class="row">
-      <button id="share" class="primary" type="button">Share the MapleStory window</button>
+      <button id="share" class="primary" type="button" hidden>Share the MapleStory window</button>
       <button id="stop" type="button" disabled>Stop</button>
       <button id="popout" type="button" title="A small window with your buffs that stays on top of the game (Chrome 116 or newer)">Pop out</button>
       <a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the MWatch Windows app (start it once after installing so the link works)">Open MWatch</a>
       <span id="bwStat" class="note" role="status">MWatch: checking…</span>
     </div>
     <p class="note" id="shareNote">Pick the MapleStory window in the dialog. Choose "Window", not "Entire screen", if you can.</p>
-    <h3 class="small">Sound</h3>
-    <div class="form-grid">
-      <label class="field">Sound <select id="sound"></select></label>
-      <label class="field">Repeat the recast sound every (ms) <input id="repeatMs" type="number" min="250" max="10000" step="50"></label>
-      <label class="field">Pause between voice repeats (ms) <input id="voiceMs" type="number" min="0" max="20000" step="100"></label>
-      <label class="field">Repeat speed <input id="rangeMs" type="range" min="250" max="10000" step="50" aria-describedby="repeatOut"><output id="repeatOut" class="note"></output></label>
-    </div>
-    <div class="row"><button id="test" type="button">Test sound</button>
-      <button id="recMap" type="button" disabled title="Records the watched area for 30 s while you change maps a few times (with your buffs up): pictures, brightness and how well each buff matched, saved in the hub so the map-change check can be tuned">Record map changes (30 s)</button></div>
-    <details id="areaBox" open>
-      <summary>Watched area</summary>
-      <p class="note">Drag a box on the window below around where your buff icons appear (normally the top-right). Only that part is watched.</p>
-      <canvas id="full" width="480" height="270" class="full-canvas" aria-label="Whole shared window; drag to choose the watched area"></canvas>
-      <div class="form-grid">
-        <label class="field">Left % <input id="areaX" type="number" min="0" max="100" step="0.5"></label>
-        <label class="field">Top % <input id="areaY" type="number" min="0" max="100" step="0.5"></label>
-        <label class="field">Width % <input id="areaW" type="number" min="2" max="100" step="0.5"></label>
-        <label class="field">Height % <input id="areaH" type="number" min="2" max="100" step="0.5"></label>
-      </div>
-      <div class="row"><button type="button" id="areaReset">Top-right (default)</button></div>
-      <details><summary>Anchor and icon size</summary>
-        <div class="form-grid">
-          <label class="field">Anchor <select id="areaAnchor"><option value="tl">Top-left</option><option value="tr">Top-right</option><option value="bl">Bottom-left</option><option value="br">Bottom-right</option></select></label>
-          <label class="field">Width % from anchor <input id="anchorW" type="number" min="2" max="100" step="0.5"></label>
-          <label class="field">Height % from anchor <input id="anchorH" type="number" min="2" max="100" step="0.5"></label>
-          <label class="field" title="Measured from the icon's black outline when you learn a picture; set it by hand if needed">Icon size px <input id="iconPx" type="number" min="12" max="96" step="1"></label>
-        </div>
-      </details>
-      <p class="note">Keyboard: click the picture, then arrow keys move the area (Shift + arrows: size; Alt: 5x steps).
-        Tip: teach a new icon on a flat, single-colour background first; whatever changes in the area is then the whole icon.</p>
-    </details>
     <canvas id="preview" width="10" height="10" aria-label="Watched area of the window"></canvas>
     <div id="count" hidden></div>
     <div class="note perf" id="perf"></div>
@@ -94,6 +65,17 @@
         <li>A black or frozen picture: try Chrome's "Use graphics acceleration when available" the other way round, then relaunch Chrome.</li>
       </ul>
     </details>
+  </section>
+  <section id="cSound" class="ui-stack" hidden aria-label="Sound and map recording">
+    <h3 class="small">Sound</h3>
+    <div class="form-grid">
+      <label class="field">Sound <select id="sound"></select></label>
+      <label class="field">Repeat the recast sound every (ms) <input id="repeatMs" type="number" min="250" max="10000" step="50"></label>
+      <label class="field">Pause between voice repeats (ms) <input id="voiceMs" type="number" min="0" max="20000" step="100"></label>
+      <label class="field">Repeat speed <input id="rangeMs" type="range" min="250" max="10000" step="50" aria-describedby="repeatOut"><output id="repeatOut" class="note"></output></label>
+    </div>
+    <div class="row"><button id="test" type="button">Test sound</button>
+      <button id="recMap" type="button" disabled title="Records the watched area for 30 s while you change maps a few times (with your buffs up): pictures, brightness and how well each buff matched, saved in the hub so the map-change check can be tuned">Record map changes (30 s)</button></div>
   </section>
 
   <section class="tile-surface" id="cPreset" data-bento-def="1" aria-label="Preset">
@@ -112,7 +94,7 @@
     <div id="pskills"></div></div>
   </section>
 
-  <section class="tile-surface" id="cAdd" data-bento-def="1" aria-label="Add buffs">
+  <section class="tile-surface" id="cAdd" hidden data-bento-def="1" aria-label="Add buffs">
     <h2>Add buffs</h2>
     <p class="note" id="addNote">Only the buffs this character can use. A skill's length comes from its level in the skill build above.</p>
       <div class="row">
@@ -128,7 +110,7 @@
       <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
   </section>
 
-  <section class="tile-surface" id="cBuffs" data-bento-def="1" aria-label="Buffs">
+  <section class="tile-surface" id="cBuffs" hidden data-bento-def="1" aria-label="Buffs">
     <h2>Buffs in this preset</h2>
     <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
     <div id="slots"></div>
@@ -173,13 +155,6 @@
         <button type="button" id="rvDrop">Discard</button>
       </div>
     </dialog>
-  </section>
-  <section id="layoutHost" class="ui-stack mw-host mw-flat" aria-label="Buff alert layout"></section>
-  <section class="tile-surface" id="cDesign" data-bento-def="2" aria-label="Alert look">
-    <details id="designDet"><summary>Text, effects, parts and animation of the alerts</summary>
-      <p class="note">One look for every alert (buffs, HP and MP). Opens on demand.</p>
-      <iframe id="designFrame" title="Alert design: text, effects, parts and animation" class="design-frame"></iframe>
-    </details>
   </section>
 </main>
 </div>

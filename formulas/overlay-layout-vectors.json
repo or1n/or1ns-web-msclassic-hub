@@ -1,0 +1,1719 @@
+{
+ "note": "Shared by hub/web/js/aura-layout-vectors.test.mjs (JS) and MWatch.Tests (C#). Generated from the JS functions; aura = the STORED v3 shape. Boxes are [x, y, w, h] in px at area; tolerance 0.01. anchors: shared/js/anchor-box.mjs vs Core/AnchorBox.cs, bounds 1920x1080.",
+ "area": {
+  "w": 1920,
+  "h": 1080
+ },
+ "bounds": {
+  "w": 1920,
+  "h": 1080
+ },
+ "cases": [
+  {
+   "name": "icon centred on the anchor (middle-center)",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 10,
+      "h": "auto"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     906,
+     486,
+     108,
+     108
+    ],
+    "key": null,
+    "text": null,
+    "bar": null,
+    "bounds": [
+     906,
+     486,
+     108,
+     108
+    ]
+   }
+  },
+  {
+   "name": "top-right anchor with offset",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 5,
+      "h": "auto"
+     }
+    ],
+    "layout": {
+     "anchor": "top-right",
+     "dx": -2,
+     "dy": 5,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     1881.6,
+     54
+    ],
+    "icon": [
+     1854.6,
+     27,
+     54,
+     54
+    ],
+    "key": null,
+    "text": null,
+    "bar": null,
+    "bounds": [
+     1854.6,
+     27,
+     54,
+     54
+    ]
+   }
+  },
+  {
+   "name": "key at across/down percent of the icon",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 10,
+      "h": "auto"
+     },
+     {
+      "type": "key",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 50,
+      "down": -100,
+      "dx": 10,
+      "dy": 0,
+      "w": 50,
+      "h": 50
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     906,
+     486,
+     108,
+     108
+    ],
+    "key": [
+     997.8,
+     405,
+     54,
+     54
+    ],
+    "text": null,
+    "bar": null,
+    "bounds": [
+     906,
+     405,
+     145.8,
+     189
+    ]
+   }
+  },
+  {
+   "name": "text filled and measured",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 10,
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 100,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "Recast {buff} {key}"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 3,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "values": {
+    "buff": "Booster",
+    "key": "F"
+   },
+   "measure": 200,
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     906,
+     486,
+     108,
+     108
+    ],
+    "key": null,
+    "text": {
+     "box": [
+      968,
+      520.56,
+      200,
+      38.88
+     ],
+     "px": 32.4,
+     "str": "Recast Booster F"
+    },
+    "bar": null,
+    "bounds": [
+     906,
+     486,
+     262,
+     108
+    ]
+   }
+  },
+  {
+   "name": "text anchored to the aura frame",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 50,
+      "down": 50,
+      "dx": 0,
+      "dy": 0,
+      "w": 20,
+      "h": "auto",
+      "text": "x"
+     }
+    ],
+    "layout": {
+     "anchor": "top-left",
+     "dx": 0,
+     "dy": 0,
+     "w": 10,
+     "h": 10,
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     0,
+     0
+    ],
+    "icon": null,
+    "key": null,
+    "text": {
+     "box": [
+      91.14,
+      34.8,
+      9.72,
+      38.4
+     ],
+     "px": 32,
+     "str": "x"
+    },
+    "bar": null,
+    "bounds": [
+     91.14,
+     34.8,
+     9.72,
+     38.4
+    ]
+   }
+  },
+  {
+   "name": "text switched off, key part off",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 10,
+      "h": "auto"
+     },
+     {
+      "type": "key",
+      "on": false,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": false,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "x"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     906,
+     486,
+     108,
+     108
+    ],
+    "key": null,
+    "text": null,
+    "bar": null,
+    "bounds": [
+     906,
+     486,
+     108,
+     108
+    ]
+   }
+  },
+  {
+   "name": "no text part",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     937.86,
+     517.86,
+     44.28,
+     44.28
+    ],
+    "key": null,
+    "text": null,
+    "bar": null,
+    "bounds": [
+     937.86,
+     517.86,
+     44.28,
+     44.28
+    ]
+   }
+  },
+  {
+   "name": "bad numbers clamp",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 500,
+      "h": "auto"
+     },
+     {
+      "type": "key",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 1000000000,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": -5,
+      "h": "auto"
+     }
+    ],
+    "layout": {
+     "anchor": "bogus",
+     "dx": "x",
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 99,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     0,
+     0
+    ],
+    "icon": [
+     -324,
+     -324,
+     648,
+     648
+    ],
+    "key": [
+     3237,
+     -194.4,
+     6,
+     388.8
+    ],
+    "text": null,
+    "bar": null,
+    "bounds": [
+     -324,
+     -324,
+     3567,
+     648
+    ]
+   }
+  },
+  {
+   "name": "bar with defaults and with numbers",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "bar",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "stat": "hp"
+     },
+     {
+      "type": "bar",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 200,
+      "dx": 0,
+      "dy": 0,
+      "w": 20,
+      "h": 3,
+      "stat": "mp"
+     }
+    ],
+    "layout": {
+     "anchor": "bottom-center",
+     "dx": 0,
+     "dy": -3,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 32,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "expect": {
+    "anchor": [
+     960,
+     1047.6
+    ],
+    "icon": null,
+    "key": null,
+    "text": null,
+    "bar": [
+     844.8,
+     1038.96,
+     230.4,
+     17.28
+    ],
+    "bounds": [
+     844.8,
+     1038.96,
+     230.4,
+     17.28
+    ]
+   }
+  },
+  {
+   "name": "stored buff alert, guessed text width",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     },
+     {
+      "type": "key",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 110,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 150,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "{buff}"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0.5,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 4.75,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "bob",
+     "speed": 1
+    }
+   },
+   "values": {
+    "buff": "Haste"
+   },
+   "expect": {
+    "anchor": [
+     960,
+     545.4
+    ],
+    "icon": [
+     923.82,
+     509.22,
+     72.36,
+     72.36
+    ],
+    "key": [
+     938.292,
+     603.288,
+     43.416,
+     43.416
+    ],
+    "text": {
+     "box": [
+      889.463,
+      623.16,
+      141.075,
+      61.56
+     ],
+     "px": 51.3,
+     "str": "Haste"
+    },
+    "bar": null,
+    "bounds": [
+     889.463,
+     509.22,
+     141.075,
+     175.5
+    ]
+   }
+  },
+  {
+   "name": "text size in px at the design height",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "Map: {map}"
+     }
+    ],
+    "layout": {
+     "anchor": "top-left",
+     "dx": 3,
+     "dy": 3,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 54,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "values": {
+    "map": "Henesys"
+   },
+   "measure": 120,
+   "expect": {
+    "anchor": [
+     57.6,
+     32.4
+    ],
+    "icon": null,
+    "key": null,
+    "text": {
+     "box": [
+      -2.4,
+      0,
+      120,
+      64.8
+     ],
+     "px": 54,
+     "str": "Map: Henesys"
+    },
+    "bar": null,
+    "bounds": [
+     -2.4,
+     0,
+     120,
+     64.8
+    ]
+   }
+  },
+  {
+   "name": "frame size with bottom-right anchor",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": 6,
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "aura",
+      "across": -40,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "{hp}"
+     }
+    ],
+    "layout": {
+     "anchor": "bottom-right",
+     "dx": -1,
+     "dy": -1,
+     "w": 20,
+     "h": 8,
+     "scale": 2,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 3,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "values": {
+    "hp": "100"
+   },
+   "measure": 90,
+   "expect": {
+    "anchor": [
+     1900.8,
+     1069.2
+    ],
+    "icon": [
+     1836,
+     1004.4,
+     129.6,
+     129.6
+    ],
+    "key": null,
+    "text": {
+     "box": [
+      1702.2,
+      1030.32,
+      90,
+      77.76
+     ],
+     "px": 64.8,
+     "str": "100"
+    },
+    "bar": null,
+    "bounds": [
+     1702.2,
+     1004.4,
+     263.4,
+     129.6
+    ]
+   }
+  },
+  {
+   "name": "text size 4 percent at 1080 high",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 150,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "{buff}"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 4,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "values": {
+    "buff": "Haste"
+   },
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     929.76,
+     509.76,
+     60.48,
+     60.48
+    ],
+    "key": null,
+    "text": {
+     "box": [
+      900.6,
+      604.8,
+      118.8,
+      51.84
+     ],
+     "px": 43.2,
+     "str": "Haste"
+    },
+    "bar": null,
+    "bounds": [
+     900.6,
+     509.76,
+     118.8,
+     146.88
+    ]
+   }
+  },
+  {
+   "name": "text size 4 percent at 2160 high",
+   "area": {
+    "w": 3840,
+    "h": 2160
+   },
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 150,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "{buff}"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 4,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "values": {
+    "buff": "Haste"
+   },
+   "expect": {
+    "anchor": [
+     1920,
+     1080
+    ],
+    "icon": [
+     1859.52,
+     1019.52,
+     120.96,
+     120.96
+    ],
+    "key": null,
+    "text": {
+     "box": [
+      1801.2,
+      1209.6,
+      237.6,
+      103.68
+     ],
+     "px": 86.4,
+     "str": "Haste"
+    },
+    "bar": null,
+    "bounds": [
+     1801.2,
+     1019.52,
+     237.6,
+     293.76
+    ]
+   }
+  },
+  {
+   "name": "legacy size above 30 is divided by 10.8",
+   "aura": {
+    "id": "t",
+    "name": "t",
+    "on": true,
+    "kind": "buff",
+    "trigger": {
+     "source": "buff",
+     "when": "ends",
+     "buffId": "any"
+    },
+    "conditions": [],
+    "holdMs": 0,
+    "display": [
+     {
+      "type": "icon",
+      "on": true,
+      "anchorTo": "aura",
+      "across": 0,
+      "down": 0,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto"
+     },
+     {
+      "type": "text",
+      "on": true,
+      "anchorTo": "icon",
+      "across": 0,
+      "down": 150,
+      "dx": 0,
+      "dy": 0,
+      "w": "auto",
+      "h": "auto",
+      "text": "{buff}"
+     }
+    ],
+    "layout": {
+     "anchor": "middle-center",
+     "dx": 0,
+     "dy": 0,
+     "w": "auto",
+     "h": "auto",
+     "scale": 1,
+     "flow": "row",
+     "gap": 1,
+     "rows": 1
+    },
+    "effects": {
+     "font": "system",
+     "weight": 700,
+     "italic": false,
+     "size": 54,
+     "color": "#ffffff",
+     "opacity": 1,
+     "effect": "outline",
+     "effectColor": "#000000",
+     "effectW": 2,
+     "anim": "none",
+     "speed": 1
+    }
+   },
+   "values": {
+    "buff": "Haste"
+   },
+   "expect": {
+    "anchor": [
+     960,
+     540
+    ],
+    "icon": [
+     922.2,
+     502.2,
+     75.6,
+     75.6
+    ],
+    "key": null,
+    "text": {
+     "box": [
+      885.75,
+      621,
+      148.5,
+      64.8
+     ],
+     "px": 54,
+     "str": "Haste"
+    },
+    "bar": null,
+    "bounds": [
+     885.75,
+     502.2,
+     148.5,
+     183.6
+    ]
+   }
+  }
+ ],
+ "anchors": [
+  {
+   "anchor": "top-left",
+   "box": [
+    100,
+    50,
+    400,
+    200
+   ],
+   "point": [
+    100,
+    50
+   ],
+   "offset": [
+    5.208,
+    4.63
+   ],
+   "fromOffset": {
+    "args": [
+     2,
+     -3,
+     300,
+     120
+    ],
+    "box": [
+     38.4,
+     -32.4,
+     300,
+     120
+    ]
+   },
+   "resize": {
+    "args": [
+     900,
+     40,
+     20
+    ],
+    "box": [
+     100,
+     50,
+     900,
+     40
+    ]
+   },
+   "resizeBig": {
+    "args": [
+     5000,
+     5000,
+     20
+    ],
+    "box": [
+     100,
+     50,
+     1820,
+     1030
+    ]
+   },
+   "move": {
+    "args": [
+     1900,
+     1070
+    ],
+    "box": [
+     1520,
+     880,
+     400,
+     200
+    ]
+   }
+  },
+  {
+   "anchor": "top-right",
+   "box": [
+    100,
+    50,
+    400,
+    200
+   ],
+   "point": [
+    500,
+    50
+   ],
+   "offset": [
+    -73.958,
+    4.63
+   ],
+   "fromOffset": {
+    "args": [
+     2,
+     -3,
+     300,
+     120
+    ],
+    "box": [
+     1658.4,
+     -32.4,
+     300,
+     120
+    ]
+   },
+   "resize": {
+    "args": [
+     900,
+     40,
+     20
+    ],
+    "box": [
+     0,
+     50,
+     500,
+     40
+    ]
+   },
+   "resizeBig": {
+    "args": [
+     5000,
+     5000,
+     20
+    ],
+    "box": [
+     0,
+     50,
+     500,
+     1030
+    ]
+   },
+   "move": {
+    "args": [
+     1900,
+     1070
+    ],
+    "box": [
+     1500,
+     880,
+     400,
+     200
+    ]
+   }
+  },
+  {
+   "anchor": "center",
+   "box": [
+    100,
+    50,
+    400,
+    200
+   ],
+   "point": [
+    300,
+    150
+   ],
+   "offset": [
+    -34.375,
+    -36.111
+   ],
+   "fromOffset": {
+    "args": [
+     2,
+     -3,
+     300,
+     120
+    ],
+    "box": [
+     848.4,
+     447.6,
+     300,
+     120
+    ]
+   },
+   "resize": {
+    "args": [
+     900,
+     40,
+     20
+    ],
+    "box": [
+     0,
+     130,
+     600,
+     40
+    ]
+   },
+   "resizeBig": {
+    "args": [
+     5000,
+     5000,
+     20
+    ],
+    "box": [
+     0,
+     0,
+     600,
+     300
+    ]
+   },
+   "move": {
+    "args": [
+     1900,
+     1070
+    ],
+    "box": [
+     1520,
+     880,
+     400,
+     200
+    ]
+   }
+  },
+  {
+   "anchor": "bottom-center",
+   "box": [
+    100,
+    50,
+    400,
+    200
+   ],
+   "point": [
+    300,
+    250
+   ],
+   "offset": [
+    -34.375,
+    -76.852
+   ],
+   "fromOffset": {
+    "args": [
+     2,
+     -3,
+     300,
+     120
+    ],
+    "box": [
+     848.4,
+     927.6,
+     300,
+     120
+    ]
+   },
+   "resize": {
+    "args": [
+     900,
+     40,
+     20
+    ],
+    "box": [
+     0,
+     210,
+     600,
+     40
+    ]
+   },
+   "resizeBig": {
+    "args": [
+     5000,
+     5000,
+     20
+    ],
+    "box": [
+     0,
+     0,
+     600,
+     250
+    ]
+   },
+   "move": {
+    "args": [
+     1900,
+     1070
+    ],
+    "box": [
+     1520,
+     870,
+     400,
+     200
+    ]
+   }
+  },
+  {
+   "anchor": "bottom-right",
+   "box": [
+    100,
+    50,
+    400,
+    200
+   ],
+   "point": [
+    500,
+    250
+   ],
+   "offset": [
+    -73.958,
+    -76.852
+   ],
+   "fromOffset": {
+    "args": [
+     2,
+     -3,
+     300,
+     120
+    ],
+    "box": [
+     1658.4,
+     927.6,
+     300,
+     120
+    ]
+   },
+   "resize": {
+    "args": [
+     900,
+     40,
+     20
+    ],
+    "box": [
+     0,
+     210,
+     500,
+     40
+    ]
+   },
+   "resizeBig": {
+    "args": [
+     5000,
+     5000,
+     20
+    ],
+    "box": [
+     0,
+     0,
+     500,
+     250
+    ]
+   },
+   "move": {
+    "args": [
+     1900,
+     1070
+    ],
+    "box": [
+     1500,
+     870,
+     400,
+     200
+    ]
+   }
+  }
+ ]
+}

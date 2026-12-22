@@ -29,6 +29,7 @@ export function setArea(a) {
   AREA = { x: c(a.x), y: c(a.y), w: Math.max(.02, Math.min(1 - c(a.x), a.w)), h: Math.max(.02, Math.min(1 - c(a.y), a.h)) };
   try { localStorage.setItem(AREA_KEY, JSON.stringify(AREA)); } catch {}
   for (const k of ["areaX", "areaY", "areaW", "areaH"]) { const el = document.getElementById(k); if (el) /** @type {any} */ (el).value = Math.round(AREA[{ areaX: "x", areaY: "y", areaW: "w", areaH: "h" }[k]] * 1000) / 10; }
+  for (const [k, v] of [["anchorW", AREA.w], ["anchorH", AREA.h]]) { const el = document.getElementById(k); if (el) /** @type {any} */ (el).value = Math.round(v * 1000) / 10; }
   if (typeof pos !== "undefined") { set_pos({}); }   // icons are searched again inside the new area
   drawFull();
 }

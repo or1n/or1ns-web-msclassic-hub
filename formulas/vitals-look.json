@@ -1,0 +1,23 @@
+{
+  "note": "Options of the vitals bar look (element.look.*). Sizes are whole-number multiples of the game's own pixel size (label 13 px, value font 7 px, gauge 16 px, gap in game px). Presets are full option sets; picking one writes all its fields and sets preset to its id, editing a field sets preset to custom.",
+  "defaults": { "preset": "game", "frame": true, "outline": true, "gradient": "panel", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
+  "enums": {
+    "preset": ["game", "compact", "minimal", "top-strip", "outline-only", "custom"],
+    "gradient": ["off", "panel", "top"],
+    "labelPos": ["inside", "above", "left", "hidden"],
+    "valuePos": ["inside", "above", "right", "hidden"],
+    "percentPos": ["inside", "top", "beside", "hidden"]
+  },
+  "ranges": { "labelSize": [1, 3], "valueSize": [1, 3], "barHeight": [1, 3], "gap": [0, 8] },
+  "labels": {
+    "preset": { "game": "MapleStory (game look)", "compact": "Compact", "minimal": "Minimal", "top-strip": "Top strip", "outline-only": "Outline only", "custom": "Custom" },
+    "frame": "Frame", "outline": "Outline", "gradient": "Dark gradient", "labelPos": "Label (HP / MP / EXP)", "valuePos": "Value ([cur/max])", "percentPos": "Percent", "labelSize": "Label size", "valueSize": "Value size", "barHeight": "Bar height", "gap": "Gap", "stripes": "Stripes every 10 %"
+  },
+  "presets": {
+    "game": { "frame": true, "outline": true, "gradient": "panel", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
+    "compact": { "frame": false, "outline": false, "gradient": "panel", "labelPos": "inside", "valuePos": "inside", "percentPos": "inside", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
+    "minimal": { "frame": false, "outline": false, "gradient": "off", "labelPos": "hidden", "valuePos": "hidden", "percentPos": "inside", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": false },
+    "top-strip": { "frame": false, "outline": false, "gradient": "top", "labelPos": "left", "valuePos": "right", "percentPos": "top", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 2, "stripes": false },
+    "outline-only": { "frame": false, "outline": true, "gradient": "off", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true }
+  }
+}

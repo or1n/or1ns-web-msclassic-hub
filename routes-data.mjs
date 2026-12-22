@@ -5,7 +5,8 @@ import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList, fileMesoWatchRecent, putLiveListings } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
-import { normalizeOverlay, mergeOverlay } from "./formulas/overlay-config.mjs";
+import { sanitizeMap, sanitizeSession } from "./formulas/vitals-push.mjs";
+import { overlayGet, overlayBody, overlayPost } from "./routes-overlay.mjs";
 import { readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
@@ -52,14 +53,8 @@ export const dataRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
   .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } })
-  .add({ method: "GET", path: "/api/overlay", summary: "The one overlay config: { design (shared by buff and HP/MP alerts), parts, parseFps 1 to 10, legacy? }. Old files with hpmpDesign are read as the one design.", handler: async (req, res, c) => c.send(req, res, 200, normalizeOverlay(await json(join(c.DATA, "overlay.json"), null))) })
-  .add({ method: "POST", path: "/api/overlay", summary: "Save the overlay config: any of { design, parts: { buffs: { on } }, parseFps (1 to 10) }; the old { hpmpDesign } post is read as design. MWatch uses it at once.", limit: 256 * 1024, body: (/** @type {any} */ v) => (v && typeof v === "object" && ((v.design && typeof v.design === "object") || (v.hpmpDesign && typeof v.hpmpDesign === "object") || (v.parts && typeof v.parts === "object") || "parseFps" in v) ? { ok: true, value: v } : { ok: false, error: "design, parts or parseFps required" }), handler: async (req, res, c) => {
-    const body = /** @type {any} */ (c.body), next = mergeOverlay(await json(join(c.DATA, "overlay.json"), null), body);
-    await writeFile(join(c.DATA, "overlay.json"), JSON.stringify(next, null, 1));
-    if (body.design || body.hpmpDesign) broadcast("app", "design", next.design);
-    broadcast("app", "overlayconfig", { parts: next.parts, parseFps: next.parseFps });
-    c.send(req, res, 200, { ok: true, parseFps: next.parseFps, parts: next.parts });
-  } })
+  .add({ method: "GET", path: "/api/overlay", summary: "The overlay document v4 { v, rev, parseFps, screen, watch.areas (Buff/Vitals/HP/MP/EXP/Map watch area), groups, elements (alert | panel, max 64), design, parts, legacy? }; ?v=3 gives the v3 aura shape and ?v=2 the old { design, parts, parseFps } for older MWatch builds. 422 when the file is newer than this program.", handler: overlayGet })
+  .add({ method: "POST", path: "/api/overlay", summary: "Save the overlay: a v4 document whose rev equals the stored rev (409 with the stored document if stale, 400 for unknown keys or caps, 413 over 256 KiB), a v3 body from an older page (migrated to v4, same rev rule), or an old body { design, parts, parseFps }.", limit: 256 * 1024, body: overlayBody, handler: overlayPost(broadcast) })
   .add({ method: "POST", path: "/api/skills", summary: "File the skill catalog from meowdb: { skills: [...] } (up to 2000).", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.skills) && v.skills.length ? { ok: true, value: v } : { ok: false, error: "skills (a list) required" }), handler: async (req, res, c) => {
     const body = /** @type {any} */ (c.body);
     const skills = body.skills.slice(0, 2000).map((x) => ({ name: String(x.name || "").slice(0, 80), job: String(x.job || "").slice(0, 40), rank: String(x.rank || "").slice(0, 20), max_level: Number(x.max_level) || null, cooldown: x.cooldown ? String(x.cooldown).slice(0, 40) : null, duration: x.duration ? String(x.duration).slice(0, 60) : null, description: String(x.description || "").slice(0, 600), prerequisite: x.prerequisite ? String(x.prerequisite).slice(0, 200) : null, icon_url: x.icon_url ? String(x.icon_url).slice(0, 300) : null, source_url: x.source_url ? String(x.source_url).slice(0, 200) : null, source: "meowdb.com" }));
@@ -285,7 +280,8 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
       const page = String(body?.page ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 16);
       if (!body?.sharing && vitalsState.sharing && vitalsState.page && vitalsState.page !== page && Date.now() - vitalsState.at < 5000) return send(req, res, 200, { ok: true, ignored: "another page is sharing" });
       vitalsState = { at: Date.now(), page, sharing: !!body?.sharing, hp: bar(body?.hp), mp: bar(body?.mp), exp: e && n(e.cur) != null ? { cur: n(e.cur), pct: n(e.pct, 100) } : null, level: n(body?.level, 300),
-        stats: { gained: n(st.gained), lost: n(st.lost), perHour: n(st.perHour), perHourSession: n(st.perHourSession), remaining: n(st.remaining), etaMs: n(st.etaMs, 1e12), levelSize: n(st.levelSize), levelUps: n(st.levelUps, 1e4), elapsedMs: n(st.elapsedMs, 1e12) } };
+        stats: { gained: n(st.gained), lost: n(st.lost), perHour: n(st.perHour), perHourSession: n(st.perHourSession), remaining: n(st.remaining), etaMs: n(st.etaMs, 1e12), levelSize: n(st.levelSize), levelUps: n(st.levelUps, 1e4), elapsedMs: n(st.elapsedMs, 1e12) },
+        map: sanitizeMap(body?.map), session: sanitizeSession(body?.session) };
       broadcast("app", "vitals", { ...vitalsState, age: 0 });   // MWatch draws it at once, no polling
       return send(req, res, 200, { ok: true });
     }
