@@ -2,6 +2,8 @@
 //   game  the game's own HP / MP / EXP gauge pictures (hub extract data/sprites/hud/gauge), nearest-neighbour, whole-number scale
 //   maple the shared Maple UI look (shared/design maple tokens: dark groove, tan line) with a flat fill
 //   plain a simple gauge.  MWatch/Services/Aura/AuraRender.cs (Bar) follows the same steps.
+import { drawPixels, drawSprite, fillSnapped } from "./overlay-pixel.mjs";
+
 const GAUGE = "/data/sprites/hud/gauge/", KINDS = ["hp", "mp", "exp"];
 const FILL = { hp: "#e2483f", mp: "#3f7fe2", exp: "#e2c13f" };
 const PICS = typeof Image === "function" ? Object.fromEntries(KINDS.flatMap((k) => ["frame", "fill"].map((n) => [`${n}-${k}`, Object.assign(new Image(), { src: `${GAUGE}${n}-${k}.png` })]))) : {};
@@ -22,7 +24,7 @@ export const panelReady = () => ready(PANEL);
 export const gameReady = (stat) => ready(PANEL) && ready(LABEL[stat]) && ready(FONT?.img) && ready(PICS[`frame-${stat}`]) && ready(PICS[`fill-${stat}`]);
 
 /** The frame is 16 px tall with 4 px edges (3 slices), the fill is 14 px tall cut at the percentage; scale = whole number that fits the box height. */
-export const PANEL_STOPS = ["#484848", "#1b1b1b", "#000000"];
+export const PANEL_STOPS = ["#53585c", "#383c3f", "#232628"];
 /** The white-grey of the game's own bottom bar (colours sampled from UI/StatusBar/backgrnd.png) and the dark inks that stay readable on it. MWatch uses the same. */
 export const WHITE = { stops: ["#d8e0e4", "#eaf1f5", "#eaf1f5", "#dee6ec"], rim: "#ffffff", outline: "#6b7275", rowLine: "#b5c2cb", label: "#2a3138", head: "#2a3138", value: "#1d4e89", percent: "#2a3138", shadow: "#ffffff" };
 /** A top-to-bottom gradient over rect r (evenly spaced colours); the first colour on a canvas that has no gradients. */
@@ -57,20 +59,34 @@ function tinted(color) {
 /** Text in the game's bitmap font, left aligned at x, glyph pixels scaled by the whole number k. Returns the width drawn. */
 export function drawNums(ctx, text, x, y, k, color = "#b4dc3c") {
   const src = tinted(color); let x0 = x;
-  for (const c of text) { const g = FONT.by.get(c); if (!g) continue; ctx.drawImage(src, g.atlasX, 0, g.w, g.h, x0, y + (g.oy || 0) * k, g.w * k, g.h * k); x0 += g.w * k; }
+  for (const c of text) { const g = FONT.by.get(c); if (!g) continue; drawPixels(ctx, src, g.atlasX, 0, g.w, g.h, x0, y + (g.oy || 0) * k, g.w * k, g.h * k); x0 += g.w * k; }
   return x0 - x;
 }
 /** Game bar metrics for a layout box of height h: k = whole-number sprite scale, pad = the panel margin kept INSIDE the box (2 sprite px), so the panel never leaves the box or the screen. The content is 34 k tall: pad, 13 k label row, 1 k gap, 16 k gauge, pad. Same maths as AuraRender.GameBar. */
 export const gameBarMetrics = (h) => { const k = Math.max(1, Math.round(h / 34)); return { k, pad: 2 * k }; };
-/** The gauge alone at (gx, y): gauge width gw, whole-number scale s: trough, fill cut at f, a stripe every 10 percent over the fill (optional), the 3-slice frame on top. Height 16 s. */
-export function drawGauge(ctx, gx, y, gw, s, stat, f, stripes = true) {
+/** The 10 % marks over the gauge (x, y = its top-left): none | soft | line | notch | tick (over the filled part) | blocks (the whole gauge). docs/OVERLAY-LOOK.md. */
+export function drawStripes(ctx, gx, y, inner, s, filled, style) {
+  const kind = style === true ? "soft" : style; if (!kind || kind === "none") return;
+  const mark = (colour, x, dy, w, h) => { ctx.fillStyle = colour; fillSnapped(ctx, x, y + dy * s, w * s, h * s); };
+  for (let n = 1; n < 10; n++) {
+    const sx = gx + s + (inner * n) / 10;
+    if (kind === "blocks") { mark("#0e101a", sx - s, 1, 2, 14); continue; }
+    if (sx - gx - s > filled) break;
+    if (kind === "line") mark("rgba(0,0,0,0.45)", sx, 1, 1, 14);
+    else if (kind === "notch") { mark("rgba(0,0,0,0.6)", sx, 1, 1, 4); mark("rgba(0,0,0,0.6)", sx, 11, 1, 4); }
+    else if (kind === "tick") mark("rgba(255,255,255,0.55)", sx, 11, 1, 4);
+    else { mark("rgba(0,0,0,0.12)", sx, 1, 1, 14); mark("rgba(255,255,255,0.07)", sx + s, 1, 1, 14); }
+  }
+}
+/** The gauge alone at (gx, y): gauge width gw, scale s: trough, fill cut at f, the 10 % marks (stripes style), the 3-slice frame on top. Height 16 s. */
+export function drawGauge(ctx, gx, y, gw, s, stat, f, stripes = "soft") {
   const fr = PICS[`frame-${stat}`], fl = PICS[`fill-${stat}`], fh = 16 * s, e = 4 * s, fw = fr.naturalWidth, inner = Math.max(0, gw - 2 * s), pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = "#0e101a"; ctx.fillRect(gx + s, y + s, inner, 14 * s);   // solid base under the game's trough picture
-  if (ready(BACK)) ctx.drawImage(BACK, 0, 1, 1, 14, gx + s, y + s, inner, 14 * s);
-  const srcW = Math.round(fl.naturalWidth * f), dstW = Math.round(inner * f);
-  if (srcW > 0 && dstW > 0) ctx.drawImage(fl, 0, 0, srcW, fl.naturalHeight, gx + s, y + s, dstW, 14 * s);
-  if (stripes) for (let n = 1; n < 10; n++) { const sx = gx + s + Math.round(inner * n / 10); if (sx - gx - s > dstW) break; ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.fillRect(sx, y + s, s, 14 * s); ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.fillRect(sx + s, y + s, s, 14 * s); }
-  ctx.drawImage(fr, 0, 0, 4, 16, gx, y, e, fh); ctx.drawImage(fr, 4, 0, fw - 8, 16, gx + e, y, Math.max(0, gw - 2 * e), fh); ctx.drawImage(fr, fw - 4, 0, 4, 16, gx + gw - e, y, e, fh);
+  ctx.fillStyle = "#0e101a"; fillSnapped(ctx, gx + s, y + s, inner, 14 * s);   // solid base under the game's trough picture
+  if (ready(BACK)) drawPixels(ctx, BACK, 0, 1, 1, 14, gx + s, y + s, inner, 14 * s);
+  const srcW = Math.round(fl.naturalWidth * f), dstW = inner * f;
+  if (srcW > 0 && dstW > 0) drawPixels(ctx, fl, 0, 0, srcW, fl.naturalHeight, gx + s, y + s, dstW, 14 * s);
+  drawStripes(ctx, gx, y, inner, s, dstW, stripes);
+  drawPixels(ctx, fr, 0, 0, 4, 16, gx, y, e, fh); drawPixels(ctx, fr, 4, 0, fw - 8, 16, gx + e, y, Math.max(0, gw - 2 * e), fh); drawPixels(ctx, fr, fw - 4, 0, 4, 16, gx + gw - e, y, e, fh);
   ctx.imageSmoothingEnabled = pv;
 }
 /** Width in px of text in the bitmap font at scale k. */
@@ -85,7 +101,7 @@ export const labelImage = (stat) => (ready(LABEL[stat]) ? LABEL[stat] : null);
 /** One gauge block as the game lays it out: the word with its small value on top (13 k), the gauge below. */
 export function drawGaugeBlock(ctx, gx, top, gw, k, stat, f, text) {
   const lb = LABEL[stat], pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(lb, gx, top, lb.naturalWidth * k, lb.naturalHeight * k);
+  drawSprite(ctx, lb, gx, top, lb.naturalWidth * k, lb.naturalHeight * k);
   if (text) drawValue(ctx, text, gx + (lb.naturalWidth + 2) * k, top + 5 * k, k);
   ctx.imageSmoothingEnabled = pv; drawGauge(ctx, gx, top + 14 * k, gw, k, stat, f);
 }

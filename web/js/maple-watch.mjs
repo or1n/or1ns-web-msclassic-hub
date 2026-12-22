@@ -1,6 +1,7 @@
 // Maple Watch: one page for the buff reader, the HP / MP / EXP reader, the rules and the map clock.
 // ONE screen share (the Buffs reader owns the picker, the others read a copy: watch-bus.mjs) and ONE settings record per profile
 // (formulas/watch-settings.mjs, saved under msclassic.maplewatch.v1.<profile>; central-store.mjs syncs it to the hub).
+import "/shared/js/dry.mjs";   // first: ?dry saves nothing (storage and every POST)
 import "/hub/js/buff-reader.mjs";
 import { html, draw, nothing } from "/shared/js/view.mjs";
 import { cached } from "/shared/js/data-cache.mjs";

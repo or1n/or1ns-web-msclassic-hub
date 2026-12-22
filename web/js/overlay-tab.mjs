@@ -49,7 +49,19 @@ export function mountOverlayTab(root, deps) {
     const panels = d.elements.filter((e) => e.kind === "panel").length;
     if (panels > 1) { store.mutate("Merge panels", (x) => { Object.assign(x, mergePanels(x)); }); toast("Your separate panels are now one Vitals panel. Undo brings them back.", { tone: "info", action: { label: "Undo", run: () => store.undo() } }); }
     if (need.length || whole) { store.mutate("Import settings", (x) => { for (const k of need) { const e = addFromTemplate(x, k === "hp" ? "hp-low" : "mp-low"); if (e) e.trigger.pct = hpmp.config()[k].below; } if (whole) Object.assign(x.watch.areas.buff, { x: r1(A.x * 100), y: r1(A.y * 100), w: r1(A.w * 100), h: r1(A.h * 100), mode: "pinned" }); }); store.history.reset(); }
+    onePanel();
     ui.sel ||= store.doc.elements.find((e) => e.kind === "alert")?.id ?? null;
+  }
+  /** The Vitals tab edits exactly one panel: made (showing nothing) when there is none, and placed by itself. */
+  function onePanel() {
+    const d = store.doc, p = d.elements.find((e) => e.kind === "panel"), g = p && d.groups.find((x) => x.id === p.group);
+    if (p && g?.mode !== "merged") return;
+    store.mutate("Vitals panel", (x) => {
+      let e = x.elements.find((q) => q.kind === "panel");
+      if (!e) { e = addFromTemplate(x, "vitals"); if (!e) return; e.on = false; for (const k of Object.keys(e.show)) e.show[k] = false; }
+      const group = x.groups.find((q) => q.id === e.group); if (group?.mode === "merged") { e.place = { ...group.place }; group.mode = "individual"; }
+    });
+    store.history.reset();
   }
   function show(id = tab) { tab = OVERLAY_TABS.includes(id) ? id : "setup"; tickBars(); redraw(); tabs[tab].show?.(); }
   function paint() {

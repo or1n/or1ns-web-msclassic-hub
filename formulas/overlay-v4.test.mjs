@@ -86,7 +86,7 @@ test("panel look: validated by normalizeLook, absent or invalid = game look, pre
   const p = (look) => normalizeV4({ elements: [{ id: "p", kind: "panel", content: "bars", look }] }).elements[0].look;
   assert.equal(p(undefined).preset, "game"); assert.equal(p(undefined).frame, true); assert.equal(p("junk").preset, "game"); assert.equal(p({ preset: "nope", gradient: "x" }).gradient, "panel");
   const m = p({ preset: "minimal" }); assert.equal(m.preset, "minimal"); assert.equal(m.frame, false);
-  assert.equal(p({ preset: "custom", labelPos: "inside", gap: 99 }).labelPos, "inside"); assert.ok(p({ gap: 99 }).gap <= 8);
+  assert.equal(p({ preset: "custom", labelPos: "inside", gap: 99 }).labelPos, "inside-left"); assert.ok(p({ gap: 99 }).gap <= 8);
   assert.equal(normalizeV4({ elements: [{ id: "a", kind: "alert", look: { preset: "compact" } }] }).elements[0].look, undefined);
   const b = normalizeV4({ elements: [{ id: "p", kind: "panel", parts: { bar: { stat: "hp", look: { preset: "compact" } } } }] }).elements[0].parts.bar;
   assert.equal(b.look.preset, "compact"); assert.equal(b.style, "game");

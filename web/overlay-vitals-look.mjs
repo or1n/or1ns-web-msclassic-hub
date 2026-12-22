@@ -1,8 +1,10 @@
 // Draws one vitals bar block (HP / MP / EXP) in a configurable MapleStory look: background layers (frame, outline, dark gradient), label / value / percent
 // positions, sizes, stripes. The maths is vitals-look.mjs (pure, shared vectors with MWatch); pictures are the game's own (see overlay-bar.mjs).
 import { normalizeLook, layoutBlock } from "../formulas/vitals-look.mjs";
+import { drawSprite } from "./overlay-pixel.mjs";
 import { drawGauge, drawBar, drawNums, drawValue, numsWidth, labelImage, gameReady, vertical, inkLabel, PANEL_STOPS, WHITE } from "./overlay-bar.mjs";
 
+const EDGE = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 /**
  * The background layers over rect r at scale k, all fully solid: "panel" = the game status bar's dark gradient, "top" = black fading to dark grey, "white" = the white-grey of the game's bottom bar,
  * "off" = none (the Transparent choice). Frame = the light grey rim, Outline = one thin dark line outside it.
@@ -28,15 +30,17 @@ export function drawVitalsBar(ctx, b, stat, f, rawLook, texts = {}, { backdrop =
   if (barStyle === "game") drawGauge(ctx, gx, gy, L.gauge.w, L.gauge.s, stat, f, look.stripes);
   else drawBar(ctx, { x: gx, y: gy, w: L.gauge.w, h: L.gauge.h }, stat, barStyle, f, k);
   ctx.imageSmoothingEnabled = false;
-  const light = look.gradient === "white", word = light && look.labelPos !== "inside" ? inkLabel(stat, WHITE.label) || lb : lb;
-  if (L.label) ctx.drawImage(word, ox + L.label.x, oy + L.label.y, lb.naturalWidth * k * L.label.s, lb.naturalHeight * k * L.label.s);
-  // text inside the gauge sits on a solid dark plate: the empty part of the game's gauge is light grey
-  for (const [at, pos, width] of [[L.value, look.valuePos, numsWidth(value, k)], [L.percent, look.percentPos, numsWidth(percent, k)]]) {
-    if (at && pos === "inside") { ctx.fillStyle = "#14161a"; ctx.fillRect(ox + at.x - k, oy + at.y - k, width * at.s + 2 * k, (7 * at.s + 2) * k); }
-  }
-  const onBack = (pos) => light && pos !== "inside";   // text inside the gauge keeps its dark plate and light ink
-  if (L.value) drawValue(ctx, value, ox + L.value.x, oy + L.value.y, k * L.value.s, ...(onBack(look.valuePos) ? [WHITE.head, WHITE.value] : []));
-  if (L.percent) drawNums(ctx, percent, ox + L.percent.x, oy + L.percent.y, k * L.percent.s, onBack(look.percentPos) ? WHITE.percent : "#ffffff");
+  const light = look.gradient === "white", on = (pos) => pos.startsWith("inside"), word = light && !on(look.labelPos) ? inkLabel(stat, WHITE.label) || lb : lb;
+  if (L.label) drawSprite(ctx, word, ox + L.label.x, oy + L.label.y, lb.naturalWidth * k * L.label.s, lb.naturalHeight * k * L.label.s);
+  // text on the gauge gets a one-pixel dark edge in the game's letters: the empty part of the game's gauge is light grey
+  const put = (at, pos, paint) => {
+    if (!at) return;
+    const x = ox + at.x, y = oy + at.y, s = k * at.s;
+    if (on(pos)) for (const [dx, dy] of EDGE) paint(x + dx * s, y + dy * s, s, "#14161a", "#14161a");
+    paint(x, y, s, ...(light && !on(pos) ? [WHITE.head, WHITE.value] : []));
+  };
+  put(L.value, look.valuePos, (x, y, s, head, ink) => drawValue(ctx, value, x, y, s, head, ink));
+  put(L.percent, look.percentPos, (x, y, s, head) => drawNums(ctx, percent, x, y, s, head === "#14161a" ? head : light && !on(look.percentPos) ? WHITE.percent : "#ffffff"));
   ctx.imageSmoothingEnabled = pv;
   return true;
 }

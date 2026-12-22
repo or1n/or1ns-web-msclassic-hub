@@ -105,7 +105,6 @@ function post() {
 
 // ---- actions
 /** The one screen share belongs to Maple Watch (the Buffs tab owns the picker); this reader only reads a copy of it. */
-function share() { S.error = ""; H.requestShare(); }
 export async function attachShare(stream) {
   try { const sz = await cap.attach(stream, () => { S.sharing = false; S.status = "Sharing stopped"; S.boxes = null; render(); }); S.sharing = true; S.status = "Looking for the status bar…"; S.boxes = null; S.misses = 0; lastScan = 0; S.size = sz; }
   catch (e) { S.error = "Could not read the share: " + e.message; }
@@ -197,9 +196,10 @@ function view() {
   const st = S.stats, live = cap.active;
   const top = html`<section class="tile-surface" data-bento-def="1"><div class="row"><div><span class="dot ${S.boxes ? "on" : live ? "warn" : ""}"></span><span role="status">${S.status}</span>
       ${S.size ? html`<span class="note"> · ${S.size.w}×${S.size.h}${S.scanMs != null ? ` · scan ${S.scanMs.toFixed(0)} ms` : ""}${S.readMs != null ? ` · read ${S.readMs.toFixed(0)} ms` : ""}</span>` : nothing}</div>
-    <div class="row">${live ? html`<button @click=${findAgain}>Find again</button><button @click=${stop}>Stop sharing</button>` : html`<button class="primary" @click=${share} ?disabled=${!S.ready}>Share the game window</button>`}</div></div>
+    <div class="row">${live ? html`<button @click=${findAgain}>Find again</button><button @click=${stop}>Stop sharing</button>` : nothing}</div></div>
     ${S.error ? html`<p class="err" role="alert">${S.error}</p>` : nothing}</section>`;
-  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="tile-surface empty" data-bento-def="1"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>`;
+  // sharing is started by the one button on the preview; here only a line until something is read
+  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<p class="note" data-bento-def="1">HP, MP and EXP appear here once the game window is shared (bottom status bar visible).</p>`;
   return html`${top}
   <section class="tile-surface" data-bento-def="1" aria-label="HP, MP and EXP">
     ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}

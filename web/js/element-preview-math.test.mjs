@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { itemBoxes, itemOf, anchorOfItem, applyBoxes, groupItemId } from "./element-preview-math.mjs";
+import { itemBoxes, itemOf, anchorOfItem, applyBoxes, groupItemId, effectCycle } from "./element-preview-math.mjs";
 import { normalizeV4 } from "../../formulas/overlay-v4.mjs";
 import { layoutDocument } from "../../formulas/overlay-layout.mjs";
 import { addFromTemplate, setGroupMode } from "./element-presets.mjs";
@@ -36,4 +36,10 @@ test("a resize keeps the shape and the edge opposite the handle (8 handles)", ()
     for (const i of fixed[h]) near(ed(r)[i], ed(o)[i], 0.01);
   }
   assert.deepEqual(fitResize(o, { ...o, x: 900 }), { ...o, x: 900 });
+});
+test("the preview replays appear and leave; nothing to replay without them", () => {
+  assert.equal(effectCycle({ start: { kind: "none", ms: 200 }, finish: { kind: "none", ms: 200 } }, 5000), null);
+  const a = { start: { kind: "pop", ms: 200 }, finish: { kind: "fade", ms: 200 } };
+  assert.deepEqual(effectCycle(a, 100), { t0: 0, finishAt: 3200 });
+  assert.deepEqual(effectCycle(a, 4100), { t0: 4000, finishAt: 7200 });
 });

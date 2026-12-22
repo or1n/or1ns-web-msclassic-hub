@@ -1,24 +1,53 @@
 {
-  "note": "Options of the vitals bar look (element.look.*). Sizes are whole-number multiples of the game's own pixel size (label 13 px, value font 7 px, gauge 16 px, gap in game px). Presets are full option sets; picking one writes all its fields and sets preset to its id, editing a field sets preset to custom.",
-  "defaults": { "preset": "game", "frame": true, "outline": true, "gradient": "panel", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
+  "note": "Options of the vitals panel look (element.look.*), see docs/OVERLAY-LOOK.md. Sizes keep 2 decimals. Presets are full option sets; picking one writes all its fields and sets preset to its id, editing a field sets preset to custom.",
+  "defaults": { "preset": "game", "frame": true, "outline": true, "gradient": "panel", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": "soft", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true },
   "enums": {
-    "preset": ["game", "white", "compact", "minimal", "top-strip", "outline-only", "custom"],
-    "gradient": ["off", "panel", "top", "white"],
-    "labelPos": ["inside", "above", "left", "hidden"],
-    "valuePos": ["inside", "above", "right", "hidden"],
-    "percentPos": ["inside", "top", "beside", "hidden"]
+    "preset": [ "game", "white", "compact", "minimal", "top-strip", "outline-only", "custom" ],
+    "gradient": [ "off", "panel", "top", "white" ],
+    "labelPos": [ "above", "inside-left", "inside-center", "inside-right", "beside", "hidden" ],
+    "valuePos": [ "above", "inside-left", "inside-center", "inside-right", "beside", "hidden" ],
+    "percentPos": [ "above", "inside-left", "inside-center", "inside-right", "beside", "hidden" ],
+    "stripes": [ "none", "soft", "line", "notch", "tick", "blocks" ],
+    "buffStyle": [ "plate", "icon" ]
   },
-  "ranges": { "labelSize": [1, 3], "valueSize": [1, 3], "barHeight": [1, 3], "gap": [0, 8] },
+  "ranges": {
+    "labelSize": [ 0.5, 3 ],
+    "valueSize": [ 0.5, 3 ],
+    "barHeight": [ 0.5, 3 ],
+    "gap": [ 0, 8 ],
+    "rowPad": [ 0, 12 ],
+    "colPad": [ 0, 40 ],
+    "buffSize": [ 0.5, 3 ],
+    "buffGap": [ 0, 24 ],
+    "buffPad": [ 0, 24 ]
+  },
   "labels": {
     "preset": { "game": "MapleStory (game look)", "white": "MapleStory (white UI)", "compact": "Compact", "minimal": "Minimal", "top-strip": "Top strip", "outline-only": "Outline only", "custom": "Custom" },
-    "frame": "Frame", "outline": "Outline", "gradient": "Background", "labelPos": "Label (HP / MP / EXP)", "valuePos": "Value ([cur/max])", "percentPos": "Percent", "labelSize": "Label size", "valueSize": "Value size", "barHeight": "Bar height", "gap": "Gap", "stripes": "Stripes every 10 %"
+    "frame": "Frame",
+    "outline": "Outline",
+    "gradient": "Background",
+    "labelPos": "Label (HP / MP / EXP)",
+    "valuePos": "Value ([cur/max])",
+    "percentPos": "Percent",
+    "labelSize": "Label size",
+    "valueSize": "Value size",
+    "barHeight": "Bar height",
+    "gap": "Gap",
+    "stripes": "10 % marks",
+    "rowPad": "Row padding",
+    "colPad": "Column padding",
+    "buffSize": "Buff size",
+    "buffGap": "Buff spacing",
+    "buffPad": "Buff padding",
+    "buffStyle": "Buff icons",
+    "buffBack": "Buff background"
   },
   "presets": {
-    "game": { "frame": true, "outline": true, "gradient": "panel", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
-    "white": { "frame": true, "outline": true, "gradient": "white", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
-    "compact": { "frame": false, "outline": false, "gradient": "panel", "labelPos": "inside", "valuePos": "inside", "percentPos": "inside", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true },
-    "minimal": { "frame": false, "outline": false, "gradient": "off", "labelPos": "hidden", "valuePos": "hidden", "percentPos": "inside", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": false },
-    "top-strip": { "frame": false, "outline": false, "gradient": "top", "labelPos": "left", "valuePos": "right", "percentPos": "top", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 2, "stripes": false },
-    "outline-only": { "frame": false, "outline": true, "gradient": "off", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": true }
+    "game": { "frame": true, "outline": true, "gradient": "panel", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": "soft", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true },
+    "white": { "frame": true, "outline": true, "gradient": "white", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": "soft", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true },
+    "compact": { "frame": false, "outline": false, "gradient": "panel", "labelPos": "inside-left", "valuePos": "inside-right", "percentPos": "inside-right", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": "soft", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true },
+    "minimal": { "frame": false, "outline": false, "gradient": "off", "labelPos": "hidden", "valuePos": "hidden", "percentPos": "inside-right", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": "none", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true },
+    "top-strip": { "frame": false, "outline": false, "gradient": "top", "labelPos": "beside", "valuePos": "beside", "percentPos": "above", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 2, "stripes": "none", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true },
+    "outline-only": { "frame": false, "outline": true, "gradient": "off", "labelPos": "above", "valuePos": "above", "percentPos": "hidden", "labelSize": 1, "valueSize": 1, "barHeight": 1, "gap": 1, "stripes": "soft", "rowPad": 0, "colPad": 10, "buffSize": 1.35, "buffGap": 5, "buffPad": 5, "buffStyle": "plate", "buffBack": true }
   }
 }

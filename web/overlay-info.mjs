@@ -6,18 +6,18 @@ export const DETAIL_LABEL = { perhour: "EXP / hour", gained: "Gained", levelups:
 export const ROW_H = 16, FONT_PX = 11, COL_GAP = 10, MIN_CELL = 112;
 
 /** Columns for n detail rows in width w: 1-3 rows share one line, 4 make two columns, 5 and more three; fewer when a cell would be narrower than MIN_CELL. */
-export function columnsFor(n, w) {
+export function columnsFor(n, w, gap = COL_GAP) {
   let cols = n <= 0 ? 0 : n <= 3 ? n : n === 4 ? 2 : 3;
-  while (cols > 1 && (w - (cols - 1) * COL_GAP) / cols < MIN_CELL) cols--;
+  while (cols > 1 && (w - (cols - 1) * gap) / cols < MIN_CELL) cols--;
   return cols;
 }
-/** Cells { id, x, y, w, h } of the detail rows (row by row), then the map across the full width. */
-export function layoutGrid({ rows = [], map = false, w }) {
-  const cols = columnsFor(rows.length, w), cw = cols ? (w - (cols - 1) * COL_GAP) / cols : 0;
-  const cells = rows.map((id, i) => ({ id, x: (i % cols) * (cw + COL_GAP), y: Math.floor(i / cols) * ROW_H, w: cw, h: ROW_H }));
+/** Cells { id, x, y, w, h } of the detail rows (row by row), then the map across the full width. rowPad = extra row height, colPad = gap between columns. */
+export function layoutGrid({ rows = [], map = false, w, rowPad = 0, colPad = COL_GAP }) {
+  const cols = columnsFor(rows.length, w, colPad), cw = cols ? (w - (cols - 1) * colPad) / cols : 0, rh = ROW_H + rowPad;
+  const cells = rows.map((id, i) => ({ id, x: (i % cols) * (cw + colPad), y: Math.floor(i / cols) * rh, w: cw, h: rh }));
   const lines = cols ? Math.ceil(rows.length / cols) : 0;
-  if (map) cells.push({ id: "map", x: 0, y: lines * ROW_H, w, h: ROW_H });
-  return { w, h: (lines + (map ? 1 : 0)) * ROW_H, cols, cells };
+  if (map) cells.push({ id: "map", x: 0, y: lines * rh, w, h: rh });
+  return { w, h: (lines + (map ? 1 : 0)) * rh, cols, cells };
 }
 
 /** Draws grid G at (x, y). get(id) -> { label, value }; solid draws the thin row lines of the panel. */

@@ -53,3 +53,11 @@ export function applyBoxes(doc, boxes, origin, bounds, scales = {}) {
     }
   }
 }
+/** The preview plays an alert's effects again and again: appear, stay 3 s, leave, pause. Returns when this round began and when it leaves
+ *  (ms, same clock as t), or null when there is nothing to replay (no appear and no leave effect: the loop effect runs by itself). */
+export function effectCycle(anim, t) {
+  const start = anim?.start && anim.start.kind !== "none" ? anim.start.ms ?? 0 : 0, finish = anim?.finish && anim.finish.kind !== "none" ? anim.finish.ms ?? 0 : 0;
+  if (!start && !finish) return null;
+  const hold = 3000, period = start + hold + finish + (finish ? 600 : 0), t0 = t - (((t % period) + period) % period);
+  return { t0, finishAt: finish ? t0 + start + hold : null };
+}

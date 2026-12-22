@@ -9,6 +9,7 @@
 import { layoutAura, aura2FromDesign, adaptStored } from "./js/aura-layout.mjs";
 import { drawBar } from "./overlay-bar.mjs";
 import { drawVitalsBar } from "./overlay-vitals-look.mjs";
+import { drawSprite } from "./overlay-pixel.mjs";
 export { layoutAura, aura2FromDesign, adaptStored };
 
 export const DEFAULT = {
@@ -180,8 +181,9 @@ function noPicture(ctx, x, y, s) {
 }
 export function drawIcon(ctx, p, x, y, img) {
   const s = p.px;
-  if (SLOT?.complete && SLOT.naturalWidth) { const pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(SLOT, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = pv; } if (!img || !img.complete || !img.naturalWidth) { noPicture(ctx, x, y - s / 2, s); return; }
-  const prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = prev;
+  if (SLOT?.complete && SLOT.naturalWidth) drawSprite(ctx, SLOT, x, y - s / 2, s, s);
+  if (!img || !img.complete || !img.naturalWidth) { noPicture(ctx, x, y - s / 2, s); return; }
+  drawSprite(ctx, img, x, y - s / 2, s, s);
 }
 
 // {key} as a keyboard key: light key face, darker rim, dark letter (AlertRender.DrawKeycap does the same)
@@ -201,8 +203,8 @@ const capOf = (k) => KEYCAPS?.[capName(k)] ?? null;
 let capsReadyResolve; export const capsReady = new Promise((r) => { capsReadyResolve = r; });
 /** The picture of a key from the game's own key pictures at a whole-number scale (1 = real game pixels), or null when the key has none (or the list has not loaded). */
 export const capUrl = (k, scale = 1) => { const n = capName(k); return KEYCAPS?.[n] ? `/data/sprites/keycaps/x${scale}/${BLUE_KEYS.test(n) ? "blue" : "red"}/${n}.png` : null; };
-/** Whole-pixel scale only: every game pixel becomes the same N x N block, so the key stays pixel perfect at any alert size. */
-const capScale = (px, h) => Math.max(1, Math.round(px / h));
+/** The key follows its size continuously (0.01 steps); drawSprite keeps the game pixels even at fractional scales. */
+const capScale = (px, h) => px / h;
 function capImage(name) {
   const colour = BLUE_KEYS.test(name) ? "blue" : "red", url = `/data/sprites/keycaps/x1/${colour}/${name}.png`;
   let im = CAP_IMG.get(url); if (!im) { im = new Image(); im.src = url; CAP_IMG.set(url, im); }
@@ -210,7 +212,7 @@ function capImage(name) {
 }
 export function drawKeycap(ctx, p, x, y) {
   const name = capName(p.text), cap = KEYCAPS?.[name], im = cap && capImage(name);
-  if (im) { const s = capScale(p.px, im.naturalHeight), prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(im, x, y - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); ctx.imageSmoothingEnabled = prev; return; }
+  if (im) { const s = capScale(p.px, im.naturalHeight); drawSprite(ctx, im, x, y - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); return; }
   drawKeycapFallback(ctx, p, x, y);
 }
 function drawKeycapFallback(ctx, p, x, y) {

@@ -1654,7 +1654,7 @@
     "elements.0.look.outline": true,
     "elements.0.look.gradient": "panel",
     "elements.0.look.labelPos": "above",
-    "elements.0.look.stripes": true,
+    "elements.0.look.stripes": "soft",
     "elements.1.look": null
    }
   },

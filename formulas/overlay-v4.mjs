@@ -2,7 +2,7 @@
 //   normalizeV4(raw) -> complete, clamped v4 document (unknown keys dropped)    validateV4(raw) -> { ok, errors[] } strict check for posts
 // Migration v3 -> v4 and the v3/v2 writers live in overlay-v4-migrate.mjs. Words (Alert / Panel / element): overlay-words.json.
 import { ANCHORS, FONTS, BAR_STYLES, FLOWS, COND_SOURCES, COND_OPS, READOUT_STATS, textSize, TEXT_SIZE_MIN, TEXT_SIZE_MAX, V3_MAX_TEXT } from "./overlay-v3.mjs";
-import { normalizeLook, LOOK_KEYS } from "./vitals-look.mjs";
+import { normalizeLook, upgradeLookValue, LOOK_KEYS } from "./vitals-look.mjs";
 import { showFrom, mirrors, SHOW_KEYS, DETAIL_ROWS, BUFFS_ATTACH, PANEL_ORDER } from "./overlay-v4-panel.mjs";
 export { SHOW_KEYS, DETAIL_ROWS, BUFFS_ATTACH, PANEL_ORDER };
 export { ANCHORS };
@@ -153,7 +153,8 @@ function checkLook(l, where, errors) {
   if (!isObj(l)) { errors.push(`${where}: must be an object`); return; }
   extra(l, LOOK_KEYS, where, errors);
   const n = normalizeLook(l);
-  for (const k of LOOK_KEYS) if (l[k] !== undefined && n[k] !== l[k]) errors.push(`${where}.${k}: invalid value`);
+  const same = (v, got) => (typeof got === "number" ? typeof v === "number" && Math.abs(v - got) <= 0.005 + 1e-9 : upgradeLookValue("", v) === got);
+  for (const k of LOOK_KEYS) if (l[k] !== undefined && !same(upgradeLookValue(k, l[k]), n[k])) errors.push(`${where}.${k}: invalid value`);
 }
 
 /** Strict check of a posted v4 document. Numbers are clamped by normalizeV4; this refuses what clamping would hide. */

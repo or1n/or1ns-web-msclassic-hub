@@ -7,10 +7,10 @@ const V = JSON.parse(readFileSync(new URL("./vitals-look-vectors.json", import.m
 test("every preset is a full valid option set and normalizing it changes nothing", () => {
   for (const id of Object.keys(LOOK.presets)) { const l = presetLook(id); assert.deepEqual(Object.keys(l).sort(), [...LOOK_KEYS].sort()); assert.deepEqual(normalizeLook(l), l); }
 });
-test("normalizeLook: nothing = game look, junk falls back, sizes are clamped to whole numbers, stored fields beat the preset", () => {
+test("normalizeLook: nothing = game look, junk falls back, sizes keep 2 decimals and are clamped, stored fields beat the preset", () => {
   assert.deepEqual(normalizeLook(undefined), presetLook("game"));
-  const l = normalizeLook({ preset: "compact", labelPos: "sideways", gap: 99, labelSize: 2.4, frame: true });
-  assert.equal(l.labelPos, "inside"); assert.equal(l.gap, 8); assert.equal(l.labelSize, 2); assert.equal(l.frame, true); assert.equal(l.gradient, "panel");
+  const l = normalizeLook({ preset: "compact", labelPos: "sideways", gap: 99, labelSize: 2.404, frame: true });
+  assert.equal(l.labelPos, "inside-left"); assert.equal(l.gap, 8); assert.equal(l.labelSize, 2.4); assert.equal(l.frame, true); assert.equal(l.gradient, "panel");
   assert.equal(normalizeLook({ preset: "nope" }).preset, "game");
 });
 test("layout vectors (shared with the C# harness)", () => { for (const c of V.cases) assert.deepEqual(layoutBlock(c.look, c.input), c.expect, c.name); });
@@ -28,4 +28,23 @@ test("MapleStory white UI: a solid preset with the same layout as the game look"
   const w = presetLook("white"), g = presetLook("game");
   assert.equal(w.gradient, "white"); assert.equal(normalizeLook({ gradient: "white" }).gradient, "white");
   assert.deepEqual(layoutBlock(w, { w: 120, k: 1, labelW: 18, valueW: 44 }), layoutBlock(g, { w: 120, k: 1, labelW: 18, valueW: 44 }));
+});
+
+test("values stored before the six places and stripe styles are upgraded", () => {
+  const l = normalizeLook({ preset: "custom", labelPos: "left", valuePos: "inside", percentPos: "top", stripes: false });
+  assert.deepEqual([l.labelPos, l.valuePos, l.percentPos, l.stripes], ["beside", "inside-right", "above", "none"]);
+  assert.equal(normalizeLook({ stripes: true }).stripes, "soft");
+});
+test("items on the gauge never overlap and stay on it, at any place and width", () => {
+  const P = ["inside-left", "inside-center", "inside-right"];
+  for (const a of P) for (const b of P) for (const c of P) for (const w of [70, 120, 200, 376]) {
+    const L = layoutBlock(normalizeLook({ labelPos: a, valuePos: b, percentPos: c }), { w, k: 1, labelW: 18, valueW: 50, percentW: 22 });
+    const boxes = [[L.label, 18], [L.value, 50], [L.percent, 22]].map(([p, n]) => [p.x, p.x + n * p.s]).sort((x, y) => x[0] - y[0]);
+    assert.ok(boxes[0][0] >= L.gauge.x - 1e-6 && boxes[2][1] <= L.gauge.x + L.gauge.w + 1e-6, `${a} ${b} ${c} ${w}`);
+    for (let i = 1; i < 3; i++) assert.ok(boxes[i][0] >= boxes[i - 1][1] - 1e-6, `overlap ${a} ${b} ${c} ${w}`);
+  }
+});
+test("name then value at inside-left", () => {
+  const L = layoutBlock(normalizeLook({ labelPos: "inside-left", valuePos: "inside-left" }), { w: 376, k: 1, labelW: 18, valueW: 50 });
+  assert.equal(L.value.x, L.label.x + 18 + 3);
 });

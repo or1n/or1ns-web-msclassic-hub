@@ -290,7 +290,7 @@ export async function castPick(i) {
   const b = preset().buffs[i];
   if (!stream || !takeNative()) { banner("Share the MapleStory window first"); return; }
   if (!(await loadTemplates(b))) { banner(`${b.name}: no recording folder found`); return; }
-  pendingCast = i; prev.scrollIntoView({ block: "center" }); banner(`${b.name}: click its icon in the watched area`);
+  pendingCast = i; prev.hidden = false; prev.scrollIntoView({ block: "center" }); banner(`${b.name}: click its icon in the watched area`);
 }
 export function castAt(cx, cy) {
   const i = pendingCast; pendingCast = null; const b = preset().buffs[i], raw = TPL[b.name]; if (!raw || !takeNative()) return;

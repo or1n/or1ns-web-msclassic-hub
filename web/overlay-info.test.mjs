@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { columnsFor, layoutGrid } from "./overlay-info.mjs";
-import { layoutPanel, drawVitalsPanel } from "./overlay-panel.mjs";
+import { layoutPanel, drawVitalsPanel, buffsRow } from "./overlay-panel.mjs";
 import { drawBackdrop } from "./overlay-vitals-look.mjs";
 import { LOOK, presetLook, layoutBlock } from "../formulas/vitals-look.mjs";
 import { layoutBuffsRow, timeCells } from "./overlay-buffs-row.mjs";
@@ -64,4 +64,18 @@ test("timeCells: seconds 5..59 yellow, 4..1 never, minutes white, outline never 
 });
 test("gameBarMetrics: whole-number scale, panel margin inside the box (content 34 k)", () => {
   assert.deepEqual(gameBarMetrics(34), { k: 1, pad: 2 }); assert.deepEqual(gameBarMetrics(68), { k: 2, pad: 4 }); assert.equal(gameBarMetrics(5).k, 1);
+});
+test("row and column padding: taller rows, wider column gap", () => {
+  const G = layoutGrid({ rows: ["perhour", "ttl"], w: 376, rowPad: 4, colPad: 30 });
+  assert.equal(G.h, 20); assert.equal(G.cells[1].x, (376 - 30) / 2 + 30);
+});
+test("buffs row: size, spacing and padding from the look; above or below a panel stays on the screen", () => {
+  const u = 1, R = buffsRow({}, presetLook("game"), u, 3);
+  assert.deepEqual([R.s, R.gap, R.pad], [43.2, 5, 5]); assert.equal(layoutBuffsRow(3, R.w, R.s, R.gap, R.pad).h, R.h);
+  for (const buffsAttach of ["above", "below"]) {
+    const r = recorder(), el = { kind: "panel", show: { hp: true, buffs: true }, buffsAttach, parts: {}, look: presetLook("game") };
+    drawVitalsPanel(r.ctx, el, { parts: { bar: [768, 1040, 384, 34], buffs: [768, 990, 120, 43] } }, 1080, { hpPct: 1, buffs: [{ left: 30 }] });
+    const top = r.log.find((c) => c[0] === "translate")[2];
+    assert.ok(buffsAttach === "above" ? top >= R.h : top + R.h <= 1080, `${buffsAttach} ${top}`);
+  }
 });

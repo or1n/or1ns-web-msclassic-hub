@@ -60,7 +60,7 @@ $("slots").addEventListener("click", (e) => {
   const d = /** @type {any} */ (e.target).closest("[data-del]"); if (d) { preset().buffs.splice(Number(d.dataset.del), 1); resetWatch(); save(); drawBuffs(); return; }
   const b = /** @type {any} */ (e.target).closest("[data-learn]"); if (!b) return;
   if (!stream) { banner("Share the MapleStory window first"); return; }
-  pendingLearn = Number(b.dataset.learn); banner(`Now click the ${preset().buffs[pendingLearn].name} icon in the preview`);
+  pendingLearn = Number(b.dataset.learn); prev.hidden = false; prev.scrollIntoView({ block: "nearest" }); banner(`Now click the ${preset().buffs[pendingLearn].name} icon in the preview`);
 });
 // the watched area is edited in the Setup tab (the Buff watch area); this applies the saved one at start
 setArea(AREA);
@@ -104,7 +104,7 @@ $("rvDrop").addEventListener("click", () => { set_review(null); drawReview(); })
 $("review").addEventListener("cancel", (e) => { e.preventDefault(); });   // Esc does not lose a recording: Save or Discard
 // learning: click the icon in the preview; its 24x24 picture is kept
 prev.addEventListener("click", (e) => {
-  if (pendingCast != null) { const r = prev.getBoundingClientRect(); castAt(Math.round((e.clientX - r.left) * NW / r.width), Math.round((e.clientY - r.top) * NH / r.height)); return; }
+  if (pendingCast != null) { const r = prev.getBoundingClientRect(); castAt(Math.round((e.clientX - r.left) * NW / r.width), Math.round((e.clientY - r.top) * NH / r.height)); prev.hidden = true; return; }
   if (pendingLearn == null || !frameGrey) return;
   const r = prev.getBoundingClientRect();
   let cx = Math.round((e.clientX - r.left) * prev.width / r.width), cy = Math.round((e.clientY - r.top) * prev.height / r.height);
@@ -117,7 +117,7 @@ prev.addEventListener("click", (e) => {
   } else if (box) { cx = box.cx; cy = box.cy; }
   const x = Math.min(frameW - ICON, Math.max(0, Math.round(cx - ICON / 2))), y = Math.min(frameH - ICON, Math.max(0, Math.round(cy - ICON / 2)));
   const b = preset().buffs[pendingLearn];
-  b.ref = Array.from(patchAt(x, y)); banner(`Learned ${b.name}`); pendingLearn = null; set_was({}); save(); drawBuffs();
+  b.ref = Array.from(patchAt(x, y)); banner(`Learned ${b.name}`); pendingLearn = null; prev.hidden = true; set_was({}); save(); drawBuffs();
 });
 
 // ---- picker: active buff skills and potions/food from the hub's catalogs ----
