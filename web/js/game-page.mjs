@@ -50,7 +50,7 @@ function detailView(d) {
     if (typeof v === "object") return Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : x}`).join(", ");
     return typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
   };
-  return html`${d.icon ? html`<img src=${d.icon} alt="" width="32" height="32">` : nothing}<div class="kpis">${Object.entries(d).filter(([k]) => k !== "icon").map(([k, v]) => html`<div class="kpi"><small>${k.replace(/_/g, " ")}</small><div>${val(v)}</div></div>`)}</div>`;
+  return html`${d.icon ? itemIcon({ icon: d.icon, name: d.name }, { size: 32 }) : nothing}<div class="kpis">${Object.entries(d).filter(([k]) => k !== "icon").map(([k, v]) => html`<div class="kpi"><small>${k.replace(/_/g, " ")}</small><div>${val(v)}</div></div>`)}</div>`;
 }
 
 const PAGE = 300;   // rows per request: the table draws only what is in view, the rest is fetched while you scroll (C5, server paged)

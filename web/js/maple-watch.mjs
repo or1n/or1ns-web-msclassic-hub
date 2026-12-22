@@ -8,7 +8,10 @@ import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { pagePrefetch } from "/shared/js/prefetch-queue.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
-import { mountVitals, attachShare, detachShare, fullFrame } from "/hub/js/vitals-reader.mjs";
+import { mountVitals, attachShare, detachShare, fullFrame, readCost, readoutApi } from "/hub/js/vitals-reader.mjs";
+import { mountOverlayParts } from "/hub/js/overlay-parts-card.mjs";
+import { onFps } from "/hub/js/parse-rate-store.mjs";
+import { periodMs, mapFps } from "/formulas/parse-rate.mjs";
 import { createMapReader } from "/hub/js/map-reader.mjs";
 import { normalize, normalizeRule, keyFor, fromOldVitals, AREAS } from "/formulas/watch-settings.mjs";
 import { evaluate, freshState } from "/formulas/watch-rules.mjs";
@@ -142,13 +145,15 @@ const reloadFrame = () => { try { /** @type {HTMLIFrameElement} */ (frame).conte
 /** @type {ReturnType<typeof mountAlertLayout> | null} */
 let vLayout = null;
 const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note, onChange: () => vLayout?.refresh() });
-const layout = mountAlertLayout($("layoutHost"), { label: "Buff alert layout", onSaved: () => { reloadFrame(); vLayout?.reload(); } });
-vLayout = mountAlertLayout($("vitalsLayoutHost"), { title: "HP and MP alert layout", label: "HP and MP alert layout", field: "hpmpDesign", values: () => ({ buff: "Low HP", key: hpmp.config().hp.key || "F1" }), onSaved: () => { reloadFrame(); layout.reload(); } });
+const layout = mountAlertLayout($("layoutHost"), { label: "Alert layout", onSaved: () => { reloadFrame(); vLayout?.reload(); } });
+vLayout = mountAlertLayout($("vitalsLayoutHost"), { id: "alert-layout-vitals", label: "Alert layout for HP and MP (the same layout as the buff alerts)", values: () => ({ buff: "Low HP", key: hpmp.config().hp.key || "F1" }), onSaved: () => { reloadFrame(); layout.reload(); } });
+const parts = mountOverlayParts($("overlayPartsHost"), { getCost: readCost, hpmp, readout: readoutApi });
+onFps((f) => mapReader.setIntervalMs(periodMs(mapFps(f))));   // the map follows the parse rate up to 2 a second
 mountHotkeys($("hotkeysHost"), { profile: PROFILE_ID });
 const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
-initTabs({ onShow: (id) => { if (id === "vitals" || id === "sessions") loadMaps(); if (id === "vitals") { hpmp.reload(); vLayout.refresh(); } if (id === "sessions") sessions.load(); if (id === "buffs") layout.refresh(); } });
+initTabs({ onShow: (id) => { if (id === "vitals" || id === "sessions") loadMaps(); if (id === "vitals") { hpmp.reload(); vLayout.refresh(); parts.reload(); } if (id === "sessions") sessions.load(); if (id === "buffs") layout.refresh(); } });
 settleLayout($("watch-grid"), { quietMs: 60 });   // T15: safety net only: reveals once the grid reported its first pack plus a short quiet time (the causes are reserved below)
-// M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buff watch and Overlay.
+// M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buffs, Vitals and Overlay.
 // Area rectangles go in its `overlay` slot once the single shared reader config exists; until then it shows the picture only.
 // T15: the preview host gets its final shown/hidden state now, in the same task as the tabs (it used to appear ~400 ms later and push every card down 92 px); its space is reserved in css
 const FRAME_TABS = ["buffs", "vitals", "watch", ""];

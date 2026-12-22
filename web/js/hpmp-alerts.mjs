@@ -89,5 +89,5 @@ export function mountHpMpAlerts(root, { profile, onLog, onChange }) {
     }
   }
   view(); load();
-  return { onReading, state: () => ({ hp: live.hp.on, mp: live.mp.on }), reload: load, config: () => cfg };
+  return { onReading, setOn: (k, on) => change(k, { on }), state: () => ({ hp: live.hp.on, mp: live.mp.on }), reload: load, config: () => cfg };
 }

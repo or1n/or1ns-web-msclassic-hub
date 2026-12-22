@@ -5,11 +5,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyPragmas } from "../lib/db.mjs";
 import { rebuildRollups, rollupDigest, computeRollups, ROLLUP_COLS } from "../lib/facts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), i = process.argv.indexOf("--db");
 const file = i > 0 ? process.argv[i + 1] : join(HERE, "..", "data", "msclassic.db");
-const db = new DatabaseSync(file);
+const db = applyPragmas(new DatabaseSync(file));   // the same settings as the hub (busy_timeout, foreign_keys, WAL), so a run beside the hub waits instead of failing
 if (process.argv.includes("--check")) {
   const fresh = computeRollups(db), stored = db.prepare("SELECT item_id, day, sales, volume, sold_low, sold_median, sold_high, listings_seen, listed_low, listed_median FROM rollup_item_day ORDER BY item_id, day").all();
   const same = JSON.stringify(fresh) === JSON.stringify(stored.map((r) => Object.fromEntries(ROLLUP_COLS.map((k) => [k, r[k]]))));

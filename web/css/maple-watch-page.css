@@ -73,7 +73,7 @@ dialog.dlg::backdrop { background:rgba(0,0,0,.45); }
 .buffs th { text-align:left; font-size:.75rem; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; padding:.3rem .5rem; border-bottom:1px solid var(--line); }
 .buffs td { padding:.45rem .5rem; border-bottom:1px solid var(--line); vertical-align:middle; }
 .buffs tr:last-child td { border-bottom:0; }
-.buffs tr.is-off td:not(:first-child) { opacity:.45; }
+.buffs tr.is-off td:not(:first-child) { opacity:.62; }
 .buffs .nm { display:flex; gap:.6rem; align-items:center; min-width:0; }
 .buffs .nm img { width:28px; height:28px; image-rendering:pixelated; }
 .buffs .nm small { display:block; color:var(--muted); font-size:.75rem; }
@@ -100,7 +100,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 /* the buffs as cards, as many side by side as fit (two on a normal wide window) */
 .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; }
 .bcard { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; display: grid; gap: .45rem; align-content: start; }
-.bcard.is-off > :not(.bhead) { opacity: .45; }
+.bcard.is-off > :not(.bhead) { opacity: .62; }
 .bhead { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: .55rem; align-items: center; }
 .bhead img { width: 30px; height: 30px; image-rendering: pixelated; }
 .bhead b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

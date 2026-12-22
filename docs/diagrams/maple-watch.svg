@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1348 628" width="1348" height="628" role="img" aria-label="The game window is shared to the Maple Watch page once. Area readers for HP, MP, EXP, buffs and the map run every 100 ms and feed the hub's shared detector and sessions. The hub streams alerts, pause state and settings over SSE to MWatch, which draws the overlay and sends keys." font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1348 628" width="1348" height="628" role="img" aria-label="The game window is shared to the Maple Watch page once. Area readers for HP, MP, EXP, buffs and the map run at the chosen parse rate (1 to 10 a second, default 5) and feed the hub's shared detector and sessions. The hub streams alerts, pause state and settings over SSE to MWatch, which draws the overlay and sends keys." font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
 <title>Maple Watch: one capture, one hub, MWatch overlays</title>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa7b4"/></marker></defs>
 <rect width="1348" height="628" rx="14" fill="#0d1117"/>
 <text x="30" y="36" fill="#f0f6fc" font-size="19" font-weight="700">Maple Watch: one capture, one hub, MWatch overlays</text>
-<text x="30" y="58" fill="#8b949e" font-size="13">The page reads the shared game window once (areas every 100 ms); MWatch only draws and sends keys</text>
+<text x="30" y="58" fill="#8b949e" font-size="13">The page reads the shared game window once (areas at the chosen parse rate, 1 to 10 a second, default 5); MWatch only draws and sends keys</text>
 <text x="30" y="114" fill="#8b949e" font-size="12" font-weight="700">GAME</text>
 <text x="246" y="114" fill="#8b949e" font-size="12" font-weight="700">WEB PAGE</text>
-<text x="491" y="114" fill="#8b949e" font-size="12" font-weight="700">READERS (EVERY 100 MS)</text>
+<text x="491" y="114" fill="#8b949e" font-size="12" font-weight="700">READERS (1 TO 10 A SECOND)</text>
 <text x="819.6" y="114" fill="#8b949e" font-size="12" font-weight="700">HUB</text>
 <text x="1111.08" y="114" fill="#8b949e" font-size="12" font-weight="700">MWATCH (WINDOWS)</text>
 <path d="M202 280L246 280" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
@@ -63,7 +63,7 @@
 <rect x="30" y="460" width="1288" height="92" rx="8" fill="#161b22" stroke="#30363d"/>
 <text x="42" y="482" fill="#f0f6fc" font-size="13.5" font-weight="700">Rules</text>
 <text x="42" y="504" fill="#8b949e" font-size="12">Screen capture only: nothing is injected and no game memory is read.</text>
-<text x="42" y="520" fill="#8b949e" font-size="12">Areas are read every 100 ms off the main thread; only the preview is 1 fps.</text>
+<text x="42" y="520" fill="#8b949e" font-size="12">Areas are read at the parse rate (1 to 10 a second, set in the Vitals tab, cost shown) off the main thread; only the preview is 1 fps.</text>
 <text x="42" y="536" fill="#8b949e" font-size="12">MWatch quick reset (Ctrl+Shift+R) and pause (Ctrl+Shift+P) call the hub session routes.</text>
 <rect x="30" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/><text x="50" y="576" fill="#8b949e" font-size="11">Input or source</text>
 <rect x="162.4" y="565" width="14" height="12" rx="3" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/><text x="182.4" y="576" fill="#8b949e" font-size="11">Part of the app</text>

@@ -1,4 +1,5 @@
 import { cols, pickCols } from "./lib/fields.mjs";
+import { whereSql, andWhere } from "./lib/sql-ident.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { resolveItem } from "./lib/game-link.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
@@ -68,8 +69,8 @@ apiRoutes
       const hide = url.searchParams.get("all") === "1" ? [] : hiddenIds(db, c.DATA, placeOf);
       if (hide.length) { where.push(`id NOT IN (${hide.map(() => "?").join(",")})`); args.push(...hide); }
       const order = url.searchParams.get("sort") === "id" ? "id" : "name";
-      const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`).all(...args);
-    const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM items ${where.length ? "WHERE " + where.join(" AND ") : ""}`).get(...args).n);
+      const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${whereSql(where)} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, limit, offset);
+    const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM items ${whereSql(where)}`).get(...args).n);
       return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
     } })
   .add({ method: "GET", path: "/api/items/search", summary: "Item search for pickers: ?q= (id or part of a name), ?limit= (1 to 50, default 20). Small hits { id, name, category }, from an in-memory index that is rebuilt only when the items change.", handler: (req, res, c) => {
@@ -151,7 +152,7 @@ apiRoutes
     if (q.get("min") != null && Number.isFinite(min)) { where.push("ls.value >= ?"); args.push(min); }
     if (q.get("max") != null && Number.isFinite(max)) { where.push("ls.value <= ?"); args.push(max); }
     const limit = Math.max(1, Math.min(Number(q.get("limit")) || 100, 500));
-    const rows = c.db.prepare(`SELECT ls.source, ls.ref_id, ls.item_id, ls.stat, ls.value, ls.base, ls.lo, ls.hi, COALESCE(l.price, s.price) AS price FROM listing_stats ls LEFT JOIN listings l ON ls.source = 'listing' AND l.id = ls.ref_id LEFT JOIN sales s ON ls.source = 'sale' AND s.id = ls.ref_id WHERE ${where.join(" AND ")} ORDER BY ls.value DESC, ls.ref_id DESC LIMIT ?`).all(...args, limit);
+    const rows = c.db.prepare(`SELECT ls.source, ls.ref_id, ls.item_id, ls.stat, ls.value, ls.base, ls.lo, ls.hi, COALESCE(l.price, s.price) AS price FROM listing_stats ls LEFT JOIN listings l ON ls.source = 'listing' AND l.id = ls.ref_id LEFT JOIN sales s ON ls.source = 'sale' AND s.id = ls.ref_id WHERE ${andWhere(where)} ORDER BY ls.value DESC, ls.ref_id DESC LIMIT ?`).all(...args, limit);
     return c.send(req, res, 200, { rows, count: rows.length });
   } });
 apiRoutes

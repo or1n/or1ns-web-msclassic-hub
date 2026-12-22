@@ -7,9 +7,11 @@ const NAMES = { left: "Left of the text", right: "Right of the text", top: "Abov
 const KEYNAMES = { right: "Right of the icon", left: "Left of the icon", top: "Above the icon", bottom: "Below the icon", overlap: "Overlapping the icon's corner" };
 const FRONT = [["key", "Key on top"], ["icon", "Icon on top"], ["text", "Text on top"]];
 
-/** One layout editor with a live preview of the alert it is placed next to (Buffs: a buff alert; Vitals: the HP and MP alerts). Every instance edits the one saved design.
- * @param {HTMLElement} root @param {{ onSaved?: () => void, title?: string, label?: string, field?: "design" | "hpmpDesign", values?: () => { buff: string, key: string } }} o */
-export function mountAlertLayout(root, { onSaved, title = "Buff alert layout", label = "Alert layout", field = "design", values: getValues } = {}) {
+/** One layout editor with a live, animated preview of the alert it is placed next to (Buffs: a buff alert; Vitals: the HP and MP alerts). Buff alerts and HP/MP alerts
+ * share ONE saved design (/api/overlay "design"); every instance edits it. The preview runs the real animation (overlay-render animate) at 12 frames a second at most,
+ * only while it is on screen, and stands still for people who asked for less motion.
+ * @param {HTMLElement} root @param {{ onSaved?: () => void, title?: string, label?: string, id?: string, values?: () => { buff: string, key: string } }} o */
+export function mountAlertLayout(root, { onSaved, title = "Alert layout (buffs, HP and MP)", label = "Alert layout", id = "alert-layout", values: getValues } = {}) {
   let D = upgrade(null), state = "Loading the saved design…", timer = 0, cv = null, loaded = false;
   const values = { buff: "Haste", key: "F1", iconImg: null };
   const sync = () => { if (getValues) Object.assign(values, getValues()); };
@@ -20,12 +22,15 @@ export function mountAlertLayout(root, { onSaved, title = "Buff alert layout", l
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const ctx = cv.getContext("2d"); ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.fillStyle = "#1b2230"; ctx.fillRect(0, 0, cv.width, cv.height);
-    sync(); render(ctx, cv.width, cv.height, { ...D, anim: "none" }, values, 0, true);
+    sync(); render(ctx, cv.width, cv.height, D, values, still ? 0 : (performance.now() - t0) / 1000, true);
   };
+  const t0 = performance.now(), still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const frame = () => { if (cv?.isConnected && cv.offsetParent && !document.hidden && !still && D.anim !== "none") paint(); };
+  setInterval(frame, 83);   // 12 frames a second at most, only while the canvas is shown
   const save = async () => {
     state = "Saving…"; view();
     try {
-      const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: D }) });
+      const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: D }) });
       state = r.ok ? `Saved ${new Date().toLocaleTimeString()}` : `Not saved (${r.status})`;
       if (r.ok) onSaved?.();
     } catch { state = "Not saved: the hub is not running"; }
@@ -37,11 +42,11 @@ export function mountAlertLayout(root, { onSaved, title = "Buff alert layout", l
   const chk = (label, get, apply) => html`<label class="opt"><input type="checkbox" .checked=${get()} @change=${(e) => change(() => apply(/** @type {any} */ (e.target).checked))}> ${label}</label>`;
   function view() {
     const a = A();
-    draw(html`<section class="tile-surface" data-bento-def="1" aria-label=${label}>
+    draw(html`<section class="tile-surface" data-bento-def="1" data-bento-id=${id} aria-label=${label}>
       <h2>${title}</h2>
       <p class="note">Icon and key stay together and scale together. Everything below changes the preview at once and is saved by itself. MWatch uses it within a few seconds.</p>
-      <div class="ui-canvas-box"><canvas id="layCv" aria-label="Preview of the alert on a game window" role="img"></canvas></div>
-      <div class="row"><span class="note" role="status" id="laySt">${state}</span></div>
+      <div class="ui-canvas-box"><canvas id=${id + "-cv"} aria-label="Preview of the alert on a game window" role="img"></canvas></div>
+      <div class="row"><span class="note" role="status" id=${id + "-st"}>${state}</span></div>
       <div class="ui-auto-grid">
         ${chk("Use the linked icon and key layout", () => a.on, (v) => { D.arr.on = v; })}
         ${a.on ? html`${chk("Show the icon", () => a.icon, (v) => { D.arr.icon = v; })}${chk("Show the key", () => a.key, (v) => { D.arr.key = v; })}` : nothing}
@@ -63,10 +68,10 @@ export function mountAlertLayout(root, { onSaved, title = "Buff alert layout", l
         ${num("Across (%)", () => D.x, (v) => { D.x = v; }, 0, 100, 0.5)}${num("Down (%)", () => D.y, (v) => { D.y = v; }, 0, 100, 0.5)}
       </div>
     </section>`, root);
-    cv = /** @type {HTMLCanvasElement} */ (root.querySelector("#layCv")); paint();
+    cv = /** @type {HTMLCanvasElement} */ (root.querySelector("canvas")); paint();
   }
   const fetchDesign = async () => {
-    try { const j = await (await fetch("/api/overlay")).json(); D = upgrade(j[field] || j.design); state = "Loaded the saved design"; loaded = true; }
+    try { const j = await (await fetch("/api/overlay")).json(); D = upgrade(j.design); state = "Loaded the saved design"; loaded = true; }
     catch { state = "The hub is not running: changes cannot be saved"; }
     view();
   };

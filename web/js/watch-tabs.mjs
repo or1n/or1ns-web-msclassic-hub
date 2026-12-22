@@ -8,7 +8,7 @@ const TABS = [
 ];
 const ALIAS = { watch: "buffs", design: "buffs", overlay: "vitals", alerts: "vitals", rules: "vitals", map: "vitals" };
 const $ = (id) => document.getElementById(id);
-const VITALS_HOSTS = ["vitalsHost", "alertsHost", "vitalsLayoutHost", "rulesHost", "hotkeysHost", "mapHost"];
+const VITALS_HOSTS = ["vitalsHost", "overlayPartsHost", "alertsHost", "vitalsLayoutHost", "rulesHost", "hotkeysHost", "mapHost"];
 const BUFFS_HOSTS = ["layoutHost", "cDesign"];
 
 /** @param {{ onShow?: (id: string) => void }} o */

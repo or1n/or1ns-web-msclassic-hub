@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <script src="/shared/js/early-ui.js"></script>
+<script src="/shared/js/boot-prefs.js" data-lang="en" data-langs="en" data-theme="dark"></script>
 <link rel="stylesheet" href="/shared/design/ui.css?v=1">
 <link rel="stylesheet" href="/shared/design/components.css">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -29,8 +30,10 @@
   <section id="sessionsHost" class="ui-stack mw-host" hidden aria-label="Sessions"></section>
   <!-- Vitals: these hosts are flattened into the shared two-column grid (see the arrange option in br-core.mjs), so each card is a block like the Buffs cards -->
   <section id="vitalsHost" class="ui-stack mw-host mw-flat" hidden aria-label="HP, MP and EXP"></section>
+  <!-- order matters: the grid packs each block into the shorter column, so the tall cards come first and the parts card fills the gap (columns end within about 150 px at 1440 and 2560) -->
   <section id="alertsHost" class="ui-stack mw-host mw-flat" hidden aria-label="HP and MP alerts"></section>
-  <section id="vitalsLayoutHost" class="ui-stack mw-host mw-flat" hidden aria-label="HP and MP alert layout"></section>
+  <section id="vitalsLayoutHost" class="ui-stack mw-host mw-flat" hidden aria-label="Alert layout for HP and MP"></section>
+  <section id="overlayPartsHost" class="ui-stack mw-host mw-flat" hidden aria-label="Overlay parts and parse rate"></section>
   <section id="rulesHost" class="ui-stack mw-host mw-flat" hidden aria-label="Rules"></section>
   <section id="hotkeysHost" class="ui-stack mw-host mw-flat" hidden aria-label="Shortcuts"></section>
   <section id="mapHost" class="ui-stack mw-host mw-flat" hidden aria-label="Map"></section>

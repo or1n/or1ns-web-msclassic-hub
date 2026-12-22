@@ -62,3 +62,12 @@ test("the manual level for the badge is a whole number from 0 to 300", async () 
   const assert = (await import("node:assert/strict")).default;
   assert.equal(normalize({}).level, 0); assert.equal(normalize({ level: 64.4 }).level, 64); assert.equal(normalize({ level: 999 }).level, 300); assert.equal(normalize({ level: -5 }).level, 0);
 });
+
+test("show: false switches the whole readout off and survives normalize", async () => {
+  const { normalize, arrange } = await import("./vitals-layout.mjs");
+  assert.equal(normalize({}).show, true);
+  const L = normalize({ show: false });
+  assert.equal(L.show, false);
+  assert.equal(arrange(L, { w: 1920, h: 1080 }).parts.length, 0);
+  assert.ok(arrange(normalize({}), { w: 1920, h: 1080 }).parts.length > 0);
+});

@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isHost, clientAddress, deniedSummary } from "../../../shared/node/guard.mjs";
+import { loopLag } from "../../../shared/node/loop-lag.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
 import { extensionBuild } from "./routes-extension.mjs";
@@ -29,7 +30,7 @@ export function createCoreRoutes({ db, DATA = "", EXT_DIR = "", buildToken, refr
     .add({ method: "GET", path: "/ready", summary: "Ready = the database answers and its migrations ran; details (schema, uptime, slow queries, denial alerts) only for this PC.", handler: (req, res, c) => {
       let ready = false, schema = null;
       try { schema = db.prepare("PRAGMA user_version").get().user_version; ready = schema > 0 && db.prepare("SELECT 1 AS ok").get().ok === 1; } catch { /* db not usable */ }
-      return c.send(req, res, ready ? 200 : 503, isHost(clientAddress(req)) ? { ready, schema, uptime_s: Math.round(process.uptime()), slow_queries: queryTimer.summary(), denials: deniedSummary() } : { ready });
+      return c.send(req, res, ready ? 200 : 503, isHost(clientAddress(req)) ? { ready, schema, uptime_s: Math.round(process.uptime()), slow_queries: queryTimer.summary(), event_loop: loopLag.summary(), denials: deniedSummary() } : { ready });
     } })
     .add({ method: "GET", path: "/__build", summary: "Build token: pages refresh themselves when code changes (this PC only).", handler: async (req, res, c) => c.send(req, res, 200, { token: await buildToken?.() }) })
     .add({ method: "GET", path: "/api/extension/build", summary: "The Chrome extension's build info (version and file fingerprint).", handler: async (req, res, c) => c.send(req, res, 200, await extensionBuild(EXT_DIR)) })

@@ -1,5 +1,6 @@
 // Market read routes (GET).
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
+import { oneOf } from "./lib/sql-ident.mjs";
 import { cols } from "./lib/fields.mjs";
 import { pageParams, pageOf, cursorAt, paged } from "../../../shared/node/paging.mjs";
 
@@ -198,9 +199,9 @@ export const marketGetRoutes = createRouteTable()
       const asked = Math.trunc(Number(url.searchParams.get("limit"))), limit = Math.max(1, Math.min(Number.isFinite(asked) && asked > 0 ? asked : 500, 5000));
       const { offset } = pageParams(url, { loopback: true });
       const WHERE = "(i.site_category = 'Equip' OR i.site_sub IS NOT NULL)";
-      const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${WHERE} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
+      const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${oneOf(WHERE, [WHERE])} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
       const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
-        FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE ${WHERE} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
+        FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE ${oneOf(WHERE, [WHERE])} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
       return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
   } })
   .add({ method: "GET", path: "/api/meso-prices", summary: "Read /api/meso-prices", handler: async (req, res, c) => {

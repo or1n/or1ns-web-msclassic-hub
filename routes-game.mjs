@@ -8,6 +8,7 @@
 //   /api/game/health                    rows pointing at missing items, items without a game id
 // Icons: /data/icons/game/<game id>.png (served by the hub's /data/ route).
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { ident, whereSql, oneOf } from "./lib/sql-ident.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
 import { join } from "node:path";
 import * as D from "./lib/game-dto.mjs";
@@ -24,13 +25,15 @@ const KINDS = {
   maps: { table: "game_maps", key: "id", order: "region, street, name", list: D.mapDto, detail: D.mapDetailDto },
   scrolls: { table: "game_scrolls", key: "game_id", order: "target_category, success DESC, name", list: D.scrollDto, detail: D.scrollDetailDto },
 };
+// names that may be built into SQL here: the tables, keys and ORDER BY texts of KINDS (code-owned)
+const KIND_TABLES = ["game_items", ...Object.values(KINDS).map((k) => k.table)], KIND_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))], KIND_ORDERS = Object.values(KINDS).map((k) => k.order);
 const page = (url) => ({ limit: Math.max(1, Math.min(Math.trunc(Number(url.searchParams.get("limit"))) || 200, 5000)), offset: Math.max(0, Math.trunc(Number(url.searchParams.get("offset"))) || 0) });
 
 // names for ids, so a detail page can link without a second call
 const namesOf = (db, table, key, ids) => {
   const list = [...new Set(ids.filter((x) => Number.isFinite(Number(x))).map(Number))];
   if (!list.length) return [];
-  const rows = db.prepare(`SELECT ${key} AS id, name FROM ${table} WHERE ${key} IN (${list.map(() => "?").join(",")})`).all(...list);
+  const rows = db.prepare(`SELECT ${ident(key, KIND_KEYS)} AS id, name FROM ${ident(table, KIND_TABLES)} WHERE ${ident(key, KIND_KEYS)} IN (${list.map(() => "?").join(",")})`).all(...list);
   const m = new Map(rows.map((r) => [r.id, r.name]));
   return list.map((id) => ({ id, name: m.get(id) ?? null }));
 };
@@ -97,10 +100,9 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
     if (cash === "1" || cash === "0") { where.push("cash = ?"); args.push(Number(cash)); }
     if (prefix && /^\d{1,7}$/.test(prefix)) { where.push("CAST(game_id AS TEXT) LIKE ?"); args.push(prefix + "%"); }
     if (url.searchParams.get("nameless") === "1") where.push("name = ''");
-    const w = where.length ? "WHERE " + where.join(" AND ") : "";
-    const total = db.prepare(`SELECT COUNT(*) AS n FROM game_items ${w}`).get(...args).n;
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM game_items ${whereSql(where)}`).get(...args).n;
     const full = url.searchParams.get("full") === "1";
-    const rows = db.prepare(`SELECT ${gameCols(db, "game_items", "g")}, (SELECT id FROM items i WHERE i.game_id = g.game_id ORDER BY id LIMIT 1) AS hub_id FROM game_items g ${w} ORDER BY game_id LIMIT ? OFFSET ?`).all(...args, limit, offset);
+    const rows = db.prepare(`SELECT ${gameCols(db, "game_items", "g")}, (SELECT id FROM items i WHERE i.game_id = g.game_id ORDER BY id LIMIT 1) AS hub_id FROM game_items g ${whereSql(where)} ORDER BY game_id LIMIT ? OFFSET ?`).all(...args, limit, offset);
     return send(req, res, 200, { total, items: rows.map((r) => ({ ...(full ? D.gameItemDetailDto(r) : D.gameItemDto(r)), hub_id: r.hub_id ?? null })) });
   }
   let m = /^items\/(\d+)$/.exec(rest);
@@ -131,13 +133,13 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
   if (m) {
     const k = KINDS[m[1]];
     if (m[2]) {
-      const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${k.table} WHERE ${k.key} = ?`).get(Number(m[2]));
+      const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} WHERE ${ident(k.key, KIND_KEYS)} = ?`).get(Number(m[2]));
       return r ? send(req, res, 200, detailExtras(db, m[1], k.detail(r))) : send(req, res, 404, { error: "not found" });
     }
     const q = (url.searchParams.get("q") || "").trim(), { limit, offset } = page(url);
-    const w = q ? `WHERE name LIKE ? OR CAST(${k.key} AS TEXT) = ?` : "", args = q ? [`%${q}%`, q] : [];
-    const total = db.prepare(`SELECT COUNT(*) AS n FROM ${k.table} ${w}`).get(...args).n;
-    const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${k.table} ${w} ORDER BY ${k.order} LIMIT ? OFFSET ?`).all(...args, limit, offset);
+    const where = q ? [`name LIKE ? OR CAST(${ident(k.key, KIND_KEYS)} AS TEXT) = ?`] : [], args = q ? [`%${q}%`, q] : [];
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)}`).get(...args).n;
+    const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)} ORDER BY ${oneOf(k.order, KIND_ORDERS)} LIMIT ? OFFSET ?`).all(...args, limit, offset);
     return send(req, res, 200, { total, items: rows.map(k.list) });
   }
   return send(req, res, 404, { error: "not found" });

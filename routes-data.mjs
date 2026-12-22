@@ -5,6 +5,7 @@ import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList, fileMesoWatchRecent, putLiveListings } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
+import { normalizeOverlay, mergeOverlay } from "./formulas/overlay-config.mjs";
 import { readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
@@ -51,14 +52,13 @@ export const dataRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
   .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } })
-  .add({ method: "GET", path: "/api/overlay", summary: "The saved overlay design.", handler: async (req, res, c) => c.send(req, res, 200, await json(join(c.DATA, "overlay.json"), { design: null })) })
-  .add({ method: "POST", path: "/api/overlay", summary: "Save an overlay layout: { design } (buff alerts) and/or { hpmpDesign } (HP and MP alerts, same shape, saved apart); MWatch uses them at once.", limit: 256 * 1024, body: (/** @type {any} */ v) => (v && ((v.design && typeof v.design === "object") || (v.hpmpDesign && typeof v.hpmpDesign === "object")) ? { ok: true, value: v } : { ok: false, error: "design or hpmpDesign (an object) required" }), handler: async (req, res, c) => {
-    const body = /** @type {any} */ (c.body), old = /** @type {any} */ (await json(join(c.DATA, "overlay.json"), { design: null }));
-    const design = body.design || old.design || null, hpmpDesign = body.hpmpDesign || old.hpmpDesign || null;
-    await writeFile(join(c.DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design, hpmpDesign }, null, 1));
-    if (body.design) broadcast("app", "design", body.design);
-    if (body.hpmpDesign) broadcast("app", "hpmpdesign", body.hpmpDesign);
-    c.send(req, res, 200, { ok: true });
+  .add({ method: "GET", path: "/api/overlay", summary: "The one overlay config: { design (shared by buff and HP/MP alerts), parts, parseFps 1 to 10, legacy? }. Old files with hpmpDesign are read as the one design.", handler: async (req, res, c) => c.send(req, res, 200, normalizeOverlay(await json(join(c.DATA, "overlay.json"), null))) })
+  .add({ method: "POST", path: "/api/overlay", summary: "Save the overlay config: any of { design, parts: { buffs: { on } }, parseFps (1 to 10) }; the old { hpmpDesign } post is read as design. MWatch uses it at once.", limit: 256 * 1024, body: (/** @type {any} */ v) => (v && typeof v === "object" && ((v.design && typeof v.design === "object") || (v.hpmpDesign && typeof v.hpmpDesign === "object") || (v.parts && typeof v.parts === "object") || "parseFps" in v) ? { ok: true, value: v } : { ok: false, error: "design, parts or parseFps required" }), handler: async (req, res, c) => {
+    const body = /** @type {any} */ (c.body), next = mergeOverlay(await json(join(c.DATA, "overlay.json"), null), body);
+    await writeFile(join(c.DATA, "overlay.json"), JSON.stringify(next, null, 1));
+    if (body.design || body.hpmpDesign) broadcast("app", "design", next.design);
+    broadcast("app", "overlayconfig", { parts: next.parts, parseFps: next.parseFps });
+    c.send(req, res, 200, { ok: true, parseFps: next.parseFps, parts: next.parts });
   } })
   .add({ method: "POST", path: "/api/skills", summary: "File the skill catalog from meowdb: { skills: [...] } (up to 2000).", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.skills) && v.skills.length ? { ok: true, value: v } : { ok: false, error: "skills (a list) required" }), handler: async (req, res, c) => {
     const body = /** @type {any} */ (c.body);

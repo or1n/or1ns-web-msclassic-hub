@@ -6,10 +6,15 @@ import { buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
 import { $, AREA, AREA_DEFAULT, COUNT_DEFAULT, FR, ICON, ICON_PX, SW, banner, dragFrom, drawFull, endAlert, frameGrey, frameH, frameW, loop, outlineBox, patchAt, preset, prev, readFrames, save, setArea, setIconPx, set_FR, set_dragFrom, set_frameGrey, set_loop, set_stream, set_useProc, state, stopNags, stream, takeArea, useProc, video } from "./br-core.mjs";
 import { armRecording, cfgOf, drawReview, fixIcon, postJson, rec, recCfg, refFromIcon, review, rvOddOnes, rvRepeats, rvSync, rvTrim, saveRecCfg, saveReview, set_recCfg, set_review, stopRecording } from "./br-record.mjs";
+import { onFps } from "/hub/js/parse-rate-store.mjs";
+import { periodMs } from "/formulas/parse-rate.mjs";
 import { NH, NW, TICK_MS, TPL, pos, sessionOf, set_was, was } from "./br-match.mjs";
 import { set_shareAt, tick } from "./br-match2.mjs";
 import { SIZES, castAt, castPick, pendingCast, sizeKey, testIcon, useSize } from "./br-digits.mjs";
 import { SKB, bgTimer, drawAll, drawBuffs, drawSkills, openSet, recast, resetWatch } from "./br-ui.mjs";
+// the buff look follows the parse rate (1 to 10 a second; TICK_MS is the fallback): a new rate restarts the watch loop at once while sharing
+let tickMs = TICK_MS;
+onFps((fps) => { tickMs = periodMs(fps); if (loop) { bgTimer.stop(loop); set_loop(bgTimer.every(tick, tickMs)); } });
 
 let pendingLearn = null;
 $("slots").addEventListener("change", (e) => {
@@ -272,7 +277,7 @@ $("share").addEventListener("click", async () => {
     if (SIZES[sizeKey()]) useSize(SIZES[sizeKey()]); else for (const b of preset().buffs) if (b.tplW && b.tplVW !== SW()) { delete b.tplW; b.tplVW = SW(); } save();
     $("share").disabled = true; $("stop").disabled = false; $("recMap").disabled = false;
     $("shareNote").textContent = "Watching. Press a Learn button, then click that icon in the preview.";
-    set_shareAt(Date.now()); set_loop(bgTimer.every(tick, TICK_MS)); shareBus.set(stream);
+    set_shareAt(Date.now()); set_loop(bgTimer.every(tick, tickMs)); shareBus.set(stream);
   } catch { banner("Sharing was not started"); }
 });
 // ends the screen share completely: the capture, the video element and the watch loop

@@ -1,7 +1,7 @@
 {
   "title": "Maple Watch: one capture, one hub, MWatch overlays",
-  "subtitle": "The page reads the shared game window once (areas every 100 ms); MWatch only draws and sends keys",
-  "alt": "The game window is shared to the Maple Watch page once. Area readers for HP, MP, EXP, buffs and the map run every 100 ms and feed the hub's shared detector and sessions. The hub streams alerts, pause state and settings over SSE to MWatch, which draws the overlay and sends keys.",
+  "subtitle": "The page reads the shared game window once (areas at the chosen parse rate, 1 to 10 a second, default 5); MWatch only draws and sends keys",
+  "alt": "The game window is shared to the Maple Watch page once. Area readers for HP, MP, EXP, buffs and the map run at the chosen parse rate (1 to 10 a second, default 5) and feed the hub's shared detector and sessions. The hub streams alerts, pause state and settings over SSE to MWatch, which draws the overlay and sends keys.",
   "columns": [
     {
       "title": "Game",
@@ -43,7 +43,7 @@
       ]
     },
     {
-      "title": "Readers (every 100 ms)",
+      "title": "Readers (1 to 10 a second)",
       "nodes": [
         {
           "id": "areas",
@@ -178,7 +178,7 @@
     "title": "Rules",
     "lines": [
       "Screen capture only: nothing is injected and no game memory is read.",
-      "Areas are read every 100 ms off the main thread; only the preview is 1 fps.",
+      "Areas are read at the parse rate (1 to 10 a second, set in the Vitals tab, cost shown) off the main thread; only the preview is 1 fps.",
       "MWatch quick reset (Ctrl+Shift+R) and pause (Ctrl+Shift+P) call the hub session routes."
     ]
   }

@@ -2,6 +2,8 @@ import { html, svg, nothing, draw, ref, sty } from "/shared/js/view.mjs";
 import { workerUrl } from "/shared/js/worker-url.mjs";
 import { createTracker, short, duration } from "/formulas/exp.mjs";
 import { createCapture, ticker } from "/hub/js/capture.mjs";
+import { onFps } from "/hub/js/parse-rate-store.mjs";
+import { periodMs } from "/formulas/parse-rate.mjs";
 import { createDesigner } from "/hub/js/vitals-designer.mjs";
 
 
@@ -12,7 +14,7 @@ const saved = load();
 const AREAS_KEY = "msclassic.vitals.areas.v1";
 const loadAreas = () => { try { const a = JSON.parse(localStorage.getItem(AREAS_KEY)); const ok = (r) => (r && r.w > 0.01 && r.h > 0.01 ? { x: +r.x, y: +r.y, w: +r.w, h: +r.h } : null); return { vitals: ok(a?.vitals), exp: ok(a?.exp) }; } catch { return { vitals: null, exp: null }; } };
 const saveAreas = () => { try { localStorage.setItem(AREAS_KEY, JSON.stringify(S.areas)); } catch { /* not kept */ } };
-const S = { areas: { vitals: null, exp: null }, pick: null, scanStep: 0, scanKey: "all", part: null, sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 0, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
+const S = { fps: 5, areas: { vitals: null, exp: null }, pick: null, scanStep: 0, scanKey: "all", part: null, sharing: false, status: "Not sharing", ready: false, hp: null, mp: null, exp: null, boxes: null, tol: "strict", misses: 0, lastSeen: 0, windowMs: 0, sprites: true, scanMs: null, readMs: null, error: "", stats: null, series: [], lines: [] };
 S.areas = loadAreas();
 /** For looking at what the scanner sees (the lines it found), from the browser console: __vitals.lines */
 globalThis.__vitals = S;
@@ -103,6 +105,13 @@ export async function attachShare(stream) {
 }
 /** The whole shared window as a canvas (or null when nothing is shared): the one capture every reader uses. */
 export const fullFrame = () => cap.full();
+/** What one read costs now (ms, measured in the reader worker), for the parse rate card. */
+export const readCost = () => ({ readMs: typeof S.readMs === "number" && S.sharing ? S.readMs : null });
+/** The HP/MP/EXP readout switch and arrangement of the saved overlay design (the same layout the pop-out overlay and MWatch draw). */
+export const readoutApi = {
+  get: () => ({ show: designer.layout.show !== false, mode: designer.layout.mode }),
+  set: (p) => designer.patch((L) => { if (typeof p.show === "boolean") L.show = p.show; if (p.mode === "together" || p.mode === "separate") L.mode = p.mode; }),
+};
 export function detachShare() { cap.stop(); S.sharing = false; S.boxes = null; S.status = "Not sharing"; post(); render(); }
 function stop() { H.requestStop(); }
 function resetSession() { tracker.reset(); S.stats = tracker.stats(Date.now()); S.series = []; persist(); render(); }
@@ -202,7 +211,8 @@ export function mountVitals(root, hooks) {
   H = { ...H, ...hooks }; app = root;
   const o = H.vitals(); S.windowMs = o.windowMs === 300_000 ? 0 : o.windowMs;   // the old 5 min default becomes the whole session S.sprites = o.sprites; tracker.setWindow(S.windowMs);
   boot(); designer.init(); render();
-  ticker(step, 100); ticker(everySecond, 1000);
+  let stopStep = () => {}; onFps((fps) => { stopStep(); stopStep = ticker(step, periodMs(fps)); S.fps = fps; });   // the reading follows the parse rate (1 to 10 a second), restarted when it changes
+  ticker(everySecond, 1000);
 }
 function render() { if (app) draw(view(), app); }
 

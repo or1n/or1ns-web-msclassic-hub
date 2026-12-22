@@ -1,6 +1,8 @@
 // Reference and coverage read routes (GET): crates, crafting, fashion, buffs, coverage, scan plans.
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
+import { oneOf, andWhere } from "./lib/sql-ident.mjs";
 import { join } from "node:path";
+const TOP_EXPR = "COALESCE(NULLIF(i.site_category, ''), 'Other')", SUB_EXPR = "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other')", SUB_EQ = "AND " + SUB_EXPR + " = ?";
 import { dataGaps } from "./lib/rules.mjs";
 import { paged } from "../../../shared/node/paging.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
@@ -107,14 +109,14 @@ export const dataGetRoutes = createRouteTable()
       };
       if (!MISSING[field]) return send(req, res, 400, { error: "unknown field" });
       const all = !grp || grp === "All items";
-      const rows = db.prepare(`SELECT i.id, i.meowdb_id, i.game_id FROM items i WHERE (${MISSING[field]}) ${all ? "" : "AND COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ?"}`).all(...(all ? [] : [grp]));
+      const rows = db.prepare(`SELECT i.id, i.meowdb_id, i.game_id FROM items i WHERE (${oneOf(MISSING[field], Object.values(MISSING))}) ${oneOf(all ? "" : SUB_EQ, ["", SUB_EQ])}`).all(...(all ? [] : [grp]));
       return send(req, res, 200, { grp, field, total: rows.length, ids: rows.map((r) => r.id), meowdb_ids: rows.map((r) => r.meowdb_id).filter((x) => x != null), game_ids: rows.map((r) => r.game_id).filter((x) => x != null) });
   } })
   .add({ method: "GET", path: "/api/scan-plan", summary: "What to scan: scrolls or equipment picked by category, class, level, stat and scroll tier, with what the hub already holds for each item.   /api/scan-plan?scope=scrolls|equips&subs=Claw,Gloves&stats=c", handler: async (req, res, c) => {
     const { send, db } = c;
       const sp = new URL(req.url, "http://x").searchParams, list = (k) => String(sp.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
       if (sp.get("grp")) {   // the items of one kind (a row of the coverage table) that miss a card, icon, level, class or type
-        const grp = sp.get("grp"), byTop = sp.get("by") === "top", rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE ${byTop ? "COALESCE(NULLIF(i.site_category, ''), 'Other')" : "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other')"} = ? AND i.meowdb_id IS NOT NULL
+        const grp = sp.get("grp"), byTop = sp.get("by") === "top", rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE ${oneOf(byTop ? TOP_EXPR : SUB_EXPR, [TOP_EXPR, SUB_EXPR])} = ? AND i.meowdb_id IS NOT NULL
             AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other'))`).all(grp);
         return send(req, res, 200, { grp, total: rows.length, meowdb_ids: rows.map((r) => r.meowdb_id) });
       }
@@ -149,7 +151,7 @@ export const dataGetRoutes = createRouteTable()
           (SELECT COUNT(*) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') AS history_days,
           (SELECT MAX(captured_at) FROM scans s WHERE s.item_id = i.id) AS last_scan,
           (SELECT COUNT(*) FROM sales x WHERE x.item_id = i.id) AS sales
-        FROM items i WHERE ${where.join(" AND ")} ORDER BY i.site_sub, i.level, i.name LIMIT 3000`).all(...args);
+        FROM items i WHERE ${andWhere(where)} ORDER BY i.site_sub, i.level, i.name LIMIT 3000`).all(...args);
       const day = Date.now() - 24 * 3600e3;
       return send(req, res, 200, { scope, total: rows.length, no_history: rows.filter((r) => !r.history_days).length, no_meowdb_page: rows.filter((r) => !r.meowdb_id).length, never_scanned: rows.filter((r) => !r.last_scan).length, no_game_id: rows.filter((r) => !r.game_id).length, scan_stale: rows.filter((r) => !r.last_scan || Date.parse(r.last_scan) < day).length, items: rows });
   } })

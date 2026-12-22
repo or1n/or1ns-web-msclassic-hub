@@ -49,6 +49,12 @@ Wiki: every item, price and buff in one searchable table.
 
 <img src="docs/screenshots/wiki.png" width="900" alt="Wiki">
 
+Wide screens: the same page at 2560 and 3840 wide.
+
+<img src="docs/screenshots/wiki-2560.png" width="900" alt="Wiki at 2560 wide">
+
+<img src="docs/screenshots/wiki-3840.png" width="900" alt="Wiki at 3840 wide">
+
 Data page: what the hub holds and what is still missing, with the scan builder.
 
 <img src="docs/screenshots/data.png" width="900" alt="Data page">
@@ -106,7 +112,7 @@ The page captures the MapleStory window once and reads everything from that capt
 
 ![Maple Watch overview](docs/diagrams/maple-watch.svg)
 
-- **Tabs:** Buffs (the buff reader, plus the buff alert layout: icon and key scale together, placed top, bottom, left, right or overlapping, with a chosen order, and the alert look: text, effects, parts, animation), Vitals (HP, MP and EXP areas, the HP and MP alerts with their own saved layout, rules, shortcuts and the map, in the same two-column grid as Buffs) and Sessions. Old links (#watch, #overlay, #alerts, #rules, #map, #design) still open the right tab. The buff layout and the HP/MP layout are saved apart (`design` and `hpmpDesign` in `/api/overlay`), made with the same editor (`web/js/alert-layout.mjs`); MWatch draws each with the same renderer.
+- **Tabs:** Buffs (the buff reader, plus the buff alert layout: icon and key scale together, placed top, bottom, left, right or overlapping, with a chosen order, and the alert look: text, effects, parts, animation), Vitals (HP, MP and EXP areas, the HP and MP alerts with their own saved layout, rules, shortcuts and the map, in the same two-column grid as Buffs) and Sessions. Old links (#watch, #overlay, #alerts, #rules, #map, #design) still open the right tab. Buff alerts and HP/MP alerts share ONE alert design (`design` in `/api/overlay`; the old `hpmpDesign` is read as that one design and a different old one is kept under `legacy.hpmpDesign`), made with the editor `web/js/alert-layout.mjs` (a live, animated preview); MWatch draws it with the same renderer. `/api/overlay` also holds `parts` (buff alerts on/off) and `parseFps` (1 to 10, default 5): the Vitals tab card "Overlay parts and parse rate" switches buff alerts, HP alert, MP alert and the HP/MP/EXP readout (together or each on its own; `show` and `mode` in `/api/vitals/layout`), and sets how often the shared game window is read (HP/MP/EXP and buffs at the chosen rate, the map at most 2 a second). The page shows the measured cost (ms a read, share of one core) and lowers the rate, saying so, when a read is too slow. Pure code: `formulas/overlay-config.mjs`, `formulas/parse-rate.mjs`, `web/js/parse-rate-store.mjs`.
 - **HP and MP alerts:** a threshold in percent, an icon chosen from every use item that restores HP or MP, and the key to press. The alert shows below the threshold and goes away on the first reading above it, like a re-cast buff (one shared detector, `formulas/watch-threshold.mjs`).
 - **Training sessions:** map, time, EXP per hour and drops. Quick reset (Ctrl+Shift+R) and pause or resume (Ctrl+Shift+P, for AFK or repotting) work in the page and in MWatch. Meso tracking is a later step (roadmap M9).
 - **Rules:** screen capture only, nothing injected, no game memory read; styling from `shared/design`.
@@ -175,5 +181,10 @@ Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETa
 ### Backup and settings
 A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins.
 
+The SQL layer follows [`docs/DATABASE-PRACTICE.md`](../../../docs/DATABASE-PRACTICE.md): WAL with `synchronous = NORMAL`, one write connection, `BEGIN IMMEDIATE` transactions with a busy retry, a `quick_check` at start and `PRAGMA optimize` on close, names built into SQL only through `lib/sql-ident.mjs`. Backups are `VACUUM INTO` copies that are integrity-checked: the newest 3 automatic snapshots and the backups of the last 3 migrations are kept (`lib/backup.mjs`, dry run with `planRetention`), and `node scripts/test-restore.mjs` proves a copy restores. The game import skips when the files and the importer version are unchanged.
+
 ## Rules for changes
 Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md); this app's own rules are in its `AGENTS.md`.
+
+## Tray
+`MSClassicTray` (shared/tray) starts the hub, restarts it when it crashes or is killed (waits 2 to 30 s between quick failures), restarts it on a file change, and adopts a hub started by hand. Details: `shared/tray/README.md`.

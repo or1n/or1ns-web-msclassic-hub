@@ -1,6 +1,7 @@
 // Maple Watch reader: pop-out, link, alerts and the buff list (split from buff-reader.mjs).
 import "./br-digits.mjs";
 import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { adoptCss } from "/shared/js/css-sheet.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds } from "/shared/js/skill-build.mjs";
 import { openSection } from "/shared/js/collapse.mjs";
@@ -11,6 +12,7 @@ import { perf } from "./br-match2.mjs";
 import { CDT, DIG, capImg, slotW, statusOf } from "./br-digits.mjs";
 import { drawCands, durTable, fmtDur, realDur } from "./br-events.mjs";
 import { set_lastSec, set_pos, set_upSince, set_was } from "./br-match.mjs";
+import { buffAlertsOn } from "/hub/js/parse-rate-store.mjs";
 
 // ---- Pop out: a small always-on-top window with every buff and its time (Document Picture-in-Picture) ----
 // It is part of this page (same script, same capture), so it costs nothing extra; closing it changes nothing else.
@@ -30,10 +32,12 @@ async function popOut() {
   pip.addEventListener("pagehide", () => { pip = null; });
   renderPip();
 }
+/** A buff picture: a recorded crop is a data address (shown as is); any other address goes through the shared itemIcon(). */
+const buffPic = (src, size) => (!src ? html`<span></span>` : String(src).startsWith("data:image/") ? html`<img src=${src} alt="">` : itemIcon({ icon: src }, { size }));
 export function renderPip() {
   if (!pip) return;
   const p = preset();
-  draw(html`<ul>${p.buffs.map((b, i) => b.off ? nothing : html`<li class=${statusOf[i]?.cls || "grey"}>${b.icon ? html`<img src=${b.icon} alt="">` : html`<span></span>`}<span>${b.name}</span><b>${statusOf[i]?.text || ""}</b></li>`)}</ul>${stream ? nothing : html`<p>Not watching: share the window in Maple Watch.</p>`}`, pip.document.body);
+  draw(html`<ul>${p.buffs.map((b, i) => b.off ? nothing : html`<li class=${statusOf[i]?.cls || "grey"}>${buffPic(b.icon, 24)}<span>${b.name}</span><b>${statusOf[i]?.text || ""}</b></li>`)}</ul>${stream ? nothing : html`<p>Not watching: share the window in Maple Watch.</p>`}`, pip.document.body);
 }
 $("popout").addEventListener("click", popOut);
 
@@ -148,6 +152,7 @@ export function recast(name, i) {
 }
 // The hub passes the alert to MWatch, with the buff's name, picture and hotkey for {buff}, {icon} and {key}. A failed post only means no overlay this time.
 async function postAlert(text, buff = "", icon = "", key = "", hold = false) {
+  if (!buffAlertsOn()) return;   // the Buff alerts switch of the Vitals tab is off
   try { await fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, buff, icon: icon && !icon.startsWith("data:") ? new URL(icon, location.href).href : icon, key, hold }) }); } catch {}
 }
 // the buff is up again (or its stop time came): the overlay goes away
@@ -207,7 +212,7 @@ export function drawBuffs() {
   const card = (b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon, why = unusable(b); return html`<div class=${"bcard" + (b.off ? " is-off" : "")}>
       <div class=${"bhead" + (why ? " is-unusable" : "")} title=${why || ""}>
         <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on=${i} ?checked=${!b.off} aria-label=${"Watch " + b.name}><span></span></label>
-        ${pic ? html`<img src=${pic} alt="">` : html`<span></span>`}
+        ${buffPic(pic, 32)}
         <div><b title=${b.name}>${b.name}</b><small>${c.key ? html`${capImg(c.key)} · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
         <span class=${"status " + s1.cls} data-status=${i} title=${s1.text}>${s1.text}</span>
       </div>

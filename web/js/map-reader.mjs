@@ -56,6 +56,8 @@ export function createMapReader({ getFrame, onChange = () => {}, intervalMs = MA
       await new Promise((res) => { /** @type {Worker} */ (worker).onmessage = (e) => { if (e.data.type === "ready") res(0); }; /** @type {Worker} */ (worker).postMessage({ type: "init", maps: maps.map((m) => ({ id: m.id, name: m.name, street: m.street || "" })), sprites }); });
       ready = true; say("reading"); timer = /** @type {any} */ (setInterval)(tick, intervalMs); tick();
     },
+    /** The reading rate changed (the page's parse rate): a new timer period, applied at once while reading. */
+    setIntervalMs(ms) { intervalMs = Math.max(100, Number(ms) || MAP_READ_MS); if (timer && ready) { clearInterval(timer); timer = /** @type {any} */ (setInterval)(tick, intervalMs); } },
     stop() { clearInterval(timer); worker?.terminate(); worker = null; ready = false; panel = null; pending = null; say("stopped"); },
     tick,
     /** Forget the map (a new share, a new character). */
