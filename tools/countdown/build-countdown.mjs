@@ -9,8 +9,8 @@ import { readdirSync, readFileSync, mkdirSync, writeFileSync, existsSync } from 
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { decode, encode } from "../png.mjs";
-import { prepare, readSeconds as readSec } from "../../formulas/countdown.mjs";
-import { renderLook } from "../../formulas/buff-icons.mjs";
+import { prepare, readSeconds as readSec } from "../../../maple-watch/formulas/countdown.mjs";
+import { renderLook } from "../../../maple-watch/formulas/buff-icons.mjs";
 
 const HUB = fileURLToPath(new URL("../../", import.meta.url));
 const REC = join(HUB, "data/mwatch/recordings/"), N = 32;

@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { DatabaseSync } from "node:sqlite";
 import { ALL_MIGRATIONS } from "../lib/db.mjs";
 import { trackerRoutes } from "../routes-trackers.mjs";
-import { sessionRoutes } from "../routes-watch-sessions.mjs";
+import { sessionRoutes } from "../../maple-watch/routes-watch-sessions.mjs";
 import { filterRoutes } from "../routes-filters.mjs";
 import { routePrefs } from "../routes-prefs.mjs";
 import { createFilterStore } from "../lib/saved-filters.mjs";

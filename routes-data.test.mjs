@@ -43,7 +43,9 @@ test("write routes sit in tables with their body limit documented", async () => 
   const { marketPostRoutes } = await import("./routes-market.mjs");
   assert.ok(dataPostRoutes.list().every((r) => r.limit > 0));
   assert.ok(marketPostRoutes.list().some((r) => r.path === "/api/sales"));
-  assert.ok(dataPostRoutes.list().some((r) => r.path === "/api/overlay/live"));
+  const { liveRoutes } = await import("../maple-watch/routes-live.mjs");
+  assert.ok(liveRoutes.list().some((r) => r.path === "/api/overlay/live"));
+  assert.ok(liveRoutes.list().filter((r) => r.method === "POST").every((r) => r.limit > 0));
 });
 
 test("/api/items: site_sub filters, and % or _ in a search are plain letters", async () => {
@@ -61,43 +63,4 @@ test("/api/items: site_sub filters, and % or _ in a search are plain letters", a
   assert.equal(a.b.items.length, 1);
   assert.equal((await get("/api/items?q=%25")).b.items.length, 1);   // only the name that really holds a percent sign
   assert.equal((await get("/api/items?q=_")).b.items.length, 0);
-});
-
-test("buffwatch arm: the start key is cut to 20 characters and echoed", async () => {
-  const { dataMoreRoutes } = await import("./routes-data.mjs");
-  const { Readable } = await import("node:stream");
-  const out = await new Promise((resolve) => {
-    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ key: "F".repeat(40), armed: true }))]), { method: "POST", url: "/api/mwatch/arm", headers: {} });
-    dataMoreRoutes.dispatch(req, {}, "/api/mwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
-  });
-  assert.equal(out.st, 200);
-  assert.deepEqual(out.b, { ok: true, key: "F".repeat(20), armed: true });
-  const bad = await new Promise((resolve) => {
-    const req = Object.assign(Readable.from([Buffer.from("{nope")]), { method: "POST", url: "/api/mwatch/arm", headers: {} });
-    dataMoreRoutes.dispatch(req, {}, "/api/mwatch/arm", { send: (_q, _r, st, b) => resolve({ st, b }), DATA: "x", db: null });
-  });
-  assert.equal(bad.st, 400);
-});
-
-test("recording frames and traces keep only real PNGs (8-byte signature)", async () => {
-  const { routeData } = await import("./routes-data.mjs");
-  const { existsSync, readdirSync } = await import("node:fs");
-  const DATA = mkdtempSync(join(tmpdir(), "hub-png-"));
-  const real = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20, 1)]).toString("base64");
-  const half = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]), Buffer.alloc(20, 1)]).toString("base64");
-  const post = async (path, body) => { let out = null; const text = JSON.stringify(body);
-    const req = { method: "POST", url: path, headers: {}, bodyPromise: Promise.resolve(text) };
-    await routeData(req, {}, path, { DATA, db: null, send: (_q, _r, status, b) => { out = { status, body: b }; return true; }, readBody: async () => text });
-    return out; };
-  try {
-    assert.equal((await post("/api/mwatch/frame", { session: "s1", file: "a.png", png: real }))?.status, 200);
-    assert.ok(existsSync(join(DATA, "mwatch", "recordings", "s1", "a.png")));
-    assert.equal((await post("/api/mwatch/frame", { session: "s1", file: "b.png", png: half }))?.status, 400, "first 4 bytes alone are not enough");
-    assert.equal((await post("/api/mwatch/frame", { session: "s1", file: "c.png", png: Buffer.from("GIF89a-not-a-png").toString("base64") }))?.status, 400);
-    assert.ok(!existsSync(join(DATA, "mwatch", "recordings", "s1", "b.png")));
-    await post("/api/mwatch/trace", { buff: "x", from: "up", to: "gone", png: half });
-    assert.equal(readdirSync(join(DATA, "mwatch", "trace")).filter((f) => f.endsWith(".png")).length, 0, "a fake trace picture is not kept");
-    await post("/api/mwatch/trace", { buff: "x", from: "up", to: "gone", png: real });
-    assert.equal(readdirSync(join(DATA, "mwatch", "trace")).filter((f) => f.endsWith(".png")).length, 1);
-  } finally { rmSync(DATA, { recursive: true, force: true }); }
 });

@@ -5,7 +5,7 @@ import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
-import { normalize as normalizeLayout, arrange as arrangeLayout } from "./formulas/vitals-layout.mjs";
+import { normalize as normalizeLayout, arrange as arrangeLayout } from "../maple-watch/formulas/vitals-layout.mjs";
 import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { parseItemCard } from "./lib/item-card.mjs";
@@ -13,7 +13,7 @@ import { evaluateRules, dataGaps } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
 import { upsertItemStats } from "./lib/db.mjs";
 import { skillBuild } from "./lib/skill-build.mjs";
-import { canonicalKey, createLimiter } from "./formulas/key-send-policy.mjs";
+import { canonicalKey, createLimiter } from "../maple-watch/formulas/key-send-policy.mjs";
 
 export async function json(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }

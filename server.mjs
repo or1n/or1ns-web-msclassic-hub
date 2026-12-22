@@ -65,6 +65,7 @@ const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-builder");
 const LAB = join(APPS, "scroll-lab");
 const COMPASS = join(APPS, "market");
+const WATCH = join(APPS, "maple-watch");   // Maple Watch: its pages keep their /hub/ and /formulas/ addresses
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 { // A3: one database only. A second msclassic.db inside web-apps means a script or app wrote to the wrong one.
   const stray = strayDatabases(resolve(MSCLASSIC, ".."), join(DATA, "msclassic.db"));
@@ -113,7 +114,7 @@ importAndLink(false);
 // ClassicRank fashion (worn Cash Shop items): read at start, then every hour
 import("./lib/classicrank.mjs").then(({ refreshWorn }) => { const go = () => refreshWorn(db, { log: (/** @type {string} */ m) => console.warn(m) }).catch((e) => console.warn("classicrank:", e.message)); setTimeout(go, 15000); setInterval(go, 3600e3 + 5000); });
 migratePrefs(db);   // your settings now live in your AppData (prefs-file.mjs); the old database rows are copied once
-const buildToken = createBuildToken([SIN, LAB, SHARED, HERE]);
+const buildToken = createBuildToken([SIN, LAB, WATCH, SHARED, HERE]);
 const PORT = Number(process.env.PORT) || suitePort("msclassic");
 const HOST = suiteHost();
 // Browser pages that may call the hub from this PC: the three suites only (from shared/apps.json), not any local port.
@@ -171,6 +172,12 @@ async function serveFile(req, res, root, rel) {
   } catch {
     return send(req, res, 404, { error: "not found" });
   }
+}
+
+/** The folder that serves one file under /hub/ or /formulas/: Maple Watch's when it has the file, else the hub's. */
+function rootFor(/** @type {string} */ dir, /** @type {string} */ rel) {
+  const own = join(WATCH, dir), file = safePath(own, rel);
+  return file && existsSync(file) ? own : join(HERE, dir);
 }
 
 const readBody = (req) => (req.bodyPromise ??= readBodyShared(req, MAX_BODY));   // read once per request: the shape check and the route share it
@@ -291,9 +298,9 @@ const hubHandler = async (req, res) => {
     if (p === "/compass") { res.writeHead(302, { Location: "/compass/" }); return res.end(); }
     if (p.startsWith("/compass/")) return await serveFile(req, res, COMPASS, p.slice("/compass/".length) || "index.html");
     if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
-    if (p.startsWith("/hub/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/hub/".length) || "index.html");
+    if (p.startsWith("/hub/")) { const rel = p.slice("/hub/".length) || "index.html"; return await serveFile(req, res, rootFor("web", rel), rel); }
     // only the per-frame video modules are sent to the browser (lib/formulas-served.mjs); the rest of formulas/ is maths that stays on the hub (B9)
-    if (p.startsWith("/formulas/")) { const rel = p.slice("/formulas/".length); if (!formulasServable(rel)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("not found"); } return await serveFile(req, res, join(HERE, "formulas"), rel); }
+    if (p.startsWith("/formulas/")) { const rel = p.slice("/formulas/".length); if (!formulasServable(rel)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("not found"); } return await serveFile(req, res, rootFor("formulas", rel), rel); }
     if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) {
       // an old saved picture address (a page may have kept one) is answered with the game extract's copy when there is one

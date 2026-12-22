@@ -2,7 +2,7 @@
 // (data/sprites/map/minimap/<mapId>.png). The grids are what the map reader compares the on-screen picture with. data/ stays private.
 import { readdirSync, writeFileSync } from "node:fs";
 import { decode } from "./png.mjs";
-import { lumaGrid } from "../formulas/minimap-panel.mjs";
+import { lumaGrid } from "../../maple-watch/formulas/minimap-panel.mjs";
 
 const dir = new URL("../data/sprites/map/minimap/", import.meta.url), out = new URL("../data/game/minimap-signatures.json", import.meta.url);
 const rows = [];

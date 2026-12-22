@@ -6,8 +6,8 @@ import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { decode } from "../png.mjs";
-import { buildBank, identify, isThisBuff, renderLook, N } from "../../formulas/buff-icons.mjs";
-import { prepare, readCountdown, cellsFromRgb, digitCells } from "../../formulas/countdown.mjs";
+import { buildBank, identify, isThisBuff, renderLook, N } from "../../../maple-watch/formulas/buff-icons.mjs";
+import { prepare, readCountdown, cellsFromRgb, digitCells } from "../../../maple-watch/formulas/countdown.mjs";
 
 const HUB = fileURLToPath(new URL("../../", import.meta.url)), D = join(HUB, "data/"), REC = D + "mwatch/recordings/";
 const H = JSON.parse(readFileSync(D + "game/hud.json", "utf8")), pics = [];
