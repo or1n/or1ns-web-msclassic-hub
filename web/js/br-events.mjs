@@ -180,7 +180,14 @@ const unent = (s) => String(s ?? "").replace(/&#x27;|&#39;/g, "'").replace(/&amp
 const itemGroup = (i) => NOT_SELF.test(unent(i.name)) ? "Given by events or GMs (cannot be used yourself)" : (i.subtype || i.category || "Other");
 const CLASS_OF = (job) => { let j = job; while (j && JOB_PARENT[j] && JOB_PARENT[j] !== "Beginner") j = JOB_PARENT[j]; return j || ""; };
 const RANK_ORDER = ["Beginner", "1st Job", "2nd Job", "3rd Job", "4th Job"];
+// The pictures are drawn when the list is first on screen: a lazy picture inside a hidden card never loads, and anything waiting for all pictures would wait for ever.
+let candsSeen = false, candsWatch = null;
 export function drawCands() {
+  if (!candsSeen) {
+    const host = $("cands"); if (!host || candsWatch) return;
+    candsWatch = new IntersectionObserver((list) => { if (!list.some((x) => x.isIntersecting)) return; candsSeen = true; candsWatch.disconnect(); drawCands(); });
+    candsWatch.observe(host); return;
+  }
   const kind = $("pkind").value, q = $("pq").value.trim().toLowerCase();
   const prev = $("pjobf").value, wasKind = $("pjobf").dataset.kind;
   let list;
@@ -268,7 +275,7 @@ shareBus.ask.share = () => $("share").click(); shareBus.ask.stop = endShare;
 
 // ---- tabs: Buffs shows the four buff cards; Vitals and Sessions are drawn by watch-tabs.mjs. The alert design page (text, effects, parts, animation) sits in a
 // collapsed section of Buffs and loads only when it is opened, so the screen share keeps running and the first paint stays light ----
-const TABS = ["watch", "vitals", "map"];
+const TABS = ["watch", "vitals"];
 const BUFF_CARDS = ["cPreset"];   // cAdd and cBuffs (which buffs to track) live in Alerts, step 1
 function showTab(which) {
   for (const id of BUFF_CARDS) $(id).hidden = which !== "watch";

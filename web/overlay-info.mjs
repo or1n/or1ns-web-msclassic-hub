@@ -1,26 +1,35 @@
-// The vitals info panel: rows of label (left) and value (right) on the game's dark panel, in the game's UI font (MapleUI = NotoSansKRMedium).
-// layoutInfo is pure (tested; MWatch Services/Aura/AuraInfo.cs has the same maths); drawInfo paints it.
-import { drawPanel, panelReady, GAME_FONT } from "./overlay-bar.mjs";
+// The details of the vitals panel as a grid: label left, value right in columns chosen from the number of rows and the panel width; the map has its own
+// full-width row. layoutGrid is pure (tested; MWatch must follow the same rules), sizes in game px; drawGrid paints it in the game's UI font.
+import { GAME_FONT, WHITE } from "./overlay-bar.mjs";
 
-export const INFO_ROWS = [["perhour", "EXP / hour"], ["gained", "Gained"], ["levelups", "Level-ups"], ["eta", "Time to level"], ["remaining", "Left in level"], ["session", "Session time"], ["map", "Map"]];
+export const DETAIL_LABEL = { perhour: "EXP / hour", gained: "Gained", levelups: "Level-ups", ttl: "Time to level", left: "Left in level", session: "Session time", map: "Map" };
+export const ROW_H = 16, FONT_PX = 11, COL_GAP = 10, MIN_CELL = 112;
 
-/** Boxes for n rows at whole-number scale k in a panel of width w: panel margin 2 k, row height 12 k, font 9 k; label starts 3 k in, value ends 3 k before the right margin. */
-export function layoutInfo(n, w, k) {
-  const pad = 2 * k, rowH = 12 * k, count = Math.max(0, Math.floor(n));
-  return { w, h: count * rowH + 2 * pad, pad, rowH, fontPx: 9 * k, labelX: pad + 3 * k, valueRight: w - pad - 3 * k,
-    rows: Array.from({ length: count }, (_, i) => ({ y: pad + i * rowH, mid: pad + i * rowH + rowH / 2 })) };
+/** Columns for n detail rows in width w: 1-3 rows share one line, 4 make two columns, 5 and more three; fewer when a cell would be narrower than MIN_CELL. */
+export function columnsFor(n, w) {
+  let cols = n <= 0 ? 0 : n <= 3 ? n : n === 4 ? 2 : 3;
+  while (cols > 1 && (w - (cols - 1) * COL_GAP) / cols < MIN_CELL) cols--;
+  return cols;
+}
+/** Cells { id, x, y, w, h } of the detail rows (row by row), then the map across the full width. */
+export function layoutGrid({ rows = [], map = false, w }) {
+  const cols = columnsFor(rows.length, w), cw = cols ? (w - (cols - 1) * COL_GAP) / cols : 0;
+  const cells = rows.map((id, i) => ({ id, x: (i % cols) * (cw + COL_GAP), y: Math.floor(i / cols) * ROW_H, w: cw, h: ROW_H }));
+  const lines = cols ? Math.ceil(rows.length / cols) : 0;
+  if (map) cells.push({ id: "map", x: 0, y: lines * ROW_H, w, h: ROW_H });
+  return { w, h: (lines + (map ? 1 : 0)) * ROW_H, cols, cells };
 }
 
-/** Draws rows [{ label, value }] with the panel at (x, y); labels:false hides the label column. Returns the layout. */
-export function drawInfo(ctx, x, y, w, rows, k, { labels = true } = {}) {
-  const L = layoutInfo(rows.length, w, k);
-  if (panelReady()) { const pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; drawPanel(ctx, { x, y, w, h: L.h }, k); ctx.imageSmoothingEnabled = pv; }
-  ctx.save(); ctx.font = `${L.fontPx}px "${GAME_FONT}", "Noto Sans KR", sans-serif`; ctx.textBaseline = "middle";
-  rows.forEach((r, i) => {
-    const my = y + L.rows[i].mid;
-    const put = (t, tx, align, c) => { ctx.textAlign = align; ctx.fillStyle = "#000000b0"; ctx.fillText(t, tx + k, my + k); ctx.fillStyle = c; ctx.fillText(t, tx, my); };
-    if (labels) put(String(r.label), x + L.labelX, "left", "#e6e6e6");
-    put(String(r.value ?? "-"), x + L.valueRight, "right", "#ffd23c");
-  });
-  ctx.restore(); return L;
+/** Draws grid G at (x, y). get(id) -> { label, value }; solid draws the thin row lines of the panel. */
+export function drawGrid(ctx, x, y, G, get, { labels = true, solid = true, light = false } = {}) {
+  ctx.save(); ctx.font = `${FONT_PX}px "${GAME_FONT}", "Noto Sans KR", sans-serif`; ctx.textBaseline = "middle";
+  for (const c of G.cells) {
+    const r = get(c.id), my = y + c.y + c.h / 2, x0 = x + c.x, value = String(r.value ?? "-");
+    if (solid) { ctx.fillStyle = light ? WHITE.rowLine : "#2c2e30"; ctx.fillRect(x0, y + c.y + c.h - 1, c.w, 1); }
+    const put = (t, tx, align, colour, max) => { ctx.textAlign = align; ctx.fillStyle = light ? WHITE.shadow : "#000000"; ctx.fillText(t, tx + 1, my + 1, max); ctx.fillStyle = colour; ctx.fillText(t, tx, my, max); };
+    const vw = Math.min(c.w, ctx.measureText(value).width);
+    if (labels) put(String(r.label), x0 + 2, "left", light ? WHITE.label : "#e6e6e6", Math.max(1, c.w - vw - 8));
+    put(value, x0 + c.w - 2, "right", light ? WHITE.value : "#ffd23c", c.w - 4);
+  }
+  ctx.restore();
 }

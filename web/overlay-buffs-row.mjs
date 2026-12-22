@@ -1,7 +1,7 @@
 // The active-buffs row of a vitals panel: game buff slots with the icon and the game's own countdown digits (data/game/countdown-digits.json:
 // pixel masks on the 32 x 32 buff icon; seconds 5..59 yellow in the middle, whole minutes 1..9 white bottom left, 4..1 never drawn).
 // layoutBuffsRow and timeCells are pure (tested; MWatch Services/Aura/AuraBuffsRow.cs has the same maths).
-import { drawPanel, panelReady } from "./overlay-bar.mjs";
+import { drawPanel } from "./overlay-bar.mjs";
 
 /** Slots of size s (px) with gap s/8 in a panel of width w, wrapping; the panel margin (s/8) is inside the box. */
 export function layoutBuffsRow(n, w, s) {
@@ -24,9 +24,9 @@ let DIGITS = null; if (typeof fetch === "function") fetch("/data/game/countdown-
 const SLOT = typeof Image === "function" ? Object.assign(new Image(), { src: "/data/sprites/ui/BuffIcon/IconBase/0.png" }) : null;
 
 /** Draws buffs [{ img, left }] with the panel at (x, y); returns the layout. */
-export function drawBuffsRow(ctx, x, y, w, buffs, s, { panel = true } = {}) {
+export function drawBuffsRow(ctx, x, y, w, buffs, s, { panel = true, light = false } = {}) {
   const L = layoutBuffsRow(buffs.length, w, s), u = s / 32, pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
-  if (panel && panelReady()) drawPanel(ctx, { x, y, w, h: L.h }, Math.max(1, Math.round(s / 32)));
+  if (panel) drawPanel(ctx, { x, y, w, h: L.h }, Math.max(1, Math.round(s / 32)), light);
   buffs.forEach((b, i) => {
     const sl = L.slots[i], bx = x + sl.x, by = y + sl.y;
     if (SLOT?.complete && SLOT.naturalWidth) ctx.drawImage(SLOT, bx, by, s, s);

@@ -1,3 +1,4 @@
+import { padArea } from "/hub/js/pin-area.mjs";
 // Map reader (M11): the current map from the minimap panel in the shared game window picture. No game memory, no injection: pixels only.
 // The page's capture hands over the whole window once per tick (`getFrame`, e.g. capture.full()); this crops the top-left part, a worker finds
 // the panel (cached after the first hit), reads the two-line title and compares the picture with the extract's map sprites.
@@ -61,7 +62,7 @@ export function createMapReader({ getFrame, onChange = () => {}, intervalMs = MA
     },
     get status() { return { ...stat, layout }; },
     /** The Map watch area pinned in Setup (fractions of the window) or null: used while the panel is not yet found. */
-    setHint(r) { hint = r && r.w > 0.01 && r.h > 0.01 ? r : null; },
+    setHint(r) { hint = r && r.w > 0.01 && r.h > 0.01 ? padArea(r, 0.25) : null; },
     /** Loads the map list and the picture signatures, starts the worker and the 1 s timer. Missing signatures: the title alone is used. */
     async start() {
       if (worker) return;

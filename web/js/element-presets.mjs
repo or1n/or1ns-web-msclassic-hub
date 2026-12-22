@@ -36,9 +36,11 @@ export function duplicateElement(doc, id) {
   const c = structuredClone(doc.elements[i]); c.id = uniqueId(c.id, doc.elements); c.name = `${c.name} copy`.slice(0, 40);
   c.place.dx = Math.min(100, c.place.dx + 2); c.place.dy = Math.min(100, c.place.dy + 2); doc.elements.splice(i + 1, 0, c); return c;
 }
-/** Moves an element one place up or down inside the whole list. */
+/** Moves an element one place up or down among the elements of its own tab (alerts and panels share one list). */
 export function moveElement(doc, id, dir) {
-  const i = doc.elements.findIndex((a) => a.id === id), j = i + dir; if (i < 0 || j < 0 || j >= doc.elements.length) return false;
+  const i = doc.elements.findIndex((a) => a.id === id); if (i < 0) return false;
+  let j = i + dir; while (doc.elements[j] && doc.elements[j].kind !== doc.elements[i].kind) j += dir;
+  if (!doc.elements[j]) return false;
   [doc.elements[i], doc.elements[j]] = [doc.elements[j], doc.elements[i]]; return true;
 }
 export const removeElement = (doc, id) => { const n = doc.elements.length; doc.elements = doc.elements.filter((a) => a.id !== id); return doc.elements.length < n; };

@@ -1,5 +1,5 @@
-// The overlay tabs of Maple Watch: Setup (watch areas), Alerts, Vitals, Looks. One document (overlay v4, /api/overlay) shared by all four, one undo history,
-// one autosave with the rev check. The session bar and the capture line sit on top of every tab. Sessions, Preset and Readers are separate page tabs.
+// The overlay tabs of Maple Watch: Setup (watch areas), Alerts, Vitals. One document (overlay v4, /api/overlay) shared by all three, one undo history,
+// one autosave with the rev check. The session bar sits above every tab; Profile is a separate page tab.
 import { html, render } from "/shared/js/view.mjs";
 import { toast } from "/shared/js/feedback.mjs";
 import { memoryStore } from "/shared/js/section-card.mjs";
@@ -10,16 +10,15 @@ import { previewFps, previewLine, PREVIEW_MODES } from "/shared/js/preview-rate.
 import { createValues, presetBuffs } from "/hub/js/overlay-values.mjs";
 import { createSetupTab } from "/hub/js/watch-setup.mjs";
 import { createElementsTab } from "/hub/js/elements-tab.mjs";
-import { createLooksTab } from "/hub/js/looks-tab.mjs";
 import { mergePanels } from "/formulas/overlay-v4-migrate.mjs";
 import { addFromTemplate } from "/hub/js/element-presets.mjs";
 
-export const OVERLAY_TABS = ["setup", "alerts", "vitals", "looks"];
+export const OVERLAY_TABS = ["setup", "alerts", "vitals"];
 const r1 = (v) => Math.round(v * 10) / 10;
-/** @param {HTMLElement} root @param {any} deps profile, sessions, hpmp, monitor, brCore, setBuffAlerts, grab(), lastRead(), buffReads(), mapRead(), mapRecord(), mapInfo(), mapLayout(), readCost(), shareState(), askShare(), reading() */
+/** @param {HTMLElement} root @param {any} deps barHost, openHistory, profile, sessions, hpmp, monitor, brCore, setBuffAlerts, grab(), lastRead(), buffReads(), mapRead(), mapRecord(), mapInfo(), mapLayout(), readCost(), shareState(), askShare(), reading() */
 export function mountOverlayTab(root, deps) {
   const { profile, sessions, hpmp, monitor, brCore } = deps;
-  const ui = { sel: /** @type {string | null} */ (null), hide: new Set(), status: { state: "saving", text: "Loading…" } }, barHost = document.createElement("div"), capHost = document.createElement("div");
+  const ui = { sel: /** @type {string | null} */ (null), hide: new Set(), status: { state: "saving", text: "Loading…" } }, barHost = deps.barHost, barSlot = document.createElement("div"), capHost = document.createElement("div");
   let tab = "setup", adopted = false, q = 0, pmode = localStorage.getItem("mw.preview") || "auto";
   const pr = () => { const m = monitor.status(); return previewFps({ mode: pmode, pressure: m.pressure, shed: String(m.reason || "").startsWith("lower") ? 1 : 0, readMs: deps.readCost().readMs, readFps: m.readFps, hidden: document.hidden }); };
   const cap = createCaptureLine({ mon: monitor, frames: () => brCore.frameCount }), values = createValues({ reading: deps.reading, sessions, mapRead: deps.mapRead });
@@ -30,14 +29,18 @@ export function mountOverlayTab(root, deps) {
     after: (d) => { d.parts.buffs.on = d.elements.some((e) => e.kind === "alert" && e.on && e.trigger?.source === "buff"); },
   });
   const common = { wide: () => root.getBoundingClientRect().width >= 1250, pictureMs: () => { const f = pr().fps; return f ? 1000 / f : 1e9; }, store, ui, deps, toast, sections: memoryStore, redraw, values, grab: deps.grab, buffs: () => presetBuffs().map((b, i) => ({ id: b.id ?? i + 1, name: b.name })), cap, capHost, goto: (t) => { location.hash = "#" + t; } };
-  const tabs = { setup: createSetupTab(common), alerts: createElementsTab(common, "alert"), vitals: createElementsTab(common, "panel"), looks: createLooksTab(common) };
+  const tabs = { setup: createSetupTab(common), alerts: createElementsTab(common, "alert"), vitals: createElementsTab(common, "panel") };
   /** The old systems follow the document: buff alerts on/off, the HP and MP alerts of the profile, the parse rate, the buff area of the readers. */
   function syncOut() {
     const d = store.doc; if (!store.state.loaded) return;
     const A = d.watch.areas, fr = (k) => (A[k].mode === "pinned" ? { x: A[k].x / 100, y: A[k].y / 100, w: A[k].w / 100, h: A[k].h / 100 } : null);
     deps.setVitalsAreas?.({ vitals: fr("vitals"), exp: fr("exp") }); deps.setMapHint?.(fr("map")); deps.setBuffAlerts(d.parts.buffs.on); monitor.setSetting(d.parseFps);
-    for (const k of /** @type {const} */ (["hp", "mp"])) { const e = d.elements.find((x) => x.kind === "alert" && x.trigger?.source === k && x.trigger.when === "below"); if (e) { const c = hpmp.config()[k], below = Math.max(1, Math.min(99, Math.round(e.trigger.pct))); if (c.on !== e.on || c.below !== below) hpmp.change(k, { on: e.on, below }); } }
+    for (const k of /** @type {const} */ (["hp", "mp"])) { const e = d.elements.find((x) => x.kind === "alert" && x.trigger?.source === k && x.trigger.when === "below"); const c = hpmp.config()[k];
+      if (e) { const below = Math.max(1, Math.min(99, Math.round(e.trigger.pct))); if (c.on !== e.on || c.below !== below) hpmp.change(k, { on: e.on, below }); }
+      else if (ready && c.on) hpmp.change(k, { on: false });   // the last low alert was deleted or re-pointed: it must stop firing, and not come back on the next load
+    }
   }
+  let ready = false;   // true once the first load has been adopted; before that a missing element means "not imported yet"
   /** First load: what the profile already had (HP/MP alerts, the buff area) is kept, so nothing set before disappears. */
   function adopt() {
     if (adopted || !store.state.loaded) return; adopted = true; const A = brCore.AREA, d = store.doc, need = [];
@@ -51,16 +54,20 @@ export function mountOverlayTab(root, deps) {
   function show(id = tab) { tab = OVERLAY_TABS.includes(id) ? id : "setup"; tickBars(); redraw(); tabs[tab].show?.(); }
   function paint() {
     const t = tabs[tab];
-    render(html`<div class="ui-stack">${barHost}<div class="row"><span class="ui-savestate" role="status" data-state=${ui.status.state}>${ui.status.text}</span>${shareChip(deps, ui, cap())}
-        <label class="field">Preview smoothness<select class="select" @change=${(e) => { pmode = e.target.value; localStorage.setItem("mw.preview", pmode); redraw(); }}>${PREVIEW_MODES.map((m) => html`<option value=${m} ?selected=${m === pmode}>${{ auto: "Auto", low: "Low (1/s)", smooth: "Smooth" }[m]}</option>`)}</select></label><span class="note">${previewLine(pr())}</span></div>
-      ${store.state.loaded ? t.view() : html`<p class="note" role="status">${ui.status.text}</p>`}</div>`, root);
+    render(html`<div class="ui-topline">${barSlot}<div class="row"><span class="ui-savestate" role="status" data-state=${ui.status.state}>${ui.status.text}</span>${shareChip(deps, ui, cap())}
+        <label class="field" title=${previewLine(pr())}>Preview<select class="select" aria-label="Preview smoothness" @change=${(e) => { pmode = e.target.value; localStorage.setItem("mw.preview", pmode); redraw(); }}>${PREVIEW_MODES.map((m) => html`<option value=${m} ?selected=${m === pmode}>${{ auto: "Auto", low: "Low (1/s)", smooth: "Smooth" }[m]}</option>`)}</select></label></div></div>`, barHost);
+    render(html`<div class="ui-stack">${store.state.loaded ? t.view() : html`<p class="note" role="status">${ui.status.text}</p>`}</div>`, root);
     if (store.state.loaded) t.after?.();
+    fit();
   }
+  /** The shell fills the window below whatever sits above it (bars, tabs): its top edge is measured, never guessed. */
+  function fit() { const c = /** @type {HTMLElement | null} */ (root.querySelector(".ui-cols")); if (c) c.style.setProperty("--top", `${Math.round(c.getBoundingClientRect().top + window.scrollY)}px`); }
+  window.addEventListener("resize", () => fit());
   function tickBars() {
-    render(sessionBar({ snap: sessions.snapshot(), map: deps.mapInfo(), profile, act: { start: () => sessions.start(), pause: () => sessions.togglePause(), reset: () => sessions.quickReset(), stop: () => sessions.stop() } }), barHost);
+    render(sessionBar({ snap: sessions.snapshot(), map: deps.mapInfo(), profile, act: { start: () => sessions.start(), pause: () => sessions.togglePause(), reset: () => sessions.quickReset(), stop: () => sessions.stop(), history: deps.openHistory } }), barSlot);
     render(captureLine(cap(), deps.readCost().readMs, null), capHost);
   }
-  setInterval(() => { if (root.closest("[hidden]")) return; tickBars(); redraw(); }, 1000);
-  (async () => { paint(); tickBars(); await Promise.all([store.load(), hpmp.load()]); adopt(); syncOut(); redraw(); })();
+  setInterval(() => { tickBars(); redraw(); }, 1000);   // the bar is on every tab, so it ticks while the overlay tabs are hidden too
+  (async () => { paint(); tickBars(); await Promise.all([store.load(), hpmp.load()]); adopt(); ready = true; syncOut(); redraw(); })();
   return { show, reload: () => store.reloadIfClean().then(redraw), store };
 }

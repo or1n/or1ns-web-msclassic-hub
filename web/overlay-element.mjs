@@ -2,7 +2,7 @@
 //   renderDocument(ctx, W, H, doc, values, opts)  lays the whole document out (merged groups, individual places) and draws every visible element
 //   drawElement(ctx, el, entry, W, H, values, age, finishAt)  one element: whole-element glow / outline / opacity and the start / main / finish animation
 // Boxes come from js/element-layout.mjs (the frozen reference), motion from js/element-anim.mjs (pure function of time). Parts: text, icon, key, bar,
-// info (rows panel) and buffs row; bars, info and buffs are drawn by overlay-bar.mjs, overlay-info.mjs, overlay-buffs-row.mjs. MWatch ElementRender.cs follows the same steps.
+// info (rows panel) and buffs row; a panel is drawn by overlay-panel.mjs, an alert's bar by overlay-bar.mjs. MWatch ElementRender.cs follows the same steps.
 //   values: { buff, key, hp, mp, exp, map, perhour, eta (template tokens), hpPct, mpPct, expPct (0..1), hpText, mpText, expText ("842 / 1200"),
 //             iconImg, buffs: [{ img, left }], info: { perhour: "1.2m", ... by info row id } }
 import { layoutDocument, elementIconH, barRects } from "./js/element-layout.mjs";
@@ -10,8 +10,7 @@ import { animAt } from "./js/element-anim.mjs";
 import { fillText } from "./js/aura-layout.mjs";
 import { drawIcon, drawKeycap } from "./overlay-render.mjs";
 import { drawBar, fontFamily } from "./overlay-bar.mjs";
-import { drawInfo } from "./overlay-info.mjs";
-import { drawBuffsRow } from "./overlay-buffs-row.mjs";
+import { drawVitalsPanel } from "./overlay-panel.mjs";
 
 export const INFO_LABEL = { perhour: "EXP / hour", gained: "Gained", levelups: "Level-ups", ttl: "Time to level", left: "Left in level", session: "Session time", map: "Map" };
 const FONT_CSS = { system: "Segoe UI", sans: "Arial", serif: "Georgia", mono: "Consolas", maple: "MapleStory", pixel: "Press Start 2P", impact: "Impact", rounded: "Trebuchet MS" };
@@ -34,7 +33,8 @@ function drawKey(ctx, p, b, values) {
 function drawIconPart(ctx, p, b, values) {
   ctx.save(); ctx.globalAlpha *= clamp01(p.opacity ?? 1);
   if (p.border === "buff-frame") drawIcon(ctx, { px: b[3] }, b[0], b[1] + b[3] / 2, values.iconImg);
-  else { const im = values.iconImg, pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; if (im?.complete && im.naturalWidth) ctx.drawImage(im, b[0], b[1], b[2], b[3]); ctx.imageSmoothingEnabled = pv; if (p.border === "thin") { ctx.lineWidth = Math.max(1, b[3] / 32); ctx.strokeStyle = "#101010"; ctx.strokeRect(b[0], b[1], b[2], b[3]); } }
+  else if (!values.iconImg?.complete || !values.iconImg.naturalWidth) drawIcon(ctx, { px: b[3] }, b[0], b[1] + b[3] / 2, null);   // no picture: a "?" slot at the real icon size
+  else { const im = values.iconImg, pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(im, b[0], b[1], b[2], b[3]); ctx.imageSmoothingEnabled = pv; if (p.border === "thin") { ctx.lineWidth = Math.max(1, b[3] / 32); ctx.strokeStyle = "#101010"; ctx.strokeRect(b[0], b[1], b[2], b[3]); } }
   ctx.restore();
 }
 function barLabel(bp, stat, values) { const f = clamp01(values[`${stat}Pct`]); return bp?.showValues ? String(values[`${stat}Text`] ?? "") : bp?.showPercent === false ? "" : `${Math.round(f * 100)}%`; }
@@ -44,14 +44,8 @@ function drawBars(ctx, box, stats, bp, values, unit) {
 
 /** All parts of one element at their boxes (px, absolute). */
 function paintParts(ctx, el, L, H, values) {
-  const P = L.parts, p = el.parts ?? {}, unit = H / 1080, icon = elementIconH(el, H);
-  if (el.kind === "panel") {
-    const c = el.content, stats = c === "bars" ? ["hp", "mp", "exp"] : [c.slice(0, c.indexOf("-"))];
-    if (P.bar) drawBars(ctx, P.bar, stats, p.bar, values, unit);
-    if (P.text) { const k = Math.max(1, Math.round(P.text[3] / Math.max(1, el.info?.rows?.length ?? 1) / 1.2 / 9)), rows = (el.info?.rows ?? []).map((id) => ({ label: INFO_LABEL[id], value: values.info?.[id] })); drawInfo(ctx, P.text[0], P.text[1], P.text[2], rows, k, { labels: el.info?.labels !== false }); }
-    if (P.buffs) drawBuffsRow(ctx, P.buffs[0], P.buffs[1], P.buffs[2], values.buffs ?? [], Math.max(8, Math.round(icon)));
-    return;
-  }
+  const P = L.parts, p = el.parts ?? {}, unit = H / 1080;
+  if (el.kind === "panel") { drawVitalsPanel(ctx, el, L, H, values); return; }
   if (P.icon) drawIconPart(ctx, p.icon ?? {}, P.icon, values);
   if (P.bar) drawBars(ctx, P.bar, [p.bar?.stat ?? "hp"], p.bar, values, unit);
   if (P.key) drawKey(ctx, p.key ?? {}, P.key, values);
@@ -72,9 +66,10 @@ function withOutline(ctx, box, o, unit, paint) {
 
 /** Draws one element at its layout entry ({ box, parts } px); returns the animation state (done = it has left and must be dropped). */
 export function drawElement(ctx, el, entry, W, H, values, age = 0, finishAt = null, { reducedMotion = false } = {}) {
-  const a = reducedMotion ? { dx: 0, dy: 0, scale: 1, alpha: finishAt != null && age >= finishAt ? 0 : 1, done: finishAt != null && age >= finishAt } : animAt(el.fx?.anim, age, finishAt, elementIconH(el, H));
+  const still = el.kind === "panel";   // the vitals panel is always shown: stored effects and animations are ignored (MWatch does the same)
+  const a = still ? { dx: 0, dy: 0, scale: 1, alpha: 1, done: false } : reducedMotion ? { dx: 0, dy: 0, scale: 1, alpha: finishAt != null && age >= finishAt ? 0 : 1, done: finishAt != null && age >= finishAt } : animAt(el.fx?.anim, age, finishAt, elementIconH(el, H));
   if (a.done) return a;
-  const fx = el.fx ?? {}, b = entry.box, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2, unit = H / 1080, paint = (c) => paintParts(c, el, entry, H, values);
+  const fx = still ? {} : el.fx ?? {}, b = entry.box, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2, unit = H / 1080, paint = (c) => paintParts(c, el, entry, H, values);
   ctx.save(); ctx.globalAlpha = clamp01(fx.opacity ?? 1) * a.alpha; ctx.translate(cx + a.dx, cy + a.dy); ctx.scale(a.scale, a.scale); ctx.translate(-cx, -cy);
   const draw = (c) => (fx.outline?.on ? withOutline(c, b, fx.outline, unit, paint) : paint(c));
   if (fx.glow?.on) { ctx.shadowColor = fx.glow.color; ctx.shadowBlur = (fx.glow.strength / 100) * 0.03 * H; draw(ctx); }   // two passes: one shadow pass is faint
@@ -84,7 +79,7 @@ export function drawElement(ctx, el, entry, W, H, values, age = 0, finishAt = nu
 
 /**
  * Lays the whole document out and draws it. opts: { visible: Set of ids (default every element that is on), t: ms of the clock, t0: { id: ms the element appeared },
- * finishAt: { id: ms of the clock when it started to leave }, reducedMotion, buffCount }. Returns { [id]: { box, parts, anim } } for hit testing.
+ * finishAt: { id: ms of the clock when it started to leave }, reducedMotion, buffCount, valuesFor(el, values) }. Returns { [id]: { box, parts, anim } } for hit testing.
  */
 export function renderDocument(ctx, W, H, doc, values = {}, opts = {}) {
   const els = (doc.elements ?? []).filter((e) => e.on !== false && (!opts.visible || opts.visible.has(e.id)));
@@ -92,7 +87,7 @@ export function renderDocument(ctx, W, H, doc, values = {}, opts = {}) {
   for (const el of els) {
     const entry = lay[el.id]; if (!entry) continue;
     const t0 = opts.t0?.[el.id] ?? 0, age = (opts.t ?? 0) - t0, fin = opts.finishAt?.[el.id], finishAt = fin == null ? null : fin - t0;
-    out[el.id] = { ...entry, anim: drawElement(ctx, el, entry, W, H, values, age, finishAt, opts) };
+    out[el.id] = { ...entry, anim: drawElement(ctx, el, entry, W, H, opts.valuesFor?.(el, values) ?? values, age, finishAt, opts) };
   }
   return out;
 }

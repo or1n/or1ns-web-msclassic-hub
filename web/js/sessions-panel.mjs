@@ -1,11 +1,11 @@
-// Sessions tab (M7): start (map from the minimap reader), stop, Quick reset (button and its configurable key), live EXP per hour, elapsed time and drops per map.
+// Sessions (M7): start (map from the minimap reader), stop, Quick reset (button and its configurable key), live EXP per hour, elapsed time and drops per map. The controls sit in the page's session bar; this module draws the history (in the History dialog).
 // While a session runs, EXP gained (a delta of the reader's EXP number) and drops are batched and posted to /api/sessions/tick at most once per second.
 import { html, draw, nothing } from "/shared/js/view.mjs";
 import { hotkeyKeys, hotkeyMatch, loadHotkeys } from "/hub/js/hotkeys-panel.mjs";
 
 const clock = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
-/** @param {HTMLElement} root @param {{ profile: string, currentMap: () => { id?: number | null, name: string } }} o */
-export function mountSessions(root, { profile, currentMap }) {
+/** @param {HTMLElement} root @param {{ profile: string, currentMap: () => { id?: number | null, name: string }, onQuickReset?: () => void }} o */
+export function mountSessions(root, { profile, currentMap, onQuickReset = () => {} }) {
   let rows = [], msg = "", err = "", busy = false;
   let run = null, fetchedAt = 0, paused = false, manualMap = "";               // the running session as the hub last reported it, and when
   let lastExp = null, pendExp = 0, pendDrops = [], flushing = false;
@@ -28,7 +28,7 @@ async function setPause(on) {
   view();
 }
 const togglePause = () => setPause(!paused);
-const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP per hour, time and drops are zero"); };
+const quickReset = () => { if (run) onQuickReset(); if (run) act("/api/sessions/reset", {}, "Reset: EXP per hour, time and drops are zero"); };
   async function load() {
     try {
       const r = await fetch(`/api/sessions?profile=${encodeURIComponent(profile)}&limit=50`);
@@ -57,24 +57,10 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
   function view() {
     const cur = currentMap();
     draw(html`<section class="tile-surface ui-stack" aria-label="Sessions">
-      <h2>Training sessions</h2>
-      <p class="note">One session = one stretch of training on a map. Start reads the map from the minimap name (${cur.name || "not read yet"}). Quick reset (${hotkeyKeys().reset} while this page is in front) zeroes EXP per hour, time and drops. Pause (${hotkeyKeys().pause}) stops counting while you are away.</p>
-      <div class="row">
-        <button class="btn btn--primary btn--lg" type="button" ?disabled=${busy || !!run} @click=${start}>Start session</button>
-        <button class="btn btn--danger btn--lg" type="button" ?disabled=${busy || !run} title="Zeroes EXP per hour, time and drops of the running session (${hotkeyKeys().reset})" @click=${quickReset}>Quick reset</button>
-        <button class="btn btn--lg" type="button" ?disabled=${busy || !run} aria-pressed=${String(paused)} title="Pause for AFK or repotting: no EXP or drops are counted (${hotkeyKeys().pause})" @click=${togglePause}>${paused ? "Resume" : "Pause"}</button>
-        <button class="btn btn--lg" type="button" ?disabled=${busy || !run} @click=${stop}>Stop</button>
-        <span class="note" role="status">${run ? `${paused ? "PAUSED on" : "Running on"} ${run.mapName || "an unknown map"}` : "No session running"} ${msg}</span>
-        ${!cur.name && !run ? html`<label class="field">Map (not read yet) <input class="input" maxlength="80" .value=${manualMap} @input=${(e) => { manualMap = e.target.value; }}></label>` : nothing}
-      </div>
+      <p class="note">One session = one stretch of training on a map. Start, Pause, Reset and Stop are in the bar above (Reset: ${hotkeyKeys().reset}, Pause: ${hotkeyKeys().pause}, while this page is in front). The map name is read from the minimap (${cur.name || "not read yet"}).</p>
+      ${!cur.name && !run ? html`<label class="field">Map name for the next session (the minimap is not read yet) <input class="input" maxlength="80" .value=${manualMap} @input=${(e) => { manualMap = e.target.value; }}></label>` : nothing}
       ${err ? html`<p class="err" role="alert">${err}</p>` : nothing}
-      <div class="ui-stat-row" aria-live="off">
-        <div class="ui-stat"><span class="ui-stat__label">EXP per hour</span><span class="ui-stat__value" id="ssPerHour">${run ? livePerHour().toLocaleString() : "-"}</span></div>
-        <div class="ui-stat"><span class="ui-stat__label">Elapsed</span><span class="ui-stat__value" id="ssElapsed">${run ? clock(liveSecs()) : "-"}</span></div>
-        <div class="ui-stat"><span class="ui-stat__label">EXP gained</span><span class="ui-stat__value" id="ssExp">${run ? ((run.exp || 0) + pendExp).toLocaleString() : "-"}</span></div>
-        <div class="ui-stat"><span class="ui-stat__label">Drops</span><span class="ui-stat__value">${run ? (run.drops || []).reduce((n, d) => n + d.qty, 0) : "-"}</span></div>
-      </div>
-      <div class="ui-flow-grid ui-flow-grid--wide-first"><div class="ui-stack"><h3>Sessions</h3>
+      <div class="ui-stack"><div class="ui-stack"><h3>Sessions</h3>
       ${rows.length ? html`<div class="data-table data-table--fit"><table><thead><tr><th>Map</th><th class="num">Time</th><th class="num">EXP / hour</th><th class="num">EXP</th><th class="num">Drops</th></tr></thead>
         <tbody>${rows.map((s) => html`<tr><td>${s.mapName || "?"}</td><td class="num">${clock(s.seconds || 0)}</td><td class="num">${(s.expPerHour || 0).toLocaleString()}</td><td class="num">${(s.exp || 0).toLocaleString()}</td><td class="num">${(s.drops || []).reduce((n, d) => n + d.qty, 0)}</td></tr>`)}</tbody></table></div>`
         : html`<p class="empty-state">No sessions yet. Press Start session when you begin training.</p>`}</div>
@@ -82,12 +68,8 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
       ${dropsPerMap().length ? html`<div class="data-table data-table--fit"><table><thead><tr><th>Map</th><th class="num">Drops</th></tr></thead><tbody>${dropsPerMap().map(([m, n]) => html`<tr><td>${m}</td><td class="num">${n}</td></tr>`)}</tbody></table></div>` : html`<p class="empty-state">No drops recorded yet.</p>`}</div></div>
     </section>`, root);
   }
-  // live numbers once a second (only the three counters are touched, not the whole view); the batch goes out at the same pace
-  setInterval(() => {
-    flush();
-    if (!run || root.closest("[hidden]")) return;
-    for (const [id, v] of [["ssPerHour", livePerHour().toLocaleString()], ["ssElapsed", clock(liveSecs())], ["ssExp", ((run.exp || 0) + pendExp).toLocaleString()]]) { const el = root.querySelector("#" + id); if (el) el.textContent = v; }
-  }, 1000);
+  // Live numbers once a second, through lit only: writing textContent into a lit-drawn node removes its text part and the next draw throws.
+  setInterval(() => { flush(); if (run && !root.closest("[hidden]")) view(); }, 1000);
   addEventListener("keydown", (e) => { const a = hotkeyMatch(e); if (a === "reset") { e.preventDefault(); quickReset(); } else if (a === "pause") { e.preventDefault(); togglePause(); } });
   addEventListener("mw-hotkeys", () => view());
   loadHotkeys(profile);

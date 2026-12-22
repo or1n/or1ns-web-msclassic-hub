@@ -8,7 +8,7 @@ import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { pagePrefetch } from "/shared/js/prefetch-queue.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
-import { mountVitals, attachShare, detachShare, fullFrame, readCost, setAreas as setVitalsAreas, lastRead as readRecords } from "/hub/js/vitals-reader.mjs";
+import { mountVitals, resetSession, attachShare, detachShare, fullFrame, readCost, setAreas as setVitalsAreas, lastRead as readRecords } from "/hub/js/vitals-reader.mjs";
 import { buffReads } from "/hub/js/br-match2.mjs";
 import { mountOverlayTab } from "/hub/js/overlay-tab.mjs";
 import { startCaptureMonitor } from "/hub/js/capture-monitor.mjs";
@@ -136,7 +136,7 @@ setInterval(() => {
 
 renderRules(); renderMap();
 pagePrefetch().add("maple-watch:maps", () => loadMaps());   // collapsed: read in browser idle time after the first paint
-if (!["#preset", "#watch", "#sessions"].includes(location.hash)) loadMaps();
+if (!["#preset", "#watch"].includes(location.hash)) loadMaps();
 
 // ---- the one Overlay tab (auras, readout, HP/MP alerts, screen, session bar), the rest of the tabs
 const hpmp = createHpMp({ profile: PROFILE_ID, onLog: note });
@@ -144,8 +144,10 @@ const monitor = startCaptureMonitor({ frames: () => brCore.frameCount, readMs: (
 onFps((f) => mapReader.setIntervalMs(periodMs(mapFps(f, getShed()))));   // the map follows the parse rate, up to 4 a second
 onShed(() => mapReader.setIntervalMs(periodMs(mapFps(getFps(), getShed()))));
 mountHotkeys($("hotkeysHost"), { profile: PROFILE_ID });
-const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
+const sessions = mountSessions($("sessionsHost"), { onQuickReset: resetSession, profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
+const openHistory = () => { sessions.load(); const d = /** @type {HTMLDialogElement} */ ($("historyDlg")); if (!d.open) d.showModal(); };
 const overlayTab = mountOverlayTab($("overlayHost"), {
+  barHost: $("barHost"), openHistory,
   profile: PROFILE_ID, sessions, hpmp, monitor, brCore, setBuffAlerts, readCost, lastRead: readRecords, buffReads,
   reading: () => lastReading,
   grab: () => { const c = fullFrame(); return c ? { source: c, w: c.width, h: c.height } : null; },
@@ -156,15 +158,11 @@ const overlayTab = mountOverlayTab($("overlayHost"), {
   mapLayout: () => mapReader.status.layout || "none",
   mapInfo: () => { const m = mapReader.current, name = m?.name || (clock.current != null ? mapNames.get(clock.current) || "" : ""); return { name, confidence: m ? m.confidence : null, state: !name ? "none" : m && m.confidence >= 0.9 ? "ok" : "warn" }; },
 });
-initTabs({ onShow: (id) => { if (id !== "preset") loadMaps(); if (["setup", "alerts", "vitals", "looks"].includes(id)) overlayTab.show(id); if (id === "sessions") { sessions.load(); for (const n of ["cSound", "hotkeysHost"]) { const e = $(n); e.hidden = false; $("sessionsHost").append(e); } } } });
+initTabs({ onHistory: openHistory, onShow: (id) => { if (id !== "preset") loadMaps(); if (["setup", "alerts", "vitals"].includes(id)) overlayTab.show(id); } });
 settleLayout($("watch-grid"), { quietMs: 60 });   // T15: safety net only: reveals once the grid reported its first pack plus a short quiet time (the causes are reserved below)
-// M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buffs, Vitals and Overlay.
-// Area rectangles go in its `overlay` slot once the single shared reader config exists; until then it shows the picture only.
-// T15: the preview host gets its final shown/hidden state now, in the same task as the tabs (it used to appear ~400 ms later and push every card down 92 px); its space is reserved in css
-const FRAME_TABS = ["preset", "readers", "watch"];
-const syncFrameHost = () => { $("frameHost").hidden = !FRAME_TABS.includes(location.hash.slice(1)); };
-syncFrameHost(); addEventListener("hashchange", syncFrameHost); document.querySelector(".tabs")?.addEventListener("click", () => setTimeout(syncFrameHost, 0));
-Promise.all([import("/hub/js/frame-preview.mjs"), import("/hub/js/br-core.mjs")]).then(([{ mountFramePreview }, core]) => {
-  const host = $("frameHost"); const fp = mountFramePreview(host, { grab: () => (core.SRC() ? { source: core.SRC(), w: core.SW(), h: core.SH() } : null) });
-  addEventListener("pagehide", () => fp.stop());
-}).catch(() => { $("frameHost").hidden = true; });
+// One window, no page scroll: every tab fills the window below its own top edge (CSS `.ui-cols`, `.ui-shell-pages`); the footer and jump buttons are hidden here.
+document.body.dataset.shell = "fit";
+const tabOfHash = () => { document.body.dataset.tab = location.hash.slice(1) || "setup"; };
+tabOfHash(); window.addEventListener("hashchange", tabOfHash);
+const fitShell = () => { for (const e of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".ui-cols, .ui-shell-pages"))) if (e.offsetParent) e.style.setProperty("--top", `${Math.round(e.getBoundingClientRect().top + window.scrollY)}px`); };
+window.addEventListener("resize", fitShell); window.addEventListener("hashchange", () => setTimeout(fitShell, 150)); setInterval(fitShell, 1500);

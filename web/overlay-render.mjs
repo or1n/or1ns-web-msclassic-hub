@@ -174,9 +174,13 @@ export function drawRun(ctx, p, x, y, d, unit) {
 // {icon}: the buff's picture, square, as tall as its font size, with a small gap after it (AlertRender.DrawIcon does the same)
 // the game's own buff slot (UI/BuffIcon.img/IconBase, 32 x 32) goes behind the picture, hard pixels, as in the game's buff row
 const SLOT = typeof Image === "function" ? Object.assign(new Image(), { src: "/data/sprites/ui/BuffIcon/IconBase/0.png" }) : null;
+// no picture chosen yet: a marked empty slot with a "?", never a bare white square
+function noPicture(ctx, x, y, s) {
+  ctx.save(); ctx.fillStyle = "#101820cc"; ctx.fillRect(x, y, s, s); ctx.fillStyle = "#ffd94a"; ctx.font = `700 ${Math.round(s * 0.8)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText?.("?", x + s / 2, y + s / 2); ctx.restore();
+}
 export function drawIcon(ctx, p, x, y, img) {
   const s = p.px;
-  if (SLOT?.complete && SLOT.naturalWidth) { const pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(SLOT, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = pv; } if (!img || !img.complete || !img.naturalWidth) { ctx.fillStyle = "#ffffff33"; ctx.fillRect(x, y - s / 2, s, s); return; }
+  if (SLOT?.complete && SLOT.naturalWidth) { const pv = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(SLOT, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = pv; } if (!img || !img.complete || !img.naturalWidth) { noPicture(ctx, x, y - s / 2, s); return; }
   const prev = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y - s / 2, s, s); ctx.imageSmoothingEnabled = prev;
 }
 

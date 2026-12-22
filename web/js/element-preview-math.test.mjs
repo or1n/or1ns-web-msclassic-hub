@@ -26,3 +26,14 @@ test("a merged group move changes the group place only", () => {
   const d = mk(); setGroupMode(d, "alerts", "merged"); const lay = layoutDocument(d, ctx), o = itemBoxes(d, lay, "alert"), b = o["g:alerts"], g = d.groups[0], before = { ...d.elements[0].place };
   applyBoxes(d, { "g:alerts": { ...b, x: b.x - 192 } }, o, { w: 1920, h: 1080 }); assert.notEqual(g.place.dx, 0); assert.deepEqual(d.elements[0].place, before);
 });
+import { fitResize } from "./element-preview-math.mjs";
+test("a resize keeps the shape and the edge opposite the handle (8 handles)", () => {
+  const o = { x: 800, y: 400, w: 200, h: 100 }, ed = (b) => [b.x, b.y, b.x + b.w, b.y + b.h];
+  const cases = { e: { ...o, w: 240 }, w: { ...o, x: 760, w: 240 }, s: { ...o, h: 150 }, n: { ...o, y: 350, h: 150 }, se: { ...o, w: 240, h: 120 }, nw: { x: 760, y: 380, w: 240, h: 120 }, ne: { ...o, y: 380, w: 240, h: 120 }, sw: { x: 760, y: 400, w: 240, h: 120 } };
+  const fixed = { e: [0, 1], w: [2, 1], s: [0, 1], n: [0, 3], se: [0, 1], nw: [2, 3], ne: [0, 3], sw: [2, 1] };
+  for (const [h, box] of Object.entries(cases)) {
+    const r = fitResize(o, box); near(r.w / r.h, 2, 0.001);
+    for (const i of fixed[h]) near(ed(r)[i], ed(o)[i], 0.01);
+  }
+  assert.deepEqual(fitResize(o, { ...o, x: 900 }), { ...o, x: 900 });
+});

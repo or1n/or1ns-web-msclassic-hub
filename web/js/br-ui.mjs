@@ -2,6 +2,8 @@
 import "./br-digits.mjs";
 import { html, nothing, draw, fresh } from "/shared/js/view.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
+import { uiIcon } from "/shared/js/ui-icons.mjs";
+import { keyLabel } from "/hub/overlay-render.mjs";
 import { adoptCss } from "/shared/js/css-sheet.mjs";
 import { loadSkillBuild, skillBuildView, bindSkillBuild, fitLevels, buffSeconds } from "/shared/js/skill-build.mjs";
 import { openSection } from "/shared/js/collapse.mjs";
@@ -33,7 +35,7 @@ async function popOut() {
   renderPip();
 }
 /** A buff picture: a recorded crop is a data address (shown as is); any other address goes through the shared itemIcon(). */
-const buffPic = (src, size) => (!src ? html`<span></span>` : String(src).startsWith("data:image/") ? html`<img src=${src} alt="">` : itemIcon({ icon: src }, { size }));
+const buffPic = (src, size) => (!src ? html`<span></span>` : String(src).startsWith("data:image/") ? html`<img src=${src} alt="">` : itemIcon({ icon: src }, { size, eager: true }));   // a few pictures in a card that may be hidden: lazy ones would never load
 export function renderPip() {
   if (!pip) return;
   const p = preset();
@@ -207,36 +209,40 @@ export function drawBuffs() {
   pushState();
   const buffs = preset().buffs;
   const st = (b, i) => statusOf[i] || { cls: "grey", text: b.off ? "off" : b.ref ? "waiting" : "learn it first" };
-  const tg = (i, k, on, label, tip) => html`<button type="button" class="tg" data-tg=${k} data-i=${i} aria-pressed=${String(on)} title=${tip}>${label}</button>`;
-  const ico = { target: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>`, film: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>`, stop: html`<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`, folder: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`, trash: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>`, gear: html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>` };
-  const card = (b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon, why = unusable(b); return html`<div class=${"bcard" + (b.off ? " is-off" : "")}>
-      <div class=${"bhead" + (why ? " is-unusable" : "")} title=${why || ""}>
+  const ib = (name, label, attrs, cls = "") => html`<button type="button" class=${"ui-ib " + cls} title=${label} aria-label=${label} data-tg=${attrs.tg ?? nothing} data-i=${attrs.i ?? nothing} aria-pressed=${attrs.on == null ? nothing : String(attrs.on)} data-rec=${attrs.rec ?? nothing} data-cast=${attrs.cast ?? nothing} data-test=${attrs.test ?? nothing} data-set=${attrs.set ?? nothing} aria-expanded=${attrs.open == null ? nothing : String(attrs.open)} data-folder=${attrs.folder ?? nothing} data-del=${attrs.del ?? nothing} data-try=${attrs.try ?? nothing}>${uiIcon(name)}</button>`;
+  const row = (b, i) => { const c = cfgOf(b), s1 = st(b, i), pic = b.full || b.icon, why = unusable(b), open = openSet.has(i), recording = rec?.i === i;
+    const recBtn = ib(recording ? "stop" : "film", recording ? (rec.armed ? "Cancel recording" : "Stop recording") : "Record", { rec: i }, recording ? "is-live" : "");
+    const length = b.duration ? fmtDur(b.duration) : "not recorded";
+    return html`<li class=${"ui-buffrow" + (b.off ? " is-off" : "") + (open ? " is-open" : "") + (why ? " is-unusable" : "")} title=${why || nothing}>
+      <div class="ui-buffrow__top">
         <label class="sw" title="Off: not checked and no alerts"><input type="checkbox" role="switch" data-on=${i} ?checked=${!b.off} aria-label=${"Watch " + b.name}><span></span></label>
-        ${buffPic(pic, 32)}
-        <div><b title=${b.name}>${b.name}</b><small>${c.key ? html`${capImg(c.key)} · ` : "no hotkey · "}${b.duration ? fmtDur(b.duration) : "not recorded"}${b.known ? " (fixed)" : ""}</small>${lvlPart(b, i)}</div>
-        <span class=${"status " + s1.cls} data-status=${i} title=${s1.text}>${s1.text}</span>
+        ${buffPic(pic, 24)}
+        <b title=${b.name}>${b.name}</b>
+        ${ib("chevron", "More settings for " + b.name, { set: i, open }, "ui-ib--more")}
       </div>
-      <div class="bmid">
-        <div class="tgs">${tg(i, "soundOn", c.sound, "Sound", "Play the sound when the buff is gone")}${tg(i, "voiceOn", c.voice, "Voice", "Say it out loud")}${tg(i, "visualOn", c.visual, "Overlay", "Show the alert over the game (MWatch)")}</div>
-        <div class="al2"><label title="Countdown before it runs out">Count <select data-count=${i}>${COUNT_CHOICES.map((v) => html`<option value=${v} ?selected=${Number(b.countAt ?? COUNT_DEFAULT) === v}>${v ? v + " s" : "off"}</option>`)}</select></label>
-        <label title="The alert stops after this long (off: until the buff is back)">Stop <select data-f="alertStop" data-i=${i}>${[0, 10, 20, 30, 60, 120, 300].map((v) => html`<option value=${v} ?selected=${c.stop === v}>${v ? v + " s" : "never"}</option>`)}</select></label></div>
-      </div>
-      <div class="acts">
-        <button type="button" class=${"iconbtn" + (rec?.i === i ? " primary" : "")} data-rec=${i} title=${rec?.i === i ? (rec.armed ? "Cancel" : "Stop recording") : "Record"} aria-label="Record">${rec?.i === i ? ico.stop : ico.film}</button>
-        <button type="button" data-cast=${i} title="Cast this buff in the game, press this, then click its icon in the watched area">Casted</button>
-        <button type="button" class="iconbtn" data-test=${i} title="Test icon: find it now, check its frames and what time each one means" aria-label="Test icon">${ico.target}</button>
-        <button type="button" class="iconbtn" data-set=${i} aria-expanded=${String(openSet.has(i))} title="Hotkey, sound and voice" aria-label="Settings">${ico.gear}</button>
-        <button type="button" class="iconbtn" data-folder=${i} title="Open the recording folder" aria-label="Open folder">${ico.folder}</button>
-        <button type="button" class="iconbtn danger" data-del=${i} title=${"Remove " + b.name} aria-label=${"Remove " + b.name}>${ico.trash}</button>
-      </div>${openSet.has(i) ? html`<div class="bset">
-        <label>Hotkey <input data-hk=${i} readonly value=${c.key === " " ? "Space" : c.key || ""} placeholder="click, press key" title="Click, then press the key you cast it with. Backspace or Esc clears it."></label>
+      <div class="ui-buffrow__line">
+        <input class="ui-buffrow__key" data-hk=${i} readonly .value=${c.key ? keyLabel(c.key) : ""} placeholder="key" aria-label=${"Hotkey of " + b.name} title="Hotkey: click, then press the key you cast it with. Backspace or Esc clears it.">
+        ${ib("sound", "Play the sound when the buff is gone", { tg: "soundOn", i, on: c.sound })}
+        ${ib("voice", "Say it out loud", { tg: "voiceOn", i, on: c.voice })}
+        ${ib("overlay", "Show the alert over the game (MWatch)", { tg: "visualOn", i, on: c.visual })}
+        ${recording ? recBtn : nothing}
+        <small><span class=${"status " + s1.cls} data-status=${i} title=${s1.text}>${s1.text}</span><span title=${b.known ? "Length of the buff (fixed by the game)" : "Length of the buff"}>${length}</span></small>
+      </div>${open ? html`<div class="ui-buffrow__more">
+        <label title="Countdown before it runs out">${uiIcon("count")}<select data-count=${i} aria-label="Countdown">${COUNT_CHOICES.map((v) => html`<option value=${v} ?selected=${Number(b.countAt ?? COUNT_DEFAULT) === v}>${v ? v + " s" : "off"}</option>`)}</select></label>
+        <label title="The alert stops after this long (off: until the buff is back)">${uiIcon("stopAfter")}<select data-f="alertStop" data-i=${i} aria-label="Stop the alert after">${[0, 10, 20, 30, 60, 120, 300].map((v) => html`<option value=${v} ?selected=${c.stop === v}>${v ? v + " s" : "never"}</option>`)}</select></label>
+        ${lvlPart(b, i)}
+        <span class="ui-buffrow__acts">${recording ? nothing : recBtn}
+          ${ib("cast", "Casted: cast this buff in the game, press this, then click its icon in the watched area", { cast: i })}
+          ${ib("target", "Test icon: find it now, check its frames and what time each one means", { test: i })}
+          ${ib("folder", "Open the recording folder", { folder: i })}
+          ${ib("play", "Test alert", { try: i })}
+          ${ib("trash", "Remove " + b.name, { del: i }, "ui-ib--danger")}</span>
         <label>Sound <select data-f="sound" data-i=${i}>${TONES().map(([k, l]) => html`<option value=${k} ?selected=${c.tone === k}>${l}</option>`)}</select></label>
         <label>Voice <select data-f="voiceName" data-i=${i}>${voiceOptions(c.voiceName)}</select></label>
         <label>Pitch <input type="range" data-f="pitch" data-i=${i} min="0.5" max="2" step="0.1" value=${c.pitch}></label>
         <label>Speed <input type="range" data-f="rate" data-i=${i} min="0.5" max="2" step="0.1" value=${c.rate}></label>
-        <button type="button" data-try=${i}>Test alert</button>
-      </div>` : nothing}</div>`; };
-  fresh(buffs.length ? html`<div class="bgrid">${buffs.map(card)}</div>` : html`<p class="note">No buffs yet. Open "Add buffs" below.</p>`, $("slots"));
+      </div>` : nothing}</li>`; };
+  fresh(buffs.length ? html`<ul class="ui-bufflist">${buffs.map(row)}</ul>` : html`<p class="note">No buffs yet. Open "Add buffs" above.</p>`, $("slots"));
 }
 function drawPresets() {
   fresh(state.presets.map((p) => html`<option value=${p.id} ?selected=${p.id === state.active}>${p.name}</option>`), $("preset"));

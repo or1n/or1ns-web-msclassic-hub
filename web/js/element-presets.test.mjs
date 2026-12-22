@@ -20,3 +20,9 @@ test("a group is individual or merged, nothing else; copy style leaves place and
   const a = addFromTemplate(doc, "hp-low"), b = addFromTemplate(doc, "mp-low"); a.parts.text.color = "#ff0000"; a.fx.glow.strength = 90;
   assert.ok(copyElementStyle(doc, a.id, b.id, ["parts", "fx"])); assert.equal(b.parts.text.color, "#ff0000"); assert.equal(b.fx.glow.strength, 90); assert.equal(b.parts.text.str, "Low MP"); assert.equal(b.place.dy, 4);
 });
+
+test("moving skips elements of the other tab", () => {
+  const doc = { elements: [] }; addFromTemplate(doc, "hp-low"); addFromTemplate(doc, "vitals"); addFromTemplate(doc, "mp-low");
+  assert.ok(moveElement(doc, "mp-low", -1));
+  assert.deepEqual(doc.elements.map((e) => e.id), ["mp-low", "vitals", "hp-low"]);
+});

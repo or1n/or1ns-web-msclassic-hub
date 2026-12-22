@@ -18,7 +18,7 @@ input[type=number] { width:6rem; }
 .perf-row > b { opacity: .7; font-weight: 600; text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; }
 .perf-v { display: inline-block; padding: 0 6px; border-radius: 4px; background: rgb(255 255 255 / 0.0706); }
 .perf-row i { opacity: .35; font-style: normal; }
-.keycap, .buffs .nm img.keycap, .bhead img.keycap { width:auto; height:36px; image-rendering:pixelated; vertical-align:middle; }   /* the key picture at its real game size: whole pixels, never squeezed into the 28 px icon box */
+.keycap, .buffs .nm img.keycap { width:auto; height:36px; image-rendering:pixelated; vertical-align:middle; }   /* the key picture at its real game size: whole pixels, never squeezed into the 28 px icon box */
 .slot img { width:24px; height:24px; image-rendering:pixelated; flex:none; }
 .look { height:20px; image-rendering:pixelated; border:1px solid var(--line); border-radius:4px; background:rgb(0 0 0 / 0.3333); }
 .status { font-weight:700; font-variant-numeric:tabular-nums; min-width:7rem; text-align:right; }
@@ -35,7 +35,7 @@ input[type=number] { width:6rem; }
 .cand small { color:var(--muted); font-size:.75rem; line-height:1.2; }
 .cand.is-in { opacity:.5; }
 #preview { width:100%; max-width:30rem; image-rendering:auto; border:1px solid var(--line); border-radius:6px; background:rgb(0 0 0 / 0.3333); cursor:crosshair; }
-#banner { position:fixed; left:50%; top:1rem; transform:translateX(-50%); background:var(--warn); color:var(--on-color); padding:.7rem 1.2rem; border-radius:10px; font-size:1.1rem; font-weight:700; display:none; box-shadow:0 8px 24px rgb(0 0 0 / 0.5333); z-index:10; cursor:pointer; }
+#banner { position:fixed; left:50%; top:1rem; transform:translateX(-50%); background:var(--warn); color:var(--accent-ink); padding:.7rem 1.2rem; border-radius:10px; font-size:1.1rem; font-weight:700; display:none; box-shadow:0 8px 24px rgb(0 0 0 / 0.5333); z-index:10; cursor:pointer; }
 #banner.on { display:block; }
 #count { font-size:3rem; font-weight:800; font-variant-numeric:tabular-nums; text-align:center; min-height:3.5rem; }
 .row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
@@ -98,19 +98,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 @media (min-width: 72rem) { main { max-width: 132rem; } }
 @media (max-width: 72rem) { #watch-grid.bento-grid > * { grid-column: 1 / -1 !important; } }
 /* the buffs as cards, as many side by side as fit (two on a normal wide window) */
-.bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .6rem; }
-.bcard { border: 1px solid var(--line); border-radius: 10px; padding: .55rem .65rem; display: grid; gap: .45rem; align-content: start; }
-.bcard.is-off > :not(.bhead) { opacity: .62; }
-.bhead { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: .55rem; align-items: center; }
-.bhead img { width: 30px; height: 30px; image-rendering: pixelated; }
-.bhead b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bhead small { color: var(--muted); font-size: .75rem; }
-.bhead .status { font-size: .95rem; text-align: right; min-width: 0; white-space: nowrap; }
-.bcard kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 .3rem; font: inherit; font-size: .72rem; }
 .bmid { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; justify-content: space-between; }
-.bcard .acts { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
-.bcard .bset { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: end; border-top: 1px solid var(--line); padding-top: .45rem; }
-.bcard .bset input[data-hk] { width: 7rem; }
 .design-frame { width:100%; border:0; min-height:80vh; background:transparent; }
 .full-canvas { width:100%; height:auto; max-width:100%; border:1px solid var(--line); border-radius:6px; cursor:crosshair; touch-action:none; }
 /* the cards wait (invisible, still in place) until the shared grid has arranged them: no jump when it does */
@@ -118,8 +106,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 
 /* alert layout panel (M6) */
 
-/* T15: the game-window preview keeps its settled height (92 px) from the first paint, so the cards under it never move when it mounts */
-#frameHost:not([hidden]) { min-height: 5.75rem; align-content: start; }
+
 
 /* the Vitals hosts are flattened into the shared grid (display: contents is set by the bento code); a hidden one stays hidden */
 .mw-flat[hidden] { display: none !important; }

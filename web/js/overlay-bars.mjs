@@ -3,7 +3,7 @@ import { html, nothing } from "/shared/js/view.mjs";
 
 /** @param {{ snap: any, map: { name: string, confidence: number | null, state: string }, profile: string, act: Record<string, () => void> }} o */
 export function sessionBar({ snap, map, profile, act }) {
-  const s = snap, st = !s.running ? "No session" : s.paused ? "Paused (timer stopped)" : "Running";
+  const s = snap, st = !s.running ? "No session" : s.paused ? "Paused" : "Running";
   return html`<section class="ui-sessionbar" aria-label="Session and map">
     <span class="ui-sessionbar__stat"><b role="status"><span class="ui-sessionbar__dot" data-state=${!s.running ? "none" : s.paused ? "warn" : "ok"}></span>${st}</b><span>Session</span></span>
     <span class="ui-sessionbar__stat"><b>${s.running ? s.clock : "-"}</b><span>Session time</span></span>
@@ -16,8 +16,9 @@ export function sessionBar({ snap, map, profile, act }) {
       <button class="btn btn--primary" type="button" ?disabled=${s.busy || s.running} @click=${act.start}>Start session</button>
       <button class="btn" type="button" ?disabled=${s.busy || !s.running} aria-pressed=${String(s.paused)} title="Stops the timer and EXP per hour while you are AFK" @click=${act.pause}>${s.paused ? "Resume timer" : "Pause timer"}</button>
       <button class="btn btn--danger" type="button" ?disabled=${s.busy || !s.running} title="Zeroes EXP per hour, time and drops of the running session" @click=${act.reset}>Reset session</button>
-      <button class="btn" type="button" ?disabled=${s.busy || !s.running} @click=${act.stop}>Stop</button></span>
-    ${s.err ? html`<span class="err" role="alert">${s.err}</span>` : s.msg ? html`<span class="note" role="status">${s.msg}</span>` : nothing}
+      <button class="btn" type="button" ?disabled=${s.busy || !s.running} @click=${act.stop}>Stop</button>
+      <button class="btn" type="button" title="Past and running sessions, EXP and drops per map" @click=${act.history}>History</button></span>
+    ${s.err ? html`<span class="err" role="alert">${s.err}</span>` : nothing}
   </section>`;
 }
 

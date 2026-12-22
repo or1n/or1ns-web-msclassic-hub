@@ -64,3 +64,22 @@ test("EXP drawn in two colours comes as two lines on one row and is put together
   assert.equal(parseVitals([L("409,539", 500, 740, 44), L("57.70", 548, 700, 40)]).exp, null);   // another row: not the same line
   assert.deepEqual([parseVitals([L("409,539[57.70", 500, 740, 90)]).exp?.pct], [57.7]);
 });
+
+const line = (text, x, w, font = "mainbar-gauge") => ({ text, font, score: 0.8, box: { x, y: 278, w, h: 9 } });
+
+test("an EXP below a thousand, drawn as a number and a separate percent, is read", () => {
+  const v = parseVitals([line("877", 748, 19), line("0.12%", 772, 31, "statusbar-gauge"), line("14885801", 868, 48)]);
+  assert.deepEqual([v.exp?.cur, v.exp?.pct], [877, 0.12]);
+});
+
+test("a one digit EXP right after a level is read, a stray digit far from the percent is not", () => {
+  assert.equal(parseVitals([line("0", 760, 6), line("0.00%", 772, 31)]).exp?.cur, 0);
+  assert.equal(parseVitals([line("7", 720, 6), line("0.00%", 772, 31)]).exp, null);
+});
+
+test("game-font picture: a short EXP number with the percent apart from it is found", { skip: !have }, () => {
+  const px = frame({ exp: "" }), f = fonts.find((q) => q.name === "mainbar-exp");
+  for (const [s, x0] of [["877", 520], ["0.12%", 544]]) { let cx = x0; for (const ch of s) { const g = f.byCh.get(ch); for (let j = 0; j < g.h; j++) for (let i = 0; i < g.w; i++) if (g.ink[j * g.w + i]) px.set([255, 255, 255, 255], ((748 + g.oy + j) * W + cx + g.ox + i) * 4); cx += g.w; } }
+  const v = scanFrame(px, W, H, fonts).vitals;
+  assert.deepEqual([v.exp?.cur, v.exp?.pct], [877, 0.12]);
+});

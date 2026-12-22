@@ -127,7 +127,7 @@ export function findLines(W, ww, hh, fonts, region = { x: 0, y: 0, w: ww, h: hh 
       if (done.has(sd)) continue;
       const y = sd.y; let chars = chainRight(W, ww, hh, font, sd, y, P); chars = extendLeft(W, ww, hh, font, chars, y, P);
       for (const o of used) if (o.y === y || Math.abs(o.y - y) <= 1) if (chars.some((c) => c.x === o.x)) done.add(o);
-      if (chars.length < 3) continue;
+      if (chars.length < 3 && !chars.every((c) => /\d/.test(c.g.ch))) continue;   // a new level shows a one or two digit EXP
       const text = chars.map((c) => c.g.ch).join(""), score = chars.reduce((a, c) => a + c.s, 0) / chars.length, x0 = chars[0].x, last = chars[chars.length - 1];
       lines.push({ font: font.name, text, score, box: { x: x0, y, w: last.x + last.g.w - x0, h: font.height }, chars: chars.map((c) => ({ ch: c.g.ch, x: c.x, y: c.y, s: c.s })) });
     }
@@ -136,7 +136,7 @@ export function findLines(W, ww, hh, fonts, region = { x: 0, y: 0, w: ww, h: hh 
 }
 
 const num = (s) => Number(String(s).replace(/,/g, ""));
-const HP_MP = /^\[?(\d[\d,]*)\/(\d[\d,]*)\]?$/, EXP = /^(\d[\d,]*)\[(\d+(?:\.\d+)?)%?\]?$/, EXP_NUM = /^\d{1,3}(?:,\d{3})+$/, EXP_PCT = /^\[?(\d{1,3}\.\d{1,2})%?\]?$/;
+const HP_MP = /^\[?(\d[\d,]*)\/(\d[\d,]*)\]?$/, EXP = /^(\d[\d,]*)\[(\d+(?:\.\d+)?)%?\]?$/, EXP_NUM = /^(?:\d{1,3}(?:,\d{3})+|\d{1,10})$/, EXP_PCT = /^\[?(\d{1,3}\.\d{1,2})%?\]?$/;
 
 /** Turns found lines into the vitals. colourAt(x, y) -> [r, g, b] tells the red HP gauge from the blue MP gauge when the two lines are not told apart by place. */
 export function parseVitals(lines, colourAt = null) {
@@ -148,8 +148,13 @@ export function parseVitals(lines, colourAt = null) {
   }
   // the number and the green [percent] are drawn in two colours, so they can come as two lines on one row: put them together
   if (!out.exp) {
-    const nums = lines.filter((l) => EXP_NUM.test(l.text)), pcts = lines.filter((l) => EXP_PCT.test(l.text) && Number(EXP_PCT.exec(l.text)[1]) <= 100);
-    for (const n of nums) { const p = pcts.find((q) => Math.abs(q.box.y - n.box.y) <= 3 && q.box.x >= n.box.x + n.box.w - 2 && q.box.x - (n.box.x + n.box.w) < 40); if (p) { out.exp = { cur: num(n.text), pct: Number(EXP_PCT.exec(p.text)[1]), box: { x: n.box.x, y: n.box.y, w: p.box.x + p.box.w - n.box.x, h: n.box.h }, font: n.font, score: Math.min(n.score, p.score), text: n.text + "[" + p.text.replace(/[\[\]%]/g, "") + "%]" }; break; } }
+    const nums = lines.filter((l) => EXP_NUM.test(l.text)), pcts = lines.filter((l) => EXP_PCT.test(l.text) && Number(EXP_PCT.exec(l.text)[1]) <= 100).sort((x, y) => y.score - x.score);
+    for (const p of pcts) {
+      // the number that ends nearest before the percent (a short one must be close: a stray digit elsewhere is not the EXP)
+      const end = (n) => n.box.x + n.box.w, near = nums.filter((n) => Math.abs(p.box.y - n.box.y) <= 3 && p.box.x >= end(n) - 2 && p.box.x - end(n) < (n.text.length < 3 ? 12 : 40));
+      const last = Math.max(...near.map(end)), n = near.filter((q) => last - end(q) <= 2).sort((x, y) => y.text.length - x.text.length || y.score - x.score)[0];
+      if (n) { out.exp = { cur: num(n.text), pct: Number(EXP_PCT.exec(p.text)[1]), box: { x: n.box.x, y: n.box.y, w: p.box.x + p.box.w - n.box.x, h: n.box.h }, font: n.font, score: Math.min(n.score, p.score), text: n.text + "[" + p.text.replace(/[\[\]%]/g, "") + "%]" }; break; }
+    }
   }
   // two fonts can read the same line (the 800 x 600 box font looks like the wide one): one line, once
   const overlap = (a, b) => { const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return w > 0 && h > 0 ? (w * h) / (Math.min(a.w, b.w) * Math.min(a.h, b.h)) : 0; };

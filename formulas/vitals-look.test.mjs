@@ -23,3 +23,9 @@ test("game look: label above-left, small value beside it, gauge below (34 k high
   const m = layoutBlock(presetLook("minimal"), { w: 100, k: 2, labelW: 18, valueW: 44, percentW: 21 });
   assert.equal(m.label, null); assert.equal(m.value, null); assert.ok(m.percent); assert.equal(m.pad, 0); assert.equal(m.panel, false); assert.equal(m.h, 32);
 });
+
+test("MapleStory white UI: a solid preset with the same layout as the game look", () => {
+  const w = presetLook("white"), g = presetLook("game");
+  assert.equal(w.gradient, "white"); assert.equal(normalizeLook({ gradient: "white" }).gradient, "white");
+  assert.deepEqual(layoutBlock(w, { w: 120, k: 1, labelW: 18, valueW: 44 }), layoutBlock(g, { w: 120, k: 1, labelW: 18, valueW: 44 }));
+});

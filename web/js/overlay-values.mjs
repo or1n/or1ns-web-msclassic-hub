@@ -5,6 +5,15 @@ const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "m" : n >= 1e3 ? Math.roun
 const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h}:${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 export function presetBuffs() { try { const st = JSON.parse(localStorage.getItem("msc.mwatch.v5") || "{}"), p = (st.presets || []).find((x) => x.id === st.active) || (st.presets || [])[0]; return (p?.buffs || []).filter((b) => b.name); } catch { return []; } }
 /** @param {{ reading: () => any, sessions: { snapshot: () => any }, mapRead: () => { name: string } }} deps */
+/** The potion picture and key of an HP / MP alert (the profile's /api/alerts/hpmp, what MWatch reads); other elements keep the given values. */
+export function gaugeValues(hpmp) {
+  const imgs = new Map();
+  return (el, v) => {
+    const s = el.kind === "alert" ? el.trigger?.source : "", c = s === "hp" || s === "mp" ? hpmp.config()[s] : null; if (!c) return v;
+    let img = c.icon ? imgs.get(c.icon) : null; if (c.icon && !img) { img = new Image(); img.src = c.icon; imgs.set(c.icon, img); }
+    return { ...v, iconImg: img, key: !c.key ? "?" : c.key === " " ? "Space" : c.key };
+  };
+}
 export function createValues(deps) {
   const imgs = new Map();
   const img = (src) => { if (!src) return null; let i = imgs.get(src); if (!i) { i = new Image(); i.crossOrigin = "anonymous"; i.src = src; imgs.set(src, i); } return i; };

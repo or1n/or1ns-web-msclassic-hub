@@ -26,7 +26,7 @@ export function createFxPreview({ getEl, getDoc, values, aspect }) {
   function draw(w, h) {
     const e = getEl(), c = cv?.getContext("2d"); if (!e || !c || !cv) return; const d = getDoc(), dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
-    const a = e.fx.anim, solo = { ...d, groups: d.groups.map((g) => (g.id === e.group ? { ...g, mode: "individual" } : g)), elements: [{ ...e, on: true, place: { anchor: "center", dx: 0, dy: 0 } }] };
+    const a = e.fx.anim, solo = { ...d, groups: d.groups.map((g) => (g.id === e.group ? { ...g, mode: "individual" } : g)), elements: [{ ...e, on: true, place: { anchor: "middle-center", dx: 0, dy: 0 } }] };
     const st = a.start.ms, main = dur().main * 1000, fin = ph.phase === "finish";
     const age = ph.phase === "start" ? ph.at * 1000 : ph.phase === "main" ? st + ph.at * 1000 : fin ? st + main + ph.at * 1000 : st + 200;
     renderDocument(c, w, h, solo, values(), { t: age, t0: { [e.id]: 0 }, finishAt: fin ? { [e.id]: st + main } : {}, reducedMotion: false });

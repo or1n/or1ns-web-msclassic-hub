@@ -25,25 +25,24 @@
     <a href="#setup" role="tab" id="tabOverlay" aria-current="page" aria-selected="true" title="Watch areas: where the readers look on the game picture">Setup</a>
     <a href="#alerts" role="tab" id="tabAlerts" aria-selected="false" title="Buff, HP, MP and EXP alerts">Alerts</a>
     <a href="#vitals" role="tab" id="tabPanels" aria-selected="false" title="EXP, HP and MP bars, info panel, buffs row">Vitals</a>
-    <a href="#looks" role="tab" id="tabLooks" aria-selected="false" title="Templates, copy a style, import and export">Looks</a>
     <a href="#preset" role="tab" id="tabWatch" aria-selected="false" title="Share the game window, the buff preset and each buff's picture. Reads only the picture you share: no game files, nothing sent to the game.">Profile</a>
     <a href="#readers" role="tab" id="tabVitals" aria-selected="false" hidden>Readers</a>
-    <a href="#sessions" role="tab" id="tabMap" aria-selected="false">Sessions</a>
   </nav>
-  <section id="frameHost" class="ui-stack mw-host" aria-label="Game window preview" data-mount="frame-preview"></section>
+  <!-- the session bar (state, Start / Pause / Reset / Stop, History) sits above every tab -->
+  <section id="barHost" class="mw-host" aria-label="Session" data-settle-keep></section>
   <section id="overlayHost" class="ui-stack mw-host" aria-label="Overlay"></section>
-  <section id="sessionsHost" class="ui-stack mw-host" hidden aria-label="Sessions"></section>
   <!-- Vitals: these hosts are flattened into the shared two-column grid (see the arrange option in br-core.mjs), so each card is a block like the Buffs cards -->
   <section id="vitalsHost" class="ui-stack mw-host mw-flat" hidden aria-label="HP, MP and EXP"></section>
     <section id="rulesHost" class="ui-stack mw-host mw-flat" hidden aria-label="Rules"></section>
   <section id="hotkeysHost" class="ui-stack mw-host mw-flat" hidden aria-label="Shortcuts"></section>
   <section id="mapHost" class="ui-stack mw-host mw-flat" hidden aria-label="Map"></section>
 
-  <!-- Moved into the tabs by script: cCapture into Setup (capture card), cSound into Sessions. #share stays for the wiring; the centred card and the chip click it. -->
+  <!-- Moved into the tabs by script: cCapture into Setup (capture card), cSound into Alerts; the session history into the History dialog. #share stays for the wiring; the centred card and the chip click it. -->
   <section id="cCapture" class="ui-stack" hidden aria-label="Capture">
     <div class="row">
       <button id="share" class="primary" type="button" hidden>Share the MapleStory window</button>
-      <button id="stop" type="button" disabled>Stop</button>
+      <button id="stop" type="button" disabled>Stop sharing</button>
+      <button id="recMap" type="button" disabled title="Records the watched area for 30 s while you change maps a few times (with your buffs up): pictures, brightness and how well each buff matched, saved in the hub so the map-change check can be tuned">Record map changes (30 s)</button>
       <button id="popout" type="button" title="A small window with your buffs that stays on top of the game (Chrome 116 or newer)">Pop out</button>
       <a id="bwOpen" class="btn" href="bwatcher://open" title="Opens the MWatch Windows app (start it once after installing so the link works)">Open MWatch</a>
       <span id="bwStat" class="note" role="status">MWatch: checking…</span>
@@ -66,17 +65,20 @@
       </ul>
     </details>
   </section>
-  <section id="cSound" class="ui-stack" hidden aria-label="Sound and map recording">
-    <h3 class="small">Sound</h3>
+  <section id="cSound" class="ui-stack" hidden aria-label="Sound">
     <div class="form-grid">
       <label class="field">Sound <select id="sound"></select></label>
       <label class="field">Repeat the recast sound every (ms) <input id="repeatMs" type="number" min="250" max="10000" step="50"></label>
       <label class="field">Pause between voice repeats (ms) <input id="voiceMs" type="number" min="0" max="20000" step="100"></label>
       <label class="field">Repeat speed <input id="rangeMs" type="range" min="250" max="10000" step="50" aria-describedby="repeatOut"><output id="repeatOut" class="note"></output></label>
     </div>
-    <div class="row"><button id="test" type="button">Test sound</button>
-      <button id="recMap" type="button" disabled title="Records the watched area for 30 s while you change maps a few times (with your buffs up): pictures, brightness and how well each buff matched, saved in the hub so the map-change check can be tuned">Record map changes (30 s)</button></div>
+    <div class="row"><button id="test" type="button">Test sound</button></div>
   </section>
+
+  <dialog id="historyDlg" class="dlg dlg--wide" aria-label="Session history">
+    <form method="dialog" class="dlg-head"><h2>Session history</h2><button type="submit">Close</button></form>
+    <section id="sessionsHost" class="mw-host" aria-label="Sessions"></section>
+  </dialog>
 
   <section class="tile-surface" id="cPreset" data-bento-def="1" aria-label="Preset">
     <h2>Preset</h2>
@@ -96,7 +98,7 @@
 
   <section class="tile-surface" id="cAdd" hidden data-bento-def="1" aria-label="Add buffs">
     <h2>Add buffs</h2>
-    <p class="note" id="addNote">Only the buffs this character can use. A skill's length comes from its level in the skill build above.</p>
+    <p class="note" id="addNote">This character's buffs; lengths follow the skill build.</p>
       <div class="row">
         <select id="pkind" aria-label="Kind">
           <option value="skill">Active buff skills</option>
@@ -107,12 +109,12 @@
       </div>
       <div id="cands" class="cands"></div>
       <div class="row"><button id="addSel" class="primary" type="button">Add selected</button><span class="note" id="candNote"></span></div>
-      <p class="note">Attack skills and passive skills are not listed. They stay in the Wiki.</p>
+      <p class="note">Attack and passive skills are in the Wiki.</p>
   </section>
 
   <section class="tile-surface" id="cBuffs" hidden data-bento-def="1" aria-label="Buffs">
     <h2>Buffs in this preset</h2>
-    <p class="note">For each buff: <b>Learn picture</b>, then click its icon in the preview. The seconds box shows how the countdown looks once it is learned. Pick when the countdown should start.</p>
+    <p class="note"><b>Learn picture</b>, click its icon in the preview, then set the key and countdown start.</p>
     <div id="slots"></div>
     <dialog id="tplDlg" class="dlg" aria-labelledby="tplHead">
       <form method="dialog" class="dlg-body">
@@ -125,7 +127,7 @@
     <dialog id="recDlg" class="dlg" aria-labelledby="recDlgHead">
       <form method="dialog" class="dlg-body">
         <h2 id="recDlgHead">Record</h2>
-        <p class="note">Only for recording, kept for this buff. The hotkey and the alerts are set in the buff's settings (⚙) in the list.</p>
+        <p class="note">Only for recording, kept for this buff. The hotkey and the alerts are set on the buff's row in the list.</p>
         <p class="note" id="recHk"></p>
         <label>Length (s) <input id="recSecs" type="number" min="5" max="3600" step="5"></label>
         <label>Picture every (ms) <input id="recEvery" type="number" min="100" max="5000" step="100"></label>

@@ -3,6 +3,10 @@
 import { html } from "/shared/js/view.mjs";
 import { fieldRow } from "/shared/js/field-row.mjs";
 import { normalizeElement } from "/formulas/overlay-v4.mjs";
+import { keepPlace } from "/hub/js/element-place.mjs";
+
+// A size change keeps the key at its named place beside the icon.
+const SIZES = ["parts.key.size", "parts.key.match", "parts.icon.size", "parts.text.size"];
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const at = (o, path) => path.split(".").reduce((v, k) => (v == null ? v : v[k]), o);
@@ -10,7 +14,7 @@ const at = (o, path) => path.split(".").reduce((v, k) => (v == null ? v : v[k]),
 export function elementKit(store, id) {
   const el = () => store.element(id);
   const edit = (label, fn) => store.mutate(`${id}:${label}`, (d) => { const e = d.elements.find((x) => x.id === id); if (e) fn(e, d); });
-  const setAt = (path, v) => edit(path, (e) => { const ks = path.split("."); const last = ks.pop(); let o = e; for (const k of ks) o = o[k] ??= {}; o[last] = v; });
+  const setAt = (path, v) => edit(path, (e) => { const ks = path.split("."); const last = ks.pop(); let o = e; for (const k of ks) o = o[k] ??= {}; if (SIZES.includes(path)) keepPlace(e, () => { o[last] = v; }); else o[last] = v; });
   const fresh = (kind) => normalizeElement({ kind, parts: { icon: {}, key: {}, text: {}, bar: {} } });
   return {
     el, edit, setAt,
