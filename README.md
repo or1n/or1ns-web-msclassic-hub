@@ -41,6 +41,34 @@ The hub is the one server behind every MSClassic app: it owns the database, the 
 
 **Stack.** Back end: Node 26 with `node:http` and `node:sqlite`, a worker thread for export and backup, Server-Sent Events for live updates. Front end: ES modules with lit-html and the shared pixel UI library; the maths lives in `formulas/` on the server.
 
+## Screenshots
+
+Dark theme, menu on the left, 1440 x 900. Personal data is covered with black boxes.
+
+Wiki: every item, price and buff in one searchable table.
+
+<img src="docs/screenshots/wiki.png" width="900" alt="Wiki">
+
+Data page: what the hub holds and what is still missing, with the scan builder.
+
+<img src="docs/screenshots/data.png" width="900" alt="Data page">
+
+Game page: the game's own numbers and references.
+
+<img src="docs/screenshots/game.png" width="900" alt="Game page">
+
+Algorithms: the maths the apps call, listed by name.
+
+<img src="docs/screenshots/algorithms.png" width="900" alt="Algorithms">
+
+Maple Watch timers: presets, buffs and alert sounds.
+
+<img src="docs/screenshots/timers.png" width="900" alt="Maple Watch timers">
+
+Overlay: designing the recast alert that is drawn on the game window.
+
+<img src="docs/screenshots/overlay.png" width="900" alt="Overlay">
+
 ## Features
 
 ### Wiki: every item, price, buff and crate

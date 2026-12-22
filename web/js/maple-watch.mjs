@@ -13,6 +13,7 @@ import { createMapReader } from "/hub/js/map-reader.mjs";
 import { normalize, normalizeRule, keyFor, fromOldVitals, AREAS } from "/formulas/watch-settings.mjs";
 import { evaluate, freshState } from "/formulas/watch-rules.mjs";
 import { initTabs } from "/hub/js/watch-tabs.mjs";
+import { settleLayout } from "/shared/js/layout-settle.mjs";
 import { mountAlertLayout } from "/hub/js/alert-layout.mjs";
 import { mountHpMpAlerts } from "/hub/js/hpmp-alerts.mjs";
 import { mountSessions } from "/hub/js/sessions-panel.mjs";
@@ -142,6 +143,7 @@ const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note
 mountHotkeys($("hotkeysHost"), { profile: PROFILE_ID });
 const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
 initTabs({ onShow: (id) => { if (id === "overlay" || id === "sessions") loadMaps(); if (id === "alerts") hpmp.reload(); if (id === "sessions") sessions.load(); if (id === "design") layout.refresh(); } });
+settleLayout($("watch-grid"), { quietMs: 300, maxMs: 3000 });   // T15: nothing visible moves while the grid arranges itself
 // M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buff watch and Overlay.
 // Area rectangles go in its `overlay` slot once the single shared reader config exists; until then it shows the picture only.
 Promise.all([import("/hub/js/frame-preview.mjs"), import("/hub/js/br-core.mjs")]).then(([{ mountFramePreview }, core]) => {

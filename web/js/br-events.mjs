@@ -1,6 +1,7 @@
 // Maple Watch reader: events, picker and sharing (split from buff-reader.mjs).
 import "./br-ui.mjs";
 import { html, nothing, fresh } from "/shared/js/view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { buffSeconds, fmtSeconds as fmtS } from "/shared/js/skill-build.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
 import { $, AREA, AREA_DEFAULT, COUNT_DEFAULT, FR, ICON, ICON_PX, SW, banner, dragFrom, drawFull, endAlert, frameGrey, frameH, frameW, loop, outlineBox, patchAt, preset, prev, readFrames, save, setArea, setIconPx, set_FR, set_dragFrom, set_frameGrey, set_loop, set_stream, set_useProc, state, stopNags, stream, takeArea, useProc, video } from "./br-core.mjs";
@@ -237,7 +238,7 @@ export function drawCands() {
   CANDS = list.slice(0, 300);
   const have = new Set(preset().buffs.map((b) => b.name)), groups = [];
   CANDS.forEach((c, i) => { let g = groups.find((x) => x.name === c.group); if (!g) groups.push(g = { name: c.group, items: [] }); g.items.push([c, i]); });
-  fresh(CANDS.length ? groups.map((g) => html`<div class="cgroup"><h4>${g.name}</h4><div class="cgrid">${g.items.map(([c, i]) => html`<label class=${"cand" + (have.has(c.name) ? " is-in" : "")} title=${have.has(c.name) ? "Already added" : "Click to pick"}><input type="checkbox" data-cand=${i} ?disabled=${have.has(c.name)}><img src=${c.icon || ""} alt=""><span>${c.name}</span><small>${c.note}</small></label>`)}</div></div>`) : html`<p class="note">${SKILLS.length || ITEMS.length ? "Nothing matches." : "The skill and item lists did not load from the hub."}</p>`, $("cands"));
+  fresh(CANDS.length ? groups.map((g) => html`<div class="cgroup"><h4>${g.name}</h4><div class="cgrid">${g.items.map(([c, i]) => html`<label class=${"cand" + (have.has(c.name) ? " is-in" : "")} title=${have.has(c.name) ? "Already added" : "Click to pick"}><input type="checkbox" data-cand=${i} ?disabled=${have.has(c.name)}>${itemIcon({ icon: c.icon, name: c.name }, { size: 32 })}<span>${c.name}</span><small>${c.note}</small></label>`)}</div></div>`) : html`<p class="note">${SKILLS.length || ITEMS.length ? "Nothing matches." : "The skill and item lists did not load from the hub."}</p>`, $("cands"));
   $("candNote").textContent = CANDS.length + " shown";
 }
 ["pkind", "pjobf"].forEach((id) => $(id).addEventListener("change", drawCands));

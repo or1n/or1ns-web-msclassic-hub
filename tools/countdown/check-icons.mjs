@@ -9,7 +9,7 @@ import { decode } from "../png.mjs";
 import { buildBank, identify, isThisBuff, renderLook, N } from "../../formulas/buff-icons.mjs";
 import { prepare, readCountdown, cellsFromRgb, digitCells } from "../../formulas/countdown.mjs";
 
-const HUB = fileURLToPath(new URL("../../", import.meta.url)), D = join(HUB, "data/"), REC = D + "buffwatch/recordings/";
+const HUB = fileURLToPath(new URL("../../", import.meta.url)), D = join(HUB, "data/"), REC = D + "mwatch/recordings/";
 const H = JSON.parse(readFileSync(D + "game/hud.json", "utf8")), pics = [];
 for (const s of H.buffs.skills) if (s.icon?.sprite) pics.push({ id: s.id, name: s.name, im: decode(D + s.icon.sprite), ox: -s.icon.originX, oy: N - s.icon.originY });
 for (const s of H.buffs.items) if (existsSync(D + `sprites/hud/buff-items/${s.id}.png`)) pics.push({ id: s.id, name: s.name, im: decode(D + `sprites/hud/buff-items/${s.id}.png`), ox: -s.originX, oy: N - s.originY });

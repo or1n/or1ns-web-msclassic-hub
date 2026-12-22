@@ -2,6 +2,7 @@
 // The page's own alert state uses formulas/watch-threshold.mjs (stepThreshold), the same step as the buff alerts: alert below the threshold,
 // cleared on the first reading at or above it. onReading is called on every read (about every 100 ms) by the vitals reader.
 import { html, draw, nothing } from "/shared/js/view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { stepThreshold, pctOf, IDLE } from "/formulas/watch-threshold.mjs";
 
 const NAMES = { hp: "HP", mp: "MP" };
@@ -60,12 +61,12 @@ export function mountHpMpAlerts(root, { profile, onLog }) {
         <label class="field">Key to press <input class="input ui-keycap" readonly .value=${c.key === " " ? "Space" : c.key} placeholder="click, press key" aria-label=${NAMES[k] + " key"}
           title="Click, then press the key you use for the potion. Backspace or Esc clears it." @keydown=${(e) => setKey(k, e)}></label>
       </div>
-      <h3>Picture ${c.itemId ? html`<img class="ui-pick__img" src=${c.icon} alt="" width="24" height="24">` : nothing}</h3>
+      <h3>Picture ${c.itemId ? itemIcon({ icon: c.icon }, { size: 24 }) : nothing}</h3>
       <label class="field">Find a potion <input class="input" type="search" placeholder="Search ${NAMES[k]} potions" .value=${p.q}
         @input=${(e) => { p.q = sh(e).value; clearTimeout(timers[k]); timers[k] = /** @type {any} */ (setTimeout)(() => search(k), 250); }}></label>
       ${p.err ? html`<p class="err" role="alert">${p.err}</p>` : nothing}
       <div class="ui-pick-grid">${p.items.map((i) => html`<button type="button" class="ui-pick" aria-pressed=${String(c.itemId === i.id)} @click=${() => change(k, { itemId: i.id, icon: i.icon })}>
-        <img class="ui-pick__img" src=${i.icon} alt="" loading="lazy"><span class="ui-pick__name">${i.name}</span><span class="ui-pick__sub">${i.hpPct || i.mpPct ? (i.hpPct || i.mpPct) + " %" : (i.hp || i.mp) + " " + NAMES[k]}</span></button>`)}</div>
+        ${itemIcon({ icon: i.icon, name: i.name }, { size: 40 })}<span class="ui-pick__name">${i.name}</span><span class="ui-pick__sub">${i.hpPct || i.mpPct ? (i.hpPct || i.mpPct) + " %" : (i.hp || i.mp) + " " + NAMES[k]}</span></button>`)}</div>
       ${p.items.length ? nothing : html`<p class="note">No potion found.</p>`}
     </section>`;
   };
