@@ -17,7 +17,8 @@ const fresh = () => { const db = new DatabaseSync(":memory:"); for (const m of A
 
 test("math-panel: the static panels come back as data with sections", async () => {
   const db = fresh();
-  for (const id of ["sin", "potions"]) {
+  assert.equal((await get(db, "/api/math-panel/potions")).status, 404, "Potion Market is archived: no panel");
+  for (const id of ["sin", "nx"]) {
     const r = await get(db, "/api/math-panel/" + id);
     assert.equal(r.status, 200);
     assert.ok(typeof r.body.intro === "string" && r.body.sections.length > 0 && r.body.sections[0].items.length > 0);

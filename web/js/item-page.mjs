@@ -106,7 +106,7 @@ async function main() {
     }
     l.step("Reading its page (2 of 2)", 1, 2);
     await load(id); l.done();
-  } catch (e) { l.fail(e); fresh(errorBanner({ message: "This item is not in the hub", error: e }), $("#page")); }
+  } catch (e) { l.fail(e); fresh(errorBanner({ message: "This item is not in the hub", error: e, onRetry: () => location.reload() }), $("#page")); }
   document.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest("[data-more]"); if (b) { b.disabled = true; loadMore(b.dataset.more).catch((err) => { b.disabled = false; $("#status").textContent = err.message; }); } });
   setTimeout(() => loading.done(), 80);
 }

@@ -7,6 +7,7 @@ import { itemIcon } from "/shared/js/item-icon.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { listingInfoView } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
+import { loadInto } from "/shared/js/lazy-section.mjs";
 import { patchHistory, patchHistoryView } from "./patch-history.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { $, HUB, advice, drawTable, empty, get, icon, loadItems, pill, switchView } from "./wiki-items.mjs";
@@ -87,10 +88,13 @@ function gameView(r) {
     </dl></div>${g.description ? html`<p class="small">${g.description}</p>` : nothing}
     ${ranges.length ? html`<p class="small muted">Stat range of a clean copy: base ± (floor(base / 10) + 1), never below 0.</p>${tableView({ columns: RANGE_COLS, rows: ranges, filters: false })}` : nothing}`;
 }
-export async function openItem(id) {
-  const box = $("#item-detail"); fresh(tile("Loading…", empty("Reading the item…")), box);
-  box.scrollIntoView({ behavior: "smooth", block: "start" });
-  const d = await get("/api/hub/item/" + id), it = d.item, card = d.card;
+export function openItem(id) {
+  const box = $("#item-detail"); box.scrollIntoView({ behavior: "smooth", block: "start" });
+  // progress line (what, percent, time left) while the item is read; a failure shows the error with Try again
+  return loadInto(box, { label: "Reading the item", load: async ({ progress }) => { progress(0.1, "Reading the item from the hub"); const d = await get("/api/hub/item/" + id); progress(0.9, "Drawing the item"); return d; }, render: (d, el) => drawItem(id, d, el) });
+}
+function drawItem(id, d, box) {
+  const it = d.item, card = d.card;
   const statRows = Object.entries(d.stats).flatMap(([k, arr]) => arr.map((x) => ({ stat: k, value: x.raw ?? x.value, source: x.source, status: x.status || "", at: x.captured_at })));
   const where = (card?.buy || []).map((b) => ({ npc: b.npc, map: [b.map, b.town].filter(Boolean).join(" · "), price: b.price, state: b.active ? "open" : b.inactive_reason, src: b.price_source }));
   const drops = (card?.drops || []).map((x) => ({ monster: x.monster, lv: x.level, map: x.best_map || "—", share: x.share != null ? Math.round(x.share * 100) + "% (" + x.seen + "/" + x.spawns + ")" : "—", state: x.active ? "seen in Classic" : x.inactive_reason }));

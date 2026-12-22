@@ -7,6 +7,7 @@ import { html, nothing, live, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
 import { emptyState, errorBanner } from "/shared/js/data-states.mjs";
+import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
 import { startLoad } from "/shared/js/loader.mjs";
@@ -112,10 +113,19 @@ export function drawTable() {
 }
 
 // ---------- plumbing ----------
+const VIEWS = { skills: renderSkills, buffs: renderBuffs, crates: renderCrates, market: renderMarket, crafting: renderCrafting, shops: renderShops, reference: renderReference, health: renderHealth, unavailable: renderUnavailable };
+/** Opens a tab: a progress line (what, percent, time left) until the view draws itself, the error with Try again when its reads fail (never a blank tab). */
+function runView(v) {
+  const fn = VIEWS[v], host = $("#view-" + v); if (!fn || !host) return;
+  const t0 = Date.now(); let done = false;
+  const line = () => { if (!done && host.children.length <= 1 && (host.firstElementChild?.classList.contains("ui-progress") || !host.firstElementChild)) drawProgress(host, { status: "loading", fraction: 0.1, label: "Reading " + v + " from the hub", startedAt: t0, error: "" }, Date.now(), () => runView(v)); };
+  line(); const tick = setInterval(line, 250);
+  Promise.resolve().then(fn).catch((e) => draw(failed(e, "Could not read " + v, "Start the hub, then try again.", () => runView(v)), host)).finally(() => { done = true; clearInterval(tick); });
+}
 export function switchView(v) {
   drawWikiNav(document.querySelector(".hub-tabs"), v, switchView);
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
-  if (v === "skills") renderSkills(); else if (v === "buffs") renderBuffs(); else if (v === "crates") renderCrates(); else if (v === "market") renderMarket(); else if (v === "crafting") renderCrafting(); else if (v === "shops") renderShops(); else if (v === "reference") renderReference(); else if (v === "health") renderHealth(); else if (v === "unavailable") renderUnavailable();
+  runView(v);
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 // "Get missing data" on a scan panel: fetches what that panel is missing, or says where it comes from.
@@ -150,6 +160,6 @@ export async function main() {
     load.step("Loading categories (0 of 2)", 0, 2);
     await Promise.all([loadTree().then(tick("categories")), loadItems().then(tick("items"))]);
     renderItems(); load.done(); status(`${fmt(S.tree.total)} items in the hub.`);
-  } catch (e) { load.fail(e); status("The hub is off or too old: " + e.message); }
+  } catch (e) { load.fail(e); status("The hub is off or too old: " + e.message); draw(failed(e, "The hub is off or too old", "Start the hub, then try again.", () => location.reload()), $("#view-items")); }
   const h = (location.hash || "").slice(1); if (["buffs", "crates", "crafting", "shops", "reference", "health", "skills", "unavailable"].includes(h)) switchView(h);
 }

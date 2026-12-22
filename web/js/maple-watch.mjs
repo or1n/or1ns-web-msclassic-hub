@@ -3,6 +3,10 @@
 // (formulas/watch-settings.mjs, saved under msclassic.maplewatch.v1.<profile>; central-store.mjs syncs it to the hub).
 import "/hub/js/buff-reader.mjs";
 import { html, draw, nothing } from "/shared/js/view.mjs";
+import { cached } from "/shared/js/data-cache.mjs";
+import { drawProgress } from "/shared/js/lazy-section.mjs";
+import { pagePrefetch } from "/shared/js/prefetch-queue.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
 import { shareBus } from "/hub/js/watch-bus.mjs";
 import { mountVitals, attachShare, detachShare, fullFrame } from "/hub/js/vitals-reader.mjs";
 import { createMapReader } from "/hub/js/map-reader.mjs";
@@ -82,11 +86,17 @@ function renderRules() {
 // ---- map
 const mapRoot = $("mapHost"), clock = createMapClock();
 let mapIndex = null, mapNames = new Map(), mapErr = "", lastRead = "", lastSent = {}, lastTry = null;
+let mapBusy = /** @type {{ t0: number, frac: number, label: string } | null} */ (null);
+/** The map list (static game data): kept in the shared cache (versioned), read in idle time after the first paint and when the Map tab opens, with a percentage line while it reads. */
 async function loadMaps() {
-  if (mapIndex) return;
-  try { const r = await fetch("/data/game/maps.json"); if (!r.ok) throw new Error(String(r.status)); const rows = await r.json(); mapIndex = indexMaps(rows); mapNames = new Map(rows.map((m) => [m.id, m.name])); }
-  catch (e) { mapErr = "Could not load the map list: " + e.message; }
-  renderMap();
+  if (mapIndex || mapBusy) return;
+  mapErr = ""; mapBusy = { t0: Date.now(), frac: 0.1, label: "Reading the map list" }; renderMap(); const tick = setInterval(renderMap, 250);
+  try {
+    const rows = await cached("maple-watch:maps", () => fetch("/data/game/maps.json").then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }), { version: "game-1", ttl: 24 * 3600e3 });
+    if (mapBusy) { mapBusy.frac = 0.8; mapBusy.label = "Indexing " + rows.length + " maps"; }
+    mapIndex = indexMaps(rows); mapNames = new Map(rows.map((m) => [m.id, m.name]));
+  } catch (e) { mapErr = "Could not load the map list: " + /** @type {any} */ (e).message; }
+  clearInterval(tick); mapBusy = null; renderMap();
 }
 /** The map reader hands over what the title said (null when it saw nothing); this corrects it and keeps the time. */
 export function feedMapTitle(text) {
@@ -104,9 +114,10 @@ function renderMap() {
     <div class="mapnow">${cur != null ? mapNames.get(cur) : "No map yet"}</div>
     <label class="fld">Title as read (test) <input .value=${lastRead} placeholder="Henesys" @input=${(e) => feedMapTitle(/** @type {any} */ (e.target).value)}></label>
     ${lastRead && lastTry === null ? html`<p class="note">That does not match one map clearly: nothing is changed.</p>` : nothing}
-    ${mapErr ? html`<p class="err" role="alert">${mapErr}</p>` : nothing}
+    <div id="mapProg" class="ui-lazy-status" ?hidden=${!mapBusy}></div>${mapErr ? errorBanner({ message: mapErr, onRetry: loadMaps }) : nothing}
     ${secs.length ? html`<table class="note"><thead><tr><th>Map</th><th>Seconds</th></tr></thead><tbody>${secs.map(([id, s]) => html`<tr><td>${mapNames.get(+id) ?? id}</td><td>${s}</td></tr>`)}</tbody></table>` : html`<p class="note">Time per map shows here once a map was read twice in a row.</p>`}
   </section>`, mapRoot);
+  const prog = $("mapProg"); if (prog && !mapBusy) draw(nothing, prog); else if (prog && mapBusy) drawProgress(prog, { status: "loading", fraction: mapBusy.frac, label: mapBusy.label, startedAt: mapBusy.t0, error: "" }, Date.now(), loadMaps);
 }
 // the seconds counted so far go to the hub once a minute (only what is new)
 setInterval(() => {
@@ -117,6 +128,7 @@ setInterval(() => {
 
 renderRules(); renderMap();
 $("tabMap").addEventListener("click", loadMaps);
+pagePrefetch().add("maple-watch:maps", () => loadMaps());   // collapsed: read in browser idle time after the first paint
 if (location.hash === "#map") loadMaps();
 
 // ---- tabs (M2), alert layout and the design frame (M1), sessions

@@ -1,7 +1,10 @@
 // Market read routes (GET).
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { cols } from "./lib/fields.mjs";
-import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
+import { pageParams, pageOf, cursorAt, paged } from "../../../shared/node/paging.mjs";
+
+/** Fields /api/listings may return per listing (declared once; ?fields= narrows). */
+export const LISTING_FIELDS = ["sig", "price", "slots", "stock", "listed_at", "vs_fm", "channel", "room", "shop", "shop_title", "map_name", "was", "stats"];
 import { hiddenIds } from "./lib/availability.mjs";
 import { notFlaggedSql } from "./lib/listing-flags.mjs";
 import { huntOneStat } from "./lib/hunt-compat.mjs";
@@ -18,7 +21,6 @@ import { compassMath } from "./formulas/math/compass.mjs";
 import { labMath } from "./formulas/math/lab.mjs";
 import { sinMath } from "./formulas/math/sin.mjs";
 import { nxMath } from "./formulas/math/nx.mjs";
-import { potionsMath } from "./formulas/math/potions.mjs";
 
 /** Panel id to a builder returning plain data; the live figures come from the same cached builds as /api/inflation and /api/market-calibration. */
 const MATH_PANELS = {
@@ -26,7 +28,6 @@ const MATH_PANELS = {
   lab: (db) => labMath(calEntry(db).value),
   sin: () => sinMath(),
   nx: (db, DATA) => nxMath(infBest(db, DATA).value),
-  potions: () => potionsMath(),
 };
 
 export const marketGetRoutes = createRouteTable()
@@ -139,7 +140,8 @@ export const marketGetRoutes = createRouteTable()
       const flags = new Map(db.prepare("SELECT sig, reason, flagged_at, detail_json FROM listing_flags WHERE item_id = ?").all(id).map((f) => [f.sig, f]));
       const kept = [], removed = [];
       for (const l of listings) { const f = flags.get(sigOf(l)); if (f) removed.push({ ...l, sig: sigOf(l), reason: f.reason, flagged_at: f.flagged_at }); else kept.push({ ...l, sig: sigOf(l) }); }
-      return send(req, res, 200, { item, scan, listings: kept, removed });
+      const pg = paged(kept, url, { loopback: isHost(clientAddress(req)), declared: LISTING_FIELDS, key: "sig", defaultLimit: 500, maxLoopback: 5000, maxRemote: 200 });
+      return send(req, res, 200, { item, scan, listings: pg.items, total: pg.total, next_cursor: pg.next_cursor, removed: removed.slice(0, 500) });
   } })
   .add({ method: "GET", path: "/api/history", summary: "The history of one item: market snapshots over time and the sales seen.", handler: async (req, res, c) => {
     const { send, db, url } = c;

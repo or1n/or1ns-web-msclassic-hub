@@ -8,6 +8,7 @@
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { formulasServable } from "./lib/formulas-served.mjs";
 import { shield, isHost, clientAddress } from "../../../shared/node/guard.mjs";
+import { withProfileScope } from "./lib/profile-scope.mjs";
 import { storageRoutes, startMirror } from "../../../shared/node/userdir.mjs";
 import { STORE as USERSTORE, migratePrefs } from "./lib/prefs-file.mjs";
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
@@ -314,7 +315,7 @@ const { handler: cashHandler } = await import("../nx-portfolio/server.mjs");
 const suite = createSuite({
   name: "msclassic", port: PORT, host: HOST, logDir: join(DATA, "logs"), allowOrigin: allowedOrigin,
   apps: [{ prefix: "nx-portfolio", handler: cashHandler }],
-  fallback: hubHandler,
+  fallback: withProfileScope(hubHandler),   // T13: MSC_PROFILE_MODE=cookie gives every browser its own random profile id; off (named) by default
 });
 queryTimer.onSlow = (shape, ms) => suite.log.warn(`slow query ${Math.round(ms)} ms`, { src: "sql", shape, duration_ms: Math.round(ms) });
 // C8: the slow market answers are built in worker threads BEFORE the port opens, so no first request builds them on the main thread (the event loop stays free meanwhile)

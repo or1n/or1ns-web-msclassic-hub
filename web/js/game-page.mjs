@@ -76,7 +76,7 @@ async function showTable(part) {
     try { const d = await hub(`/api/game/${P.api}/${encodeURIComponent(id)}`, { ttl: 600000 }); render(tileView(d.name || `#${id}`, html`${detailView(d)}<div class="g-patch"></div>`, { sub: `Game id ${id}` }), box); box.scrollIntoView({ block: "nearest" });
       const pk = { mobs: "mob", npcs: "npc", quests: "quest", skills: "skill", maps: "map" }[P.api];
       if (pk) mountPatchHistory(box.querySelector(".g-patch"), pk === "skill" ? { kind: pk, q: d.name } : { kind: pk, id }); }
-    catch (e) { render(errorBanner({ message: "Could not load", error: e }), box); }
+    catch (e) { render(errorBanner({ message: "Could not load", error: e, onRetry: () => location.reload() }), box); }
   };
   $("#g-table").onclick = (e) => { const tr = /** @type {any} */ (e.target).closest("tr[data-id]"); if (tr) open(tr.dataset.id); };
   $("#g-table").onkeydown = (e) => { const tr = /** @type {any} */ (e.target).closest("tr[data-id]"); if (tr && e.key === "Enter") open(tr.dataset.id); };
@@ -112,7 +112,7 @@ async function pick(part) {
   current = part; drawWikiNav($(".hub-tabs"), part, pick);
   try { history.replaceState(null, "", "#" + part); } catch { /* ignore */ }
   try { await (part === "showcase" ? showShowcase() : part === "credit" ? showCredit() : showTable(part)); }
-  catch (e) { if (current === part) render(errorBanner({ message: "Could not load", error: e }), $("#page")); }
+  catch (e) { if (current === part) render(errorBanner({ message: "Could not load", error: e, onRetry: () => location.reload() }), $("#page")); }
 }
 
 async function main() {

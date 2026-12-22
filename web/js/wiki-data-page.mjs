@@ -5,6 +5,7 @@ import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { tileView } from "/shared/js/parts.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
+import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { itemLink } from "/shared/js/item-link.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
 import { html, fresh, nothing } from "/shared/js/view.mjs";
@@ -21,16 +22,18 @@ const PAGES = {
   shops: { label: "NPC shops", cols: [["item", "Item", (r) => html`<span class="icon-cell">${itemLink({ name: r.item })}</span>`], ["price", "Price", (r) => num(r.price)], ["shop", "Shop"], ["town", "Town"], ["map", "Map", null, false]], hint: "Search an item name to see where it is sold." },
   crafting: { label: "Crafting", cols: [["name", "Makes", (r) => itemLink({ name: r.name })], ["discipline", "Discipline"], ["kind", "Kind"], ["level", "Level", (r) => num(r.level)], ["ingredients", "Needs", ing, false], ["exp", "EXP", (r) => num(r.exp)], ["cost", "Cost", (r) => num(r.cost)]], hint: "Every item name opens its item page." },
 };
-const S = { page: "formulas", q: "", sort: null, dir: "asc", offset: 0, data: null, err: null, busy: false };
+const S = { page: "formulas", q: "", sort: null, dir: "asc", offset: 0, data: null, err: null, busy: false, t0: 0 };
 /** @type {any} */ let timer = 0;
 
 async function load() {
-  S.busy = true; draw();
+  S.busy = true; S.t0 = Date.now(); draw();
+  const tick = setInterval(() => { if (S.busy) paintProgress(); }, 250);   // the time left keeps moving while the hub answers
   const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(S.offset), dir: S.dir }); if (S.q) qs.set("q", S.q); if (S.sort) qs.set("sort", S.sort);
   try { S.data = await hub(`/api/wiki/${S.page}?${qs}`, { ttl: 0 }); S.err = null; $("#status").textContent = `${PAGES[S.page].label}: ${S.data.total} rows, sorted by ${S.data.sort} (${S.data.dir})`; }
   catch (e) { S.err = e; }
-  S.busy = false; draw();
+  clearInterval(tick); S.busy = false; draw();
 }
+function paintProgress() { const el = document.getElementById("wprog"); if (el) drawProgress(el, { status: "loading", fraction: 0.15, label: "Reading " + PAGES[S.page].label + " from the hub", startedAt: S.t0, error: "" }, Date.now(), load); }
 function head([key, label, , sortable = true]) {
   if (!sortable) return html`<th scope="col">${label}</th>`;
   const on = (S.sort || S.data?.sort) === key;
@@ -43,12 +46,13 @@ function draw() {
     ${tileView(P.label, html`
       <p class="small muted">${P.hint}</p>
       <label class="field"><span class="field__label">Search</span><input type="search" id="wq" value=${S.q} placeholder="Type to search" aria-label=${"Search " + P.label}></label>
-      ${S.err ? errorBanner({ message: "Could not load this page", error: S.err, onRetry: load }) : !d ? html`<p class="empty">Loading…</p>` : d.rows.length ? html`
+      <div id="wprog" class="ui-lazy-status" ?hidden=${!S.busy}></div>${S.err ? errorBanner({ message: "Could not load this page", error: S.err, onRetry: load }) : !d ? nothing : d.rows.length ? html`
         <div class="table-wrap"><table class="tbl"><thead><tr>${P.cols.map(head)}</tr></thead><tbody>${d.rows.map((r) => html`<tr>${P.cols.map((c) => html`<td>${c[2] ? c[2](r) : r[c[0]] ?? "—"}</td>`)}</tr>`)}</tbody></table></div>
         <p class="small">${S.offset + 1}–${S.offset + d.rows.length} of ${num(d.total)}
           <button type="button" class="btn btn--sm" data-step="-1" ?disabled=${S.offset === 0 || S.busy}>Previous</button>
           <button type="button" class="btn btn--sm" data-step="1" ?disabled=${S.offset + LIMIT >= d.total || S.busy}>Next</button></p>`
         : html`<p class="empty">Nothing matches "${S.q}". Clear the search to see every row.</p>`}`, { sub: S.busy ? "Loading…" : nothing })}`, $("#page"));
+  if (S.busy) paintProgress();
 }
 document.addEventListener("click", (e) => {
   const t = /** @type {any} */ (e.target);

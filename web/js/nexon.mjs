@@ -4,6 +4,8 @@ import { initShell, loading } from "/shared/js/shell.mjs";
 import { hub } from "/shared/js/hub.mjs";
 import { fmt } from "/shared/js/bento.mjs";
 import { html, draw as paint, sty } from "/shared/js/view.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
+import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 
 /** @param {string} s @returns {any} */
@@ -12,19 +14,20 @@ const TYPES = ["buff", "nerf", "new", "removed", "fix", "change"];
 const KINDS = ["skill", "item", "npc", "quest", "mob", "map"];
 const LINKS = { item: "/hub/#items", skill: "/hub/game.html#game-skills", npc: "/hub/game.html#npcs", quest: "/hub/game.html#quests", mob: "/hub/game.html#monsters", map: "/hub/game.html#maps" };
 const EMPTY = "Nothing saved yet. The extension reads nexon.com every 3 hours; open www.nexon.com/maplestory once to start it.";
-const S = { tab: "changes", type: "", kind: "", q: "", since: "", until: "", changes: null, posts: null, postKind: "news", postQ: "", post: null, dye: null, dyeQ: "", busy: "", err: "", gv: null };
+const S = { tab: "changes", type: "", kind: "", q: "", since: "", until: "", changes: null, posts: null, postKind: "news", postQ: "", post: null, dye: null, dyeQ: "", busy: "", err: "", t0: 0, gv: null };
 const say = (t) => { $("#status").textContent = t; };
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== "" && v != null).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
 const stateLine = (t) => html`<p class="muted small" role="status">${t}</p>`;
 
 async function load(what) {
-  S.busy = what; S.err = ""; draw();
+  S.busy = what; S.err = ""; S.t0 = Date.now(); draw();
+  const tick = setInterval(() => { if (S.busy) draw(); }, 500);   // the time left keeps moving while the hub answers
   try {
     if (what === "changes") S.changes = await hub("/api/nexon/changes?" + qs({ type: S.type, kind: S.kind, q: S.q, since: S.since, limit: 500 }), { ttl: 0 });
     else if (what === "posts") S.posts = await hub("/api/nexon/posts?" + qs({ kind: S.postKind, q: S.postQ, limit: 200 }), { ttl: 0 });
     else if (what === "dyeable") S.dye = await hub("/api/nexon/dyeable", { ttl: 0 });
   } catch (e) { S.err = /404/.test(e.message) ? "The hub does not have the Nexon routes yet: restart the hub. (" + e.message + ")" : e.message; }
-  S.busy = ""; draw();
+  clearInterval(tick); S.busy = ""; draw();
 }
 async function openPost(kind, id) {
   S.busy = "post"; S.err = ""; draw();
@@ -87,9 +90,10 @@ function draw() {
   const c = S.changes?.counts;
   paint(html`${versionView()}<div class="seg" role="tablist" aria-label="Nexon data">${TABS.map(([id, label]) => html`<button type="button" class="seg__btn" role="tab" data-tab=${id} aria-selected=${String(S.tab === id)}>${label}</button>`)}</div>
     ${c && S.tab === "changes" ? html`<p class="small muted">${TYPES.map((t) => `${t} ${fmt(c[t] || 0)}`).join(" · ")}</p>` : ""}
-    ${S.err ? html`<p class="small" role="alert">${S.err}</p>` : ""}
+    <div id="nx-prog" class="ui-lazy-status" ?hidden=${!S.busy}></div>${S.err ? errorBanner({ message: "Could not read the Nexon data", error: { message: S.err }, onRetry: () => load(S.busy || S.tab) }) : ""}
     ${tile(TABS.find((t) => t[0] === S.tab)[1], S.tab === "changes" ? changesView() : S.tab === "posts" ? postsView() : dyeView(), { sub: S.tab === "changes" ? "Buffs, nerfs and other changes read from patch notes, by date." : S.tab === "posts" ? "The post text the hub saved, as read from nexon.com." : "Items the dye post lists, matched to hub items by name." })}`, $("#page"));
   say(S.busy ? "Working: " + S.busy + "…" : S.err ? "Error" : "Ready");
+  const pg = document.getElementById("nx-prog"); if (pg && S.busy) drawProgress(pg, { status: "loading", fraction: 0.15, label: "Reading Nexon " + S.busy + " from the hub", startedAt: S.t0 || Date.now(), error: "" }, Date.now(), () => load(S.busy));
 }
 function bind() {
   const root = $("#page");

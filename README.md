@@ -27,6 +27,8 @@ Open source, and no credit is taken for any dataset. Only what the game client d
 
 ### How the hub is layered
 
+- **Start-up and loading.** Every wait shows what is read, the percent and the time left. Static game data (names, icons, lists) is kept in the shared cache with a version and refreshed in the background; prices, listings and your own data are never cached. A failed start shows an error banner with Retry. Every Wiki tab and the Maple Watch map list open with a progress line and an error banner with Retry.
+
 ![How the hub is layered](docs/diagrams/hub-layers.svg)
 ### How the data is linked
 ![Hub data model](docs/diagrams/data-model.svg)

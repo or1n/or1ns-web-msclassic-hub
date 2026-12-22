@@ -4,6 +4,11 @@ import { mesowatchOf } from "./lib/mesowatch-market.mjs";
 import { cols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { readBody } from "../../../shared/node/http.mjs";
+import { paged } from "../../../shared/node/paging.mjs";
+import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
+
+/** Fields /api/hub/items may return (declared once; ?fields= narrows to a subset). */
+export const HUB_ITEM_FIELDS = ["id", "name", "top", "group", "sub", "level", "job", "game_id", "meowdb_id", "icon_url", "usual", "lowest", "listings", "last_scanned", "npc_price", "nx_price", "has_card", "has_history"];
 // The central item database: one place that joins everything the hub knows about an item (the market item, its stats from every source,
 // its meowdb card, its listings, sales and history) and groups items the way the game does:
 //   Equip (clothing, weapons) · Use (potion, buff, scroll, throwing star ...) · Set-up · Etc · Cash (coupon, pet equip, store permit ...)
@@ -53,7 +58,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
   if (p === "/api/hub/items") {
     const q = url.searchParams;
     const top = q.get("top"), sub = q.get("sub"), text = (q.get("q") || "").toLowerCase().trim(), job = q.get("job"), minLv = Number(q.get("lvmin")) || 0, maxLv = Number(q.get("lvmax")) || 0;
-    const only = q.get("only"), sort = q.get("sort") || "name", dir = q.get("dir") === "desc" ? -1 : 1, limit = Math.min(Number(q.get("limit")) || 100, 500), offset = Number(q.get("offset")) || 0;
+    const only = q.get("only"), sort = q.get("sort") || "name", dir = q.get("dir") === "desc" ? -1 : 1;
     let rows = memo.get("hub-items-base", { ttl: 30000 }, () => {
     const stats = new Map();
     for (const s of db.prepare("SELECT name_key, stat, value FROM item_stats WHERE stat IN ('req_level','npc_price','npc_sell_back_per_unit','nx_price') ORDER BY source").all()) { const o = stats.get(s.name_key) || {}; if (s.value != null) o[s.stat] = s.value; stats.set(s.name_key, o); }
@@ -74,7 +79,8 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     if (only === "noprice") rows = rows.filter((r) => r.usual == null);
     if (only === "card") rows = rows.filter((r) => r.has_card);
     rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
-    return send(req, res, 200, { total: rows.length, offset, items: rows.slice(offset, offset + limit) });
+    const pg = paged(rows, url, { loopback: isHost(clientAddress(req)), declared: HUB_ITEM_FIELDS, defaultLimit: 100, maxLoopback: 5000, maxRemote: 100 });
+    return send(req, res, 200, { total: pg.total, offset: Number(q.get("offset")) || 0, items: pg.items, next_cursor: pg.next_cursor });
   }
 
   // What a (sub)category is missing, per kind of data, with the ids to fetch. Drives the per-category buttons on the Wiki.
