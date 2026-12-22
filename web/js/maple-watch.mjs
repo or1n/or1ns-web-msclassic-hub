@@ -143,12 +143,14 @@ const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note
 mountHotkeys($("hotkeysHost"), { profile: PROFILE_ID });
 const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
 initTabs({ onShow: (id) => { if (id === "overlay" || id === "sessions") loadMaps(); if (id === "alerts") hpmp.reload(); if (id === "sessions") sessions.load(); if (id === "design") layout.refresh(); } });
-settleLayout($("watch-grid"), { quietMs: 300, maxMs: 3000 });   // T15: nothing visible moves while the grid arranges itself
+settleLayout($("watch-grid"), { quietMs: 60 });   // T15: safety net only: reveals once the grid reported its first pack plus a short quiet time (the causes are reserved below)
 // M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buff watch and Overlay.
 // Area rectangles go in its `overlay` slot once the single shared reader config exists; until then it shows the picture only.
+// T15: the preview host gets its final shown/hidden state now, in the same task as the tabs (it used to appear ~400 ms later and push every card down 92 px); its space is reserved in css
+const FRAME_TABS = ["buffs", "overlay", "watch", "vitals", ""];
+const syncFrameHost = () => { $("frameHost").hidden = !FRAME_TABS.includes(location.hash.slice(1)); };
+syncFrameHost(); addEventListener("hashchange", syncFrameHost); document.querySelector(".tabs")?.addEventListener("click", () => setTimeout(syncFrameHost, 0));
 Promise.all([import("/hub/js/frame-preview.mjs"), import("/hub/js/br-core.mjs")]).then(([{ mountFramePreview }, core]) => {
   const host = $("frameHost"); const fp = mountFramePreview(host, { grab: () => (core.SRC() ? { source: core.SRC(), w: core.SW(), h: core.SH() } : null) });
-  const sync = () => { const h = location.hash.slice(1); host.hidden = !["buffs", "overlay", "watch", "vitals", ""].includes(h); };
-  sync(); addEventListener("hashchange", sync); document.querySelector(".tabs")?.addEventListener("click", () => setTimeout(sync, 0));
   addEventListener("pagehide", () => fp.stop());
 }).catch(() => { $("frameHost").hidden = true; });
