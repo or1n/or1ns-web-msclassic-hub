@@ -2,6 +2,29 @@
 // and Data (reference, data health, scanning, algorithms). The second row picks the table or page inside the tab.
 //   import { drawWikiNav } from "./wiki-nav.mjs";  drawWikiNav(document.querySelector(".hub-tabs"), "items", onPick);
 import { html, draw as render } from "/shared/js/view.mjs";
+import { startLoad } from "/shared/js/loader.mjs";
+
+// A link that leaves this page (Game, Data pages) is a full page load: warm it before the click (idle time and on hover/focus: the page and its module graph, so the
+// ~100 small module requests do not queue after the click) and show the loader the moment it is clicked, with what is being opened.
+const MODULE_OF = { "/hub/game.html": "/hub/js/game-page.mjs?v=1" };
+const warmed = new Set();
+function warm(href) {
+  const path = href.split("#")[0]; if (!path.startsWith("/hub/") || warmed.has(path) || path === location.pathname) return; warmed.add(path);
+  const add = (rel, url) => { const l = document.createElement("link"); l.rel = rel; l.href = url; document.head.append(l); };
+  add("prefetch", path); if (MODULE_OF[path]) add("modulepreload", MODULE_OF[path]);
+}
+function warmAll(nav, groups) {
+  const go = () => groups.forEach((g) => g.parts.forEach((p) => { if (p.href && p.id === g.parts[0].id) warm(p.href); }));
+  /** @type {any} */ (window).requestIdleCallback ? /** @type {any} */ (window).requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 1500);
+}
+/** @param {Event} e */
+function leaving(e) {
+  const a = /** @type {any} */ (e.target).closest?.("a[href]"); const me = /** @type {any} */ (e);
+  if (!a || me.defaultPrevented || me.button || me.ctrlKey || me.metaKey || me.shiftKey || a.target === "_blank") return;
+  const label = (a.textContent || "page").trim();
+  const load = startLoad({ label: "Opening " + label }); load.step(`Opening ${label}: loading the page (1 of 2)`, 0, 2, "Then it reads its first rows from the hub");
+  addEventListener("pageshow", () => load.done(), { once: true });   // back button (page restored from memory): never leave the loader up
+}
 const GROUPS = [
   { id: "items", label: "Items", icon: "▤", parts: [
     { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
@@ -35,6 +58,7 @@ export function drawWikiNav(nav, current, onPick) {
   render(g.parts.map((p) => here(p)
     ? html`<button type="button" class="seg__btn" data-part=${p.id} aria-pressed=${String(p.id === current)}>${p.label}</button>`
     : html`<a class=${"seg__btn" + (p.id === current ? " is-active" : "")} href=${hrefOf(p)} aria-current=${p.id === current ? "page" : "false"}>${p.label}</a>`), sub);
+  if (!nav.dataset.warm) { nav.dataset.warm = "1"; warmAll(nav, GROUPS); for (const el of [nav, sub]) { el.addEventListener("pointerover", (e) => { const a = /** @type {any} */ (e.target).closest?.("a[href]"); if (a) warm(a.getAttribute("href")); }); el.addEventListener("focusin", (e) => { const a = /** @type {any} */ (e.target).closest?.("a[href]"); if (a) warm(a.getAttribute("href")); }); el.addEventListener("click", leaving); } }
   nav.onclick = (e) => { const b = e.target.closest("[data-group]"); if (b) onPick?.(GROUPS.find((x) => x.id === b.dataset.group).parts[0].id); };
   sub.onclick = (e) => { const b = e.target.closest("[data-part]"); if (b) onPick?.(b.dataset.part); };
 }

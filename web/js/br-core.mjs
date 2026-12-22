@@ -7,7 +7,7 @@ import { pos, set_pos } from "./br-match.mjs";
 import { clearAlert, drawBuffs, openSet, voices } from "./br-ui.mjs";
 
 enableCollapse();
-initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".tile-surface" }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
+initShell({ appId: "buffs", arrange: [{ at: "#watch-grid", block: ".tile-surface", flatten: [".mw-flat"] }], defaultNav: "left", defaultShape: "soft", footer: { about: "Reads the buff icons in the top-right of your MapleStory window through screen sharing. Nothing is sent to the game." } });
 
 // old browser keys (msc.buffWatch.*) are copied once to the new names (msc.mwatch.*); the old ones stay, so nothing is lost
 try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("msc.buffWatch.")) { const n = "msc.mwatch." + k.slice(14); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k) || ""); } } } catch { /* storage blocked: the page runs without it */ }

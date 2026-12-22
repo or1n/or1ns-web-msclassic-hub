@@ -10,6 +10,8 @@ import { tableView } from "/shared/js/table-view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { mountPatchHistory } from "./patch-history.mjs";
 import { html, render, fresh, nothing } from "/shared/js/view.mjs";
+import { drawProgress } from "/shared/js/lazy-section.mjs";
+import { cached } from "/shared/js/data-cache.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
@@ -54,7 +56,7 @@ function detailView(d) {
 const PAGE = 300;   // rows per request: the table draws only what is in view, the rest is fetched while you scroll (C5, server paged)
 async function showTable(part) {
   const P = PARTS[part];
-  fresh(tileView(P.title, html`<label class="search-box"><input id="g-q" class="input" type="search" placeholder="Search ${P.title.toLowerCase()}" aria-label="Search ${P.title.toLowerCase()}" autocomplete="off"></label><div id="g-table"><p class="muted small">Loading…</p></div><div id="g-detail" class="stack"></div>`, { sub: P.sub, id: "part-" + part }), $("#page"));
+  fresh(tileView(P.title, html`<label class="search-box"><input id="g-q" class="input" type="search" placeholder="Search ${P.title.toLowerCase()}" aria-label="Search ${P.title.toLowerCase()}" autocomplete="off"></label><div id="g-table"></div><div id="g-detail" class="stack"></div>`, { sub: P.sub, id: "part-" + part }), $("#page"));
   /** @type {any[]} */ let rows = []; let total = 0, q = "", gen = 0, busy = false, done = false;
   const draw = () => render(tableView({ columns: P.cols, rows, total, sort: null, filters: false, empty: q ? "Nothing matches." : "Nothing in the client.", label: P.title,
     rowKey: (x) => (P.id ? P.id(x) : x.id), rowId: (x) => (P.id ? P.id(x) : x.id), onRange: ({ end }) => { if (end >= rows.length - 40) more(); } }), $("#g-table"));
@@ -63,12 +65,16 @@ async function showTable(part) {
     if (busy || done) return;
     busy = true; const mine = gen;
     try {
-      const r = await hub(`/api/game/${P.api}?limit=${PAGE}&offset=${rows.length}${q ? "&q=" + encodeURIComponent(q) : ""}`, { ttl: 600000 });
+      const url = `/api/game/${P.api}?limit=${PAGE}&offset=${rows.length}${q ? "&q=" + encodeURIComponent(q) : ""}`;
+      // the first page of a table is static game data: the saved copy draws at once and the hub is asked again in the background (stale-while-revalidate, versioned key)
+      const r = rows.length === 0 && !q ? await cached("game:" + P.api + ":first", () => hub(url, { ttl: 0 }), { version: "1", ttl: 3600e3 }) : await hub(url, { ttl: 600000 });
       if (mine !== gen) return;   // the search changed while this page was on its way
       total = r.total; rows = rows.concat(r.items); done = rows.length >= total || !r.items.length; status(); draw();
     } finally { busy = false; }
   }
   const restart = async () => { gen++; rows = []; total = 0; busy = false; done = false; await more(); };
+  const s0 = { status: /** @type {"loading"} */ ("loading"), fraction: 0.1, label: `Reading ${P.title.toLowerCase()} from the hub: the first ${PAGE} rows (1 of 1)`, startedAt: Date.now(), error: "" };
+  drawProgress($("#g-table"), s0, Date.now(), () => pick(part)); $("#status").textContent = `Reading ${P.title.toLowerCase()}…`;
   await restart();
   /** @type {any} */ let timer = 0; $("#g-q").addEventListener("input", (e) => { clearTimeout(timer); timer = setTimeout(() => { q = /** @type {any} */ (e.target).value.trim(); restart(); }, 250); });
   const open = async (id) => {
@@ -117,6 +123,8 @@ async function pick(part) {
 
 async function main() {
   /** @type {any} */ (window).__appLoading = true;
+  // start the first page of the table in parallel with the shell setup (it used to wait for it): same key and url as showTable uses
+  { const part = location.hash.slice(1) || "monsters", P = PARTS[part]; if (P) cached("game:" + P.api + ":first", () => hub(`/api/game/${P.api}?limit=${PAGE}&offset=0`, { ttl: 0 }), { version: "1", ttl: 3600e3 }).catch(() => {}); }
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: {
     about: "Monsters, NPCs, quests, skills, maps and scrolls as the game client holds them.",
     sources: [{ name: "MapleStory Classic client (Nexon, originally Wizet)", url: "/hub/game.html#credit", used: GAME_CREDIT }] } });

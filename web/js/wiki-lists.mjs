@@ -3,7 +3,8 @@ import { fmt, meso, ago, bindSort, nxPer1k } from "/shared/js/bento.mjs";
 import { html, nothing, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
-import { $, advice, empty, failed, get, icon, named } from "./wiki-items.mjs";
+import { readSteps } from "/shared/js/read-steps.mjs";
+import { $, advice, empty, failed, get, getStatic, icon, named, redrawView } from "./wiki-items.mjs";
 import { fillGapButtons, gapBar } from "./wiki-item.mjs";
 
 // ---------- buffs ----------
@@ -16,17 +17,18 @@ const BUFF_COLS = [
   { key: "buy", label: "Shops", cell: (r) => `${r.buy.filter((b) => b.active).length} open / ${r.buy.length}`, value: (r) => r.buy.length },
   { key: "drops", label: "Drops", cell: (r) => `${r.drops.filter((d) => d.active).length} Classic / ${r.drops.length}`, value: (r) => r.drops.length },
 ];
-export async function renderBuffs() {
-  const { buffs } = await get("/api/buffs");
+export async function renderBuffs({ progress } = /** @type {any} */ ({})) {
+  const [{ buffs }] = await readSteps([{ label: "buffs and their prices", run: () => get("/api/buffs") }], progress);
+  progress?.(0.95, "Drawing the buffs");
   // a buff nobody can buy or loot (GM and inkwell buffs, Cider with no known source) has no market price: it never counts as missing one
   const sold = (b) => !/\b(GM|inkwell)\b/i.test(b.name) && (b.buy.length > 0 || b.drops.length > 0 || b.price != null);
   fresh(tile("Buffs", html`${scanPanel("Buffs", buffs, buffs.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null, sold], ["Duration", (r) => r.duration_min != null]], { names: buffs.map((b) => b.name), no_price: buffs.filter((b) => !sold(b)).map((b) => b.name) })}${tableView({ columns: BUFF_COLS, rows: buffs })}`, { sub: "Inactive shops (not open in this release, COT2) and drops (MSEA, not seen in Classic) are kept and marked, ready for when they open." }), $("#view-buffs"));
 }
 
 // ---------- cash shop: crate runs with release dates, prices and every item with its rate ----------
-export async function renderCrates() {
+export async function renderCrates({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-crates");
-  let idx; try { idx = await get("/api/crate-index"); } catch (e) { fresh(tile("Cash shop", failed(e, "Could not read the cash shop", "Open the nexon.com/maplestory sale and rates pages with the Chrome extension to fill it.", renderCrates)), host); return; }
+  let idx; try { [idx] = await readSteps([{ label: "crates and their items", run: () => get("/api/crate-index") }], progress); } catch (e) { fresh(tile("Cash shop", failed(e, "Could not read the cash shop", "Open the nexon.com/maplestory sale and rates pages with the Chrome extension to fill it.", renderCrates)), host); return; }
   const day = (d) => { if (!d) return "—"; const x = new Date(d.replace("~", "")); return `${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} '${String(x.getUTCFullYear()).slice(2)}`; };
   const sc = { key: "start", dir: 1 }, si = { key: "released", dir: 1 };
   const ccols = [
@@ -45,9 +47,11 @@ export async function renderCrates() {
 
 // Market: the whole market per item type, every Cash Shop item with what the hub knows of it (worn, sold, volume, NX rate, forecast),
 // what one crate is worth, and which scrolls the sold equips show were used.
-export async function renderMarket() {
-  const host = $("#view-market"); fresh(tile("Market", empty("Reading the hub…")), host);
-  const [t, ci, su] = await Promise.all([get("/api/market-by-type"), get("/api/cash-insights"), get("/api/scroll-usage")].map((p) => p.catch(() => null)));
+export async function renderMarket({ progress } = /** @type {any} */ ({})) {
+  const host = $("#view-market");
+  // prices are never cached (always read fresh); the three reads run at once and the progress line counts them
+  const [t, ci, su] = await readSteps([{ label: "market by type", run: () => get("/api/market-by-type"), optional: true }, { label: "cash shop insights", run: () => get("/api/cash-insights"), optional: true }, { label: "scroll usage", run: () => get("/api/scroll-usage"), optional: true }], progress);
+  progress?.(0.95, "Drawing the market tables");
   const pctc = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v}%`);
   fresh(html`${tile("By item type", html`<div id="mk-types"></div>`, { sub: "Every listing and sale cozy.markets has seen, per type. Volume = sold × usual price; sell-through = sold ÷ listed." })}
     ${ci ? tile("Crates", html`<div id="mk-crates"></div>`, { sub: `What one crate is worth on average (drop rate × price now) against its NX price at ${nxPer1k(ci.nx_rate)}, the median of the items sold for NX.` }) : nothing}
@@ -88,9 +92,9 @@ export function scanPanel(title, rows, total, fields, missing = "") {
 }
 
 // ---------- crafting recipes ----------
-export async function renderCrafting() {
+export async function renderCrafting({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-crafting");
-  let d; try { d = await get("/api/crafting"); } catch (e) { fresh(tile("Crafting", failed(e, "Could not read the recipes", "Open meowdb.com/msclassic/crafting with every discipline expanded to fill it.", renderCrafting)), host); return; }
+  let d; try { [d] = await readSteps([{ label: "crafting recipes", run: () => getStatic("/api/crafting", () => redrawView("crafting")) }], progress); progress?.(0.95, `Drawing ${d.recipes.length} recipes`); } catch (e) { fresh(tile("Crafting", failed(e, "Could not read the recipes", "Open meowdb.com/msclassic/crafting with every discipline expanded to fill it.", renderCrafting)), host); return; }
   const st = { key: "level", dir: 1 }; let disc = "";
   const cols = [{ key: "name", label: "Recipe", cell: (r) => named(r) }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
     { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x, i) => html`${i ? html`<br>` : nothing}<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${x.name} ×${x.qty}</span>`), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => (r.cost != null ? meso(r.cost) : "—") }];
@@ -103,11 +107,12 @@ export async function renderCrafting() {
 }
 
 // ---------- NPC shops ----------
-export async function renderShops() {
+export async function renderShops({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-shops");
-  let d; try { d = await get("/api/npc-shops"); } catch (e) { fresh(tile("NPC shops", failed(e, "Could not read the shops", "Open meowdb.com/msclassic/npc-shops with the extension to fill it.", renderShops)), host); return; }
+  // the shops and the icon list are read at the same time (the icons are optional) and both are static data: the saved copy draws at once
+  let d, il; try { [d, il] = await readSteps([{ label: "NPC shops", run: () => getStatic("/api/npc-shops", () => redrawView("shops")) }, { label: "item icons", run: () => getStatic("/api/items?limit=20000&all=1&fields=name,icon_url", () => redrawView("shops")), optional: true }], progress); progress?.(0.95, "Drawing the shop lines"); } catch (e) { fresh(tile("NPC shops", failed(e, "Could not read the shops", "Open meowdb.com/msclassic/npc-shops with the extension to fill it.", renderShops)), host); return; }
   // the icon of each item: from the hub's item list by name (shop lines carry only the name)
-  const iconByName = {}; try { for (const it of (await get("/api/items?limit=20000&all=1&fields=name,icon_url")).items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url; } catch { /* icons are optional */ }
+  const iconByName = {}; for (const it of il?.items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url;
   const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, icon_url: iconByName[String(it.name).toLowerCase()] || null, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
   const st = { key: "item", dir: 1 };
   const cols = [{ key: "item", label: "Item", cell: (r) => named(r, r.item) }, { key: "price", label: "Price", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
@@ -129,8 +134,8 @@ export async function renderShops() {
 
 // ---------- reference pages ----------
 const REF_COLS = [{ key: "title", label: "Page", cell: (r) => html`<a href="#" data-ref=${`${r.site}/${r.slug}`}>${r.title || r.slug}</a>` }, { key: "site", label: "Site" }, { key: "chars", label: "Text", num: true, cell: (r) => fmt(r.chars) + " chars" }, { key: "sources", label: "Scripts / styles", num: true }, { key: "captured_at", label: "Captured", cell: (r) => ago(r.captured_at) }];
-export async function renderReference() {
-  const { pages } = await get("/api/reference");
+export async function renderReference({ progress } = /** @type {any} */ ({})) {
+  const [{ pages }] = await readSteps([{ label: "reference pages", run: () => get("/api/reference") }], progress);
   const host = $("#view-reference");
   fresh(html`${tile("Reference pages", tableView({ columns: REF_COLS, rows: pages }), { sub: "Pages captured from other sites with the Chrome extension: readable text, headings, and every script and stylesheet." })}<div id="ref-view"></div>`, host);
   if (host.dataset.bound) return; host.dataset.bound = "1";   // the view is drawn again each time it opens: one listener

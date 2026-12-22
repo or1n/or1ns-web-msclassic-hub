@@ -74,12 +74,12 @@ const quickReset = () => { if (run) act("/api/sessions/reset", {}, "Reset: EXP p
         <div class="ui-stat"><span class="ui-stat__label">EXP gained</span><span class="ui-stat__value" id="ssExp">${run ? ((run.exp || 0) + pendExp).toLocaleString() : "-"}</span></div>
         <div class="ui-stat"><span class="ui-stat__label">Drops</span><span class="ui-stat__value">${run ? (run.drops || []).reduce((n, d) => n + d.qty, 0) : "-"}</span></div>
       </div>
-      <h3>Sessions</h3>
-      ${rows.length ? html`<table class="data-table note"><thead><tr><th>Map</th><th>Time</th><th>EXP / hour</th><th>EXP</th><th>Drops</th></tr></thead>
-        <tbody>${rows.map((s) => html`<tr><td>${s.mapName || "?"}</td><td>${clock(s.seconds || 0)}</td><td>${(s.expPerHour || 0).toLocaleString()}</td><td>${(s.exp || 0).toLocaleString()}</td><td>${(s.drops || []).reduce((n, d) => n + d.qty, 0)}</td></tr>`)}</tbody></table>`
-        : html`<p class="note">No sessions yet. Press Start session when you begin training.</p>`}
-      <h3>Drops per map</h3>
-      ${dropsPerMap().length ? html`<table class="data-table note"><thead><tr><th>Map</th><th>Drops</th></tr></thead><tbody>${dropsPerMap().map(([m, n]) => html`<tr><td>${m}</td><td>${n}</td></tr>`)}</tbody></table>` : html`<p class="note">No drops recorded yet.</p>`}
+      <div class="ui-flow-grid ui-flow-grid--wide-first"><div class="ui-stack"><h3>Sessions</h3>
+      ${rows.length ? html`<div class="data-table data-table--fit"><table><thead><tr><th>Map</th><th class="num">Time</th><th class="num">EXP / hour</th><th class="num">EXP</th><th class="num">Drops</th></tr></thead>
+        <tbody>${rows.map((s) => html`<tr><td>${s.mapName || "?"}</td><td class="num">${clock(s.seconds || 0)}</td><td class="num">${(s.expPerHour || 0).toLocaleString()}</td><td class="num">${(s.exp || 0).toLocaleString()}</td><td class="num">${(s.drops || []).reduce((n, d) => n + d.qty, 0)}</td></tr>`)}</tbody></table></div>`
+        : html`<p class="empty-state">No sessions yet. Press Start session when you begin training.</p>`}</div>
+      <div class="ui-stack"><h3>Drops per map</h3>
+      ${dropsPerMap().length ? html`<div class="data-table data-table--fit"><table><thead><tr><th>Map</th><th class="num">Drops</th></tr></thead><tbody>${dropsPerMap().map(([m, n]) => html`<tr><td>${m}</td><td class="num">${n}</td></tr>`)}</tbody></table></div>` : html`<p class="empty-state">No drops recorded yet.</p>`}</div></div>
     </section>`, root);
   }
   // live numbers once a second (only the three counters are touched, not the whole view); the batch goes out at the same pace

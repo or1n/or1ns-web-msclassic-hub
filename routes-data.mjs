@@ -52,9 +52,12 @@ export const dataRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
   .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } })
   .add({ method: "GET", path: "/api/overlay", summary: "The saved overlay design.", handler: async (req, res, c) => c.send(req, res, 200, await json(join(c.DATA, "overlay.json"), { design: null })) })
-  .add({ method: "POST", path: "/api/overlay", summary: "Save the overlay design: { design: {...} }; MWatch uses it at once.", limit: 256 * 1024, body: jsonObj("design", "design (an object) required"), handler: async (req, res, c) => {
-    await writeFile(join(c.DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design: /** @type {any} */ (c.body).design }, null, 1));
-    broadcast("app", "design", /** @type {any} */ (c.body).design);
+  .add({ method: "POST", path: "/api/overlay", summary: "Save an overlay layout: { design } (buff alerts) and/or { hpmpDesign } (HP and MP alerts, same shape, saved apart); MWatch uses them at once.", limit: 256 * 1024, body: (/** @type {any} */ v) => (v && ((v.design && typeof v.design === "object") || (v.hpmpDesign && typeof v.hpmpDesign === "object")) ? { ok: true, value: v } : { ok: false, error: "design or hpmpDesign (an object) required" }), handler: async (req, res, c) => {
+    const body = /** @type {any} */ (c.body), old = /** @type {any} */ (await json(join(c.DATA, "overlay.json"), { design: null }));
+    const design = body.design || old.design || null, hpmpDesign = body.hpmpDesign || old.hpmpDesign || null;
+    await writeFile(join(c.DATA, "overlay.json"), JSON.stringify({ updated_at: new Date().toISOString(), design, hpmpDesign }, null, 1));
+    if (body.design) broadcast("app", "design", body.design);
+    if (body.hpmpDesign) broadcast("app", "hpmpdesign", body.hpmpDesign);
     c.send(req, res, 200, { ok: true });
   } })
   .add({ method: "POST", path: "/api/skills", summary: "File the skill catalog from meowdb: { skills: [...] } (up to 2000).", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.skills) && v.skills.length ? { ok: true, value: v } : { ok: false, error: "skills (a list) required" }), handler: async (req, res, c) => {

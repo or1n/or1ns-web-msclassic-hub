@@ -72,7 +72,7 @@ function ruleView(r) {
 }
 function renderRules() {
   const R = settings.rules;
-  draw(html`<section class="tile-surface" aria-label="Rules">
+  draw(html`<section class="tile-surface" data-bento-def="1" data-closed aria-label="Rules">
     <h2>Rules</h2>
     <p class="note">Each rule watches one number from the status bar. Below your limit it raises the alert (drawn by MWatch over the game, and here). Nothing is pressed unless you switch key presses on below.</p>
     ${R.list.length ? R.list.map(ruleView) : html`<p class="note">No rules yet. Add one: for example HP below 30 %.</p>`}
@@ -109,7 +109,7 @@ export function feedMapTitle(text) {
 const mapReader = createMapReader({ getFrame: () => fullFrame(), onChange: (m) => { if (!mapIndex) return; clock.push(m ? m.id : null, Date.now()); lastRead = m ? m.name : ""; renderMap(); } });
 function renderMap() {
   const secs = Object.entries(clock.seconds()).sort((a, b) => b[1] - a[1]).slice(0, 10), cur = clock.current;
-  draw(html`<section class="tile-surface" aria-label="Map">
+  draw(html`<section class="tile-surface" data-bento-def="1" data-closed aria-label="Map">
     <h2>Map</h2>
     <p class="note">The map's name is drawn by the game in the top-left of the minimap in the client's UI face, which is not in the game files, so it is read by letter shapes (tall, short, dropping, narrow, wide) and matched against the ${mapIndex?.length ?? "…"} game maps, which corrects it and keeps the time you spend on each map. The shape reader (formulas/map-title-reader.mjs) is built and tested on captures; feeding it from the shared screen is not wired yet, so the box below tests the correction.</p>
     <div class="mapnow">${cur != null ? mapNames.get(cur) : "No map yet"}</div>
@@ -128,9 +128,8 @@ setInterval(() => {
 }, 60_000);
 
 renderRules(); renderMap();
-$("tabMap").addEventListener("click", loadMaps);
 pagePrefetch().add("maple-watch:maps", () => loadMaps());   // collapsed: read in browser idle time after the first paint
-if (location.hash === "#map") loadMaps();
+if (["#map", "#vitals", "#overlay", "#alerts"].includes(location.hash)) loadMaps();
 
 // ---- tabs (M2), alert layout and the design frame (M1), sessions
 // M1: the design page inside the frame starts hidden until the shell script reveals it; embedded there is no shell script, so it stayed blank. Reveal it.
@@ -138,16 +137,21 @@ const frame = $("designFrame");
 frame.addEventListener("load", () => {
   try { const f = /** @type {HTMLElement | null} */ (/** @type {HTMLIFrameElement} */ (frame).contentDocument?.querySelector(".frame")); if (f) f.style.setProperty("visibility", "visible", "important"); } catch { /* other origin: nothing to do */ }
 });
-const layout = mountAlertLayout($("layoutHost"), { onSaved: () => { try { /** @type {HTMLIFrameElement} */ (frame).contentWindow?.location.reload(); } catch { /* not loaded yet */ } } });
-const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note });
+const reloadFrame = () => { try { /** @type {HTMLIFrameElement} */ (frame).contentWindow?.location.reload(); } catch { /* not loaded yet */ } };
+// two editors of the one saved design, each next to its alerts with its own live preview; the other one re-reads after a save so neither overwrites the other
+/** @type {ReturnType<typeof mountAlertLayout> | null} */
+let vLayout = null;
+const hpmp = mountHpMpAlerts($("alertsHost"), { profile: PROFILE_ID, onLog: note, onChange: () => vLayout?.refresh() });
+const layout = mountAlertLayout($("layoutHost"), { label: "Buff alert layout", onSaved: () => { reloadFrame(); vLayout?.reload(); } });
+vLayout = mountAlertLayout($("vitalsLayoutHost"), { title: "HP and MP alert layout", label: "HP and MP alert layout", field: "hpmpDesign", values: () => ({ buff: "Low HP", key: hpmp.config().hp.key || "F1" }), onSaved: () => { reloadFrame(); layout.reload(); } });
 mountHotkeys($("hotkeysHost"), { profile: PROFILE_ID });
 const sessions = mountSessions($("sessionsHost"), { profile: PROFILE_ID, currentMap: () => ({ id: clock.current, name: clock.current != null ? mapNames.get(clock.current) || "" : "" }) });
-initTabs({ onShow: (id) => { if (id === "overlay" || id === "sessions") loadMaps(); if (id === "alerts") hpmp.reload(); if (id === "sessions") sessions.load(); if (id === "design") layout.refresh(); } });
+initTabs({ onShow: (id) => { if (id === "vitals" || id === "sessions") loadMaps(); if (id === "vitals") { hpmp.reload(); vLayout.refresh(); } if (id === "sessions") sessions.load(); if (id === "buffs") layout.refresh(); } });
 settleLayout($("watch-grid"), { quietMs: 60 });   // T15: safety net only: reveals once the grid reported its first pack plus a short quiet time (the causes are reserved below)
 // M5 mount point: the 1 fps still of the game window (frame-preview.mjs) sits above the area editors on Buff watch and Overlay.
 // Area rectangles go in its `overlay` slot once the single shared reader config exists; until then it shows the picture only.
 // T15: the preview host gets its final shown/hidden state now, in the same task as the tabs (it used to appear ~400 ms later and push every card down 92 px); its space is reserved in css
-const FRAME_TABS = ["buffs", "overlay", "watch", "vitals", ""];
+const FRAME_TABS = ["buffs", "vitals", "watch", ""];
 const syncFrameHost = () => { $("frameHost").hidden = !FRAME_TABS.includes(location.hash.slice(1)); };
 syncFrameHost(); addEventListener("hashchange", syncFrameHost); document.querySelector(".tabs")?.addEventListener("click", () => setTimeout(syncFrameHost, 0));
 Promise.all([import("/hub/js/frame-preview.mjs"), import("/hub/js/br-core.mjs")]).then(([{ mountFramePreview }, core]) => {

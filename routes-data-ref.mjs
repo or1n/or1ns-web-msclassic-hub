@@ -10,6 +10,8 @@ import { ownIcons } from "./lib/own-icons.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
 import { json, loadScans, loadCards, referenceEntry } from "./routes-data-lib.mjs";
+import { statSync } from "node:fs";
+const mtimeOf = (f) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
 const JSON_TYPE = "application/json; charset=utf-8";
 
 /** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
@@ -37,7 +39,7 @@ export const dataGetRoutes = createRouteTable()
       const j = await json(join(DATA, "reference", "crafting.json"), null);
       if (!j) return send(req, res, 404, { error: "no crafting data yet" });
       const names = [...new Set(j.recipes.flatMap((r) => r.ingredients.map((i) => i.name)))];
-      const rows = names.map((n) => { const it = db.prepare("SELECT id, usual FROM items WHERE LOWER(name) = LOWER(?) ORDER BY (usual IS NOT NULL) DESC LIMIT 1").get(n); return { name: n, id: it?.id ?? null, usual: it?.usual ?? null }; });
+      const q = db.prepare("SELECT id, usual FROM items WHERE LOWER(name) = LOWER(?) ORDER BY (usual IS NOT NULL) DESC LIMIT 1"); const rows = names.map((n) => { const it = q.get(n); return { name: n, id: it?.id ?? null, usual: it?.usual ?? null }; });
       return send(req, res, 200, { ingredients: rows, priced: rows.filter((x) => x.usual != null).length, total: rows.length });
   } })
   .add({ method: "GET", path: "/api/coverage-of", summary: "What the hub holds, per kind of item and per source: icons, names, current prices (cozy.markets, meso.watch), listings, sales, long history (meowdb), and when each was last seen.", handler: async (req, res, c) => {
@@ -168,18 +170,25 @@ export const dataGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/crafting", summary: "Read /api/crafting", handler: async (req, res, c) => {
     const { send, DATA, db } = c;
-      const j = await json(join(DATA, "reference", "crafting.json"), null);
-      if (j) { const { cleanRecipe } = await import("./lib/crafting.mjs"); j.recipes = (j.recipes || []).map(cleanRecipe); }
-      if (j && db) {
-        const memo = new Map(), look = (n) => { if (memo.has(n)) return memo.get(n); const f = findItem(db, n); const r = f ? db.prepare("SELECT id, icon_url, usual FROM items WHERE id = ?").get(f.id) : null; const v = r ? { id: r.id, icon_url: r.icon_url, usual: r.usual } : null; memo.set(n, v); return v; };
-        for (const r of j.recipes || []) { const o = look(r.name); if (o) { r.item_id = o.id; r.icon_url = o.icon_url; r.usual = o.usual; } for (const g of r.ingredients || []) { const i = look(g.name); if (i) { g.item_id = i.id; g.icon_url = i.icon_url; g.usual = i.usual; } } }
-      }
-      return send(req, res, j ? 200 : 404, j || { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded" });
+      // one build per file change (the recipes, their ingredients and prices are looked up once, not per request); 20 s at most so a price shows soon
+      const file = join(DATA, "reference", "crafting.json");
+      const e = await hubMemo.getAsync("crafting:" + DATA, { ttl: 20000, version: () => mtimeOf(file) }, async () => {
+        const j = await json(file, null);
+        if (!j) return { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded", __404: true };
+        const { cleanRecipe } = await import("./lib/crafting.mjs"); j.recipes = (j.recipes || []).map(cleanRecipe);
+        if (db) {
+          const memo = new Map(), look = (n) => { if (memo.has(n)) return memo.get(n); const f = findItem(db, n); const r = f ? db.prepare("SELECT id, icon_url, usual FROM items WHERE id = ?").get(f.id) : null; const v = r ? { id: r.id, icon_url: r.icon_url, usual: r.usual } : null; memo.set(n, v); return v; };
+          for (const r of j.recipes || []) { const o = look(r.name); if (o) { r.item_id = o.id; r.icon_url = o.icon_url; r.usual = o.usual; } for (const g of r.ingredients || []) { const i = look(g.name); if (i) { g.item_id = i.id; g.icon_url = i.icon_url; g.usual = i.usual; } } }
+        }
+        return j;
+      });
+      return send(req, res, e.value.__404 ? 404 : 200, e.text, JSON_TYPE, e.pre);
   } })
   .add({ method: "GET", path: "/api/npc-shops", summary: "Read /api/npc-shops", handler: async (req, res, c) => {
     const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "npc-shops.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs" });
+      const file = join(DATA, "reference", "npc-shops.json");
+      const e = await hubMemo.getAsync("npc-shops:" + DATA, { ttl: 600000, version: () => mtimeOf(file) }, async () => (await json(file, null)) || { ...{ error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs" }, __404: true });
+      return send(req, res, e.value.__404 ? 404 : 200, e.text, JSON_TYPE, e.pre);
   } })
   .add({ method: "GET", path: "/api/buffs", summary: "Read /api/buffs", handler: async (req, res, c) => {
     const { send, DATA, db } = c;

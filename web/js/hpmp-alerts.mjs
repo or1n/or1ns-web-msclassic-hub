@@ -10,8 +10,8 @@ const clear = (buff) => fetch("/api/overlay/alert", { method: "POST", headers: {
 const raise = (buff, c) => fetch("/api/overlay/alert", { method: "POST", headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ text: c.text, buff, icon: c.icon ? new URL(c.icon, location.href).href : "", key: c.key, hold: true }) }).catch(() => {});
 
-/** @param {HTMLElement} root @param {{ profile: string, onLog?: (t: string) => void }} o */
-export function mountHpMpAlerts(root, { profile, onLog }) {
+/** @param {HTMLElement} root @param {{ profile: string, onLog?: (t: string) => void, onChange?: () => void }} o */
+export function mountHpMpAlerts(root, { profile, onLog, onChange }) {
   let cfg = { hp: { on: false, below: 30, itemId: 0, icon: "", key: "", text: "Low HP" }, mp: { on: false, below: 20, itemId: 0, icon: "", key: "", text: "Low MP" } };
   let status = { text: "Loading…", state: "saving" };
   const picks = { hp: { q: "", items: [], err: "" }, mp: { q: "", items: [], err: "" } };
@@ -56,7 +56,7 @@ export function mountHpMpAlerts(root, { profile, onLog }) {
       <label class="opt"><input type="checkbox" .checked=${c.on} @change=${(e) => change(k, { on: sh(e).checked })}> Alert when ${NAMES[k]} is low</label>
       <label class="field">Alert below <span class="ui-range"><input type="range" min="1" max="99" step="1" .value=${String(c.below)} aria-label=${NAMES[k] + " threshold percent"}
         @input=${(e) => change(k, { below: Number(sh(e).value) })}><output>${c.below} %</output></span></label>
-      <div class="ui-auto-grid">
+      <div class="ui-auto-grid ui-auto-grid--narrow">
         <label class="field">Text <input class="input" .value=${c.text} maxlength="40" @input=${(e) => change(k, { text: sh(e).value })}></label>
         <label class="field">Key to press <input class="input ui-keycap" readonly .value=${c.key === " " ? "Space" : c.key} placeholder="click, press key" aria-label=${NAMES[k] + " key"}
           title="Click, then press the key you use for the potion. Backspace or Esc clears it." @keydown=${(e) => setKey(k, e)}></label>
@@ -71,12 +71,13 @@ export function mountHpMpAlerts(root, { profile, onLog }) {
     </section>`;
   };
   function view() {
-    draw(html`<section class="tile-surface ui-stack" aria-label="HP and MP alerts">
+    draw(html`<section class="tile-surface ui-stack" data-bento-def="1" aria-label="HP and MP alerts">
       <h2>HP and MP alerts</h2>
       <p class="note">The alert shows when the bar drops below your limit and goes away at once when it is above it again. The page checks about ten times a second. Changes are saved by themselves.</p>
       <span class="ui-savestate" role="status" data-state=${status.state}>${status.text}</span>
-      <div class="ui-auto-grid">${editor("hp")}${editor("mp")}</div>
+      <div class="ui-auto-grid ui-auto-grid--wide">${editor("hp")}${editor("mp")}</div>
     </section>`, root);
+    onChange?.();
   }
   /** One reading of the status bar (about every 100 ms): the same step as the buff alerts. */
   function onReading(r, now = Date.now()) {
@@ -88,5 +89,5 @@ export function mountHpMpAlerts(root, { profile, onLog }) {
     }
   }
   view(); load();
-  return { onReading, state: () => ({ hp: live.hp.on, mp: live.mp.on }), reload: load };
+  return { onReading, state: () => ({ hp: live.hp.on, mp: live.mp.on }), reload: load, config: () => cfg };
 }

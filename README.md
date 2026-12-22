@@ -106,7 +106,7 @@ The page captures the MapleStory window once and reads everything from that capt
 
 ![Maple Watch overview](docs/diagrams/maple-watch.svg)
 
-- **Tabs:** Buff watch (areas), Overlay (HP, MP, EXP areas and the map), Alerts (buff, HP and MP alerts), Sessions, Visual design (alert layout: icon and key scale together, placed top, bottom, left, right or overlapping, with a chosen order).
+- **Tabs:** Buffs (the buff reader, plus the buff alert layout: icon and key scale together, placed top, bottom, left, right or overlapping, with a chosen order, and the alert look: text, effects, parts, animation), Vitals (HP, MP and EXP areas, the HP and MP alerts with their own saved layout, rules, shortcuts and the map, in the same two-column grid as Buffs) and Sessions. Old links (#watch, #overlay, #alerts, #rules, #map, #design) still open the right tab. The buff layout and the HP/MP layout are saved apart (`design` and `hpmpDesign` in `/api/overlay`), made with the same editor (`web/js/alert-layout.mjs`); MWatch draws each with the same renderer.
 - **HP and MP alerts:** a threshold in percent, an icon chosen from every use item that restores HP or MP, and the key to press. The alert shows below the threshold and goes away on the first reading above it, like a re-cast buff (one shared detector, `formulas/watch-threshold.mjs`).
 - **Training sessions:** map, time, EXP per hour and drops. Quick reset (Ctrl+Shift+R) and pause or resume (Ctrl+Shift+P, for AFK or repotting) work in the page and in MWatch. Meso tracking is a later step (roadmap M9).
 - **Rules:** screen capture only, nothing injected, no game memory read; styling from `shared/design`.

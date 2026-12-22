@@ -11,6 +11,7 @@ import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
 import { startLoad } from "/shared/js/loader.mjs";
+import { cached } from "/shared/js/data-cache.mjs";
 import { fillGapButtons, gapBar, openItem } from "./wiki-item.mjs";
 import { renderBuffs, renderCrafting, renderCrates, renderMarket, renderReference, renderShops } from "./wiki-lists.mjs";
 import { renderHealth, renderSkills, renderUnavailable } from "./wiki-health.mjs";
@@ -18,7 +19,13 @@ import { renderHealth, renderSkills, renderUnavailable } from "./wiki-health.mjs
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
 export const $ = (s, r = document) => r.querySelector(s);
 export const HUB = "";   // the Wiki is served by the hub itself
-export const get = async (path) => { const r = await fetch(path, { cache: "no-store" }); if (!r.ok) { const rid = r.headers.get("X-Request-Id") || ""; throw Object.assign(new Error(`${path}: HTTP ${r.status}${rid ? ` (ref ${rid.slice(0, 8)})` : ""}`), { requestId: rid }); } return r.json(); };
+export const get = async (path, cache = /** @type {RequestCache} */ ("no-store")) => { const r = await fetch(path, { cache }); if (!r.ok) { const rid = r.headers.get("X-Request-Id") || ""; throw Object.assign(new Error(`${path}: HTTP ${r.status}${rid ? ` (ref ${rid.slice(0, 8)})` : ""}`), { requestId: rid }); } return r.json(); };
+/** STATIC game data (recipes, shops, icon list): the saved copy draws at once, the hub is asked again in the background (stale-while-revalidate, versioned key); the view redraws only when the new copy differs. Never for prices, listings or anything the user changes. */
+const seen = new Map();
+export function getStatic(path, redraw) {
+  return cached("wiki:" + path, () => get(path, "default"), { version: "1", ttl: 60000, onFresh: (d) => { const j = JSON.stringify(d); if (j !== seen.get(path)) { seen.set(path, j); redraw?.(); } } })
+    .then((d) => { if (!seen.has(path)) seen.set(path, JSON.stringify(d)); return d; });
+}
 export const status = (t) => { $("#status").textContent = t; };
 export const icon = (i, cls = "") => itemIcon(i, { size: 32, cls });
 export const named = (r, name = r.name) => html`<span class="icon-cell">${icon(r)}<b>${name}</b></span>`;
@@ -40,18 +47,19 @@ const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"],
 function renderItems() {
   const host = $("#view-items");
   const tree = S.tree.tops.map((t) => html`<button class=${`cat-top${S.top === t.name && !S.sub ? " is-on" : ""}`} data-top=${t.name} aria-expanded=${String(S.open.has(t.name))}><span class=${`cat-chev${S.open.has(t.name) ? " is-open" : ""}`} aria-hidden="true"></span>${t.name}<span class="cat-count">${fmt(t.count)}</span></button>${S.open.has(t.name) ? t.subs.map((s) => html`<button class=${`cat-sub${S.sub === s.name && S.top === t.name ? " is-on" : ""}`} data-top=${t.name} data-sub=${s.name ?? ""}>${s.name || "(not sorted yet)"}<span class="cat-count">${fmt(s.count)}</span></button>`) : nothing}`);
-  fresh(html`<div class="hub-grid">
-    ${tile("Categories", html`<div class="cat-tree" id="tree">${tree}</div>`, { sub: `${fmt(S.tree.total)} items` })}
+  // ONE section (one header) for the whole Items tab: the categories and the list with its filters are its two columns
+  fresh(tile(`Items · ${S.top || "All"}${S.sub ? " · " + S.sub : ""}`, html`<div class="hub-grid">
+    <div class="cat-col"><h3 class="small muted">Categories</h3><div class="cat-tree" id="tree">${tree}</div></div>
     <div class="detail">
-      ${tile(`${S.top || "All"}${S.sub ? " · " + S.sub : ""}`, html`<div class="filters">
+      <div class="filters">
         <label class="field"><span class="field__label">Search</span><input id="f-q" type="search" placeholder="name…" .value=${live(S.q)}></label>
         <label class="field"><span class="field__label">Class</span><select id="f-job"><option value="">Any</option><option ?selected=${S.job === "Thief"}>Thief</option><option ?selected=${S.job === "Any"}>Any</option></select></label>
         <label class="field"><span class="field__label">Level from</span><input id="f-lv1" type="number" min="0" max="250" .value=${live(S.lvmin)} placeholder="any"></label>
         <label class="field"><span class="field__label">to</span><input id="f-lv2" type="number" min="0" max="250" .value=${live(S.lvmax)} placeholder="any"></label>
         <label class="field"><span class="field__label">Show</span><select id="f-only">${ONLY.map(([v, l]) => html`<option value=${v} ?selected=${S.only === v}>${l}</option>`)}</select></label>
-      </div><div id="items-table"></div><div class="more-row" id="more"></div>`, { sub: html`<span id="items-match">${fmt(S.total)} items match</span>` })}
+      </div><div id="items-table"></div><div class="more-row" id="more"></div>
       <div id="item-detail"></div>
-    </div></div>`, host);
+    </div></div>`, { sub: html`<span id="items-match">${fmt(S.total)} items match</span> · ${fmt(S.tree.total)} items in all` }), host);
   drawTable(); enhanceInputs(host);
   $("#tree").addEventListener("click", async (e) => { const t = /** @type {any} */ (e.target).closest("[data-top]"); if (!t) return; const top = t.dataset.top; if (t.dataset.sub !== undefined) { S.top = top; S.sub = t.dataset.sub || null; } else if (S.top === top && !S.sub) { S.open.has(top) ? S.open.delete(top) : S.open.add(top); renderItems(); return; } else { S.top = top; S.sub = null; S.open.add(top); } await loadItems(); renderItems(); });
   const apply = async () => { S.q = $("#f-q").value; S.job = $("#f-job").value; S.lvmin = $("#f-lv1").value; S.lvmax = $("#f-lv2").value; S.only = $("#f-only").value; await loadItems(); drawTable(); $("#items-match").textContent = `${fmt(S.total)} items match`; };
@@ -114,14 +122,19 @@ export function drawTable() {
 
 // ---------- plumbing ----------
 const VIEWS = { skills: renderSkills, buffs: renderBuffs, crates: renderCrates, market: renderMarket, crafting: renderCrafting, shops: renderShops, reference: renderReference, health: renderHealth, unavailable: renderUnavailable };
-/** Opens a tab: a progress line (what, percent, time left) until the view draws itself, the error with Try again when its reads fail (never a blank tab). */
-function runView(v) {
+/** Opens a tab. Until the view has drawn: a progress line with what is read, "n of N", the percent and the time left (real counts from readSteps, not a timer); the error with Try again when a read fails.
+ *  A tab that already shows content is not blanked: it is redrawn in place. The view gets { progress } and reports its own reads. */
+export function runView(v) {
   const fn = VIEWS[v], host = $("#view-" + v); if (!fn || !host) return;
-  const t0 = Date.now(); let done = false;
-  const line = () => { if (!done && host.children.length <= 1 && (host.firstElementChild?.classList.contains("ui-progress") || !host.firstElementChild)) drawProgress(host, { status: "loading", fraction: 0.1, label: "Reading " + v + " from the hub", startedAt: t0, error: "" }, Date.now(), () => runView(v)); };
+  const s = { status: /** @type {"loading" | "error"} */ ("loading"), fraction: 0.03, label: "Asking the hub for " + v + "…", startedAt: Date.now(), error: "" };
+  let done = false;
+  const blank = () => host.children.length <= 1 && (host.firstElementChild?.classList.contains("ui-progress") || !host.firstElementChild);
+  const line = () => { if (!done && blank()) drawProgress(host, s, Date.now(), () => runView(v)); };
+  const progress = (f, label) => { s.fraction = Math.max(s.fraction, Math.min(0.98, f)); if (label) s.label = label; line(); };
   line(); const tick = setInterval(line, 250);
-  Promise.resolve().then(fn).catch((e) => draw(failed(e, "Could not read " + v, "Start the hub, then try again.", () => runView(v)), host)).finally(() => { done = true; clearInterval(tick); });
+  Promise.resolve().then(() => fn({ progress })).catch((e) => draw(failed(e, "Could not read " + v, "Start the hub, then try again.", () => runView(v)), host)).finally(() => { done = true; clearInterval(tick); });
 }
+export const redrawView = (v) => { if (document.querySelector("#view-" + v + ".is-active")) runView(v); };
 export function switchView(v) {
   drawWikiNav(document.querySelector(".hub-tabs"), v, switchView);
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));

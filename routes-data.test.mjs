@@ -7,7 +7,7 @@ import { dataGetRoutes } from "./routes-data.mjs";
 
 const call = (DATA, path) => new Promise((resolve) => {
   const req = { method: "GET", url: path, headers: {} };
-  const send = (_q, _r, status, body) => resolve({ status, body });
+  const send = (_q, _r, status, body) => resolve({ status, body: typeof body === "string" ? JSON.parse(body) : body });
   dataGetRoutes.dispatch(req, {}, path, { send, DATA, db: null }).then((h) => { if (!h) resolve({ status: 404, unrouted: true }); });
 });
 

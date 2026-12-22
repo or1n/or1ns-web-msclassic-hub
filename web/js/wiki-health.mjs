@@ -6,17 +6,18 @@ import { html, nothing, live, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
-import { $, HUB, empty, get, icon, named } from "./wiki-items.mjs";
+import { readSteps } from "/shared/js/read-steps.mjs";
+import { $, HUB, empty, get, getStatic, icon, named, redrawView } from "./wiki-items.mjs";
 import { scanPanel } from "./wiki-lists.mjs";
 
 // ---------- data health ----------
 const HEALTH_COLS = [{ key: "name", label: "Category" }, { key: "count", label: "Items", num: true }, { key: "fix", label: "Fix", cell: (r) => html`<button class="btn btn--sm" data-fix-prices=${r.name} type="button">Prices</button>` }];
 // Items that are in the game files but cannot be got: the apps hide them, the database and this Wiki keep them. You can overrule the rule per item.
 const UN = { category: "", sub: "", q: "", only: "" };
-export async function renderUnavailable() {
+export async function renderUnavailable({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-unavailable");
   const qs = new URLSearchParams({ limit: "2000" }); for (const [k, v] of Object.entries(UN)) if (v) qs.set(k, v);
-  let d; try { d = await get("/api/unavailable?" + qs); } catch (e) { fresh(empty("The hub did not answer: " + e.message), host); return; }
+  let d; try { [d] = await readSteps([{ label: "unavailable items", run: () => get("/api/unavailable?" + qs) }], progress); } catch (e) { fresh(empty("The hub did not answer: " + e.message), host); return; }
   const cats = [...new Set(d.summary.map((x) => x.category))], total = d.summary.reduce((a, x) => a + x.count, 0), hidden = d.summary.reduce((a, x) => a + x.hidden, 0);
   const subs = d.summary.filter((x) => x.category === UN.category && x.sub);
   const chip = (label, on, kind, v) => html`<button type="button" class="chip-toggle btn--sm" aria-pressed=${String(on)} data-un-kind=${kind} data-un-v=${v}>${label}</button>`;
@@ -73,11 +74,12 @@ async function drawBackup(host) {
   paint();
 }
 
-export async function renderHealth() {
+export async function renderHealth({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-health");
-  const counts = await Promise.all(["", "priced", "icon", "noicon", "card"].map((o) => get("/api/hub/items?limit=1&only=" + o)));
-  const [n, priced, icons, noicons, cards] = counts.map((x) => x.total);
-  const tree = await get("/api/hub/tree");
+  // the five counts and the category tree are independent: one round of parallel reads, not six in a row
+  const got = await readSteps([...["", "priced", "icon", "noicon", "card"].map((o) => ({ label: "count " + (o || "all"), run: () => get("/api/hub/items?limit=1&only=" + o) })), { label: "category tree", run: () => get("/api/hub/tree") }], progress);
+  const [n, priced, icons, noicons, cards] = got.slice(0, 5).map((x) => x.total);
+  const tree = got[5];
   const rows = tree.tops.map((t) => ({ name: t.name, count: t.count }));
   fresh(tile("Data health", html`<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => html`<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`)}</div>
     <div class="cluster"><button class="btn btn--sm" id="h-ing" type="button" title="The extension reads the market price of every crafting ingredient on cozy.markets, so the Sin Builder can tell craft from buy">Get crafting ingredient prices</button><button class="btn btn--sm" id="h-ext" type="button" title="The Chrome extension opens the items without a price on cozy.markets and reads them">Get missing prices with the extension</button><span class="small muted" id="h-msg" role="status"></span></div>
@@ -101,9 +103,9 @@ const SKILL_COLS = [
   { key: "duration", label: "Duration", cell: (r) => r.duration || "—" },
   { key: "description", label: "What it does", cell: (r) => r.description || "—" },
 ];
-export async function renderSkills() {
+export async function renderSkills({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-skills");
-  let d; try { d = await get("/api/skills"); } catch { fresh(tile("Skills", empty("The skill catalog is not in the hub yet.")), host); return; }
+  let d; try { [d] = await readSteps([{ label: "skills", run: () => getStatic("/api/skills", () => redrawView("skills")) }], progress); } catch { fresh(tile("Skills", empty("The skill catalog is not in the hub yet.")), host); return; }
   const skills = d.skills || [];
   if (!skills.length) { fresh(tile("Skills", empty("No skills saved yet.")), host); return; }
   const jobs = ["", ...new Set(skills.map((s) => s.job).filter(Boolean))];

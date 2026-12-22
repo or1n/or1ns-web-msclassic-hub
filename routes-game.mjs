@@ -8,6 +8,7 @@
 //   /api/game/health                    rows pointing at missing items, items without a game id
 // Icons: /data/icons/game/<game id>.png (served by the hub's /data/ route).
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { memo as hubMemo } from "./lib/memo.mjs";
 import { join } from "node:path";
 import * as D from "./lib/game-dto.mjs";
 import { gameMeta, gameCols } from "./lib/game-import.mjs";
@@ -108,17 +109,23 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
     return r ? send(req, res, 200, { ...D.gameItemDetailDto(r), hub_id: hubIdOf(db, r.game_id) }) : send(req, res, 404, { error: "no such game item" });
   }
   if (rest === "showcase") {
-    const nameless = db.prepare(`SELECT ${gameCols(db, "game_items")} FROM game_items WHERE name = '' ORDER BY kind, game_id`).all().map((r) => ({ ...D.gameItemDto(r), hub_id: hubIdOf(db, r.game_id) }));
+    // built once per game import / sprite file change (the page asked for it on every visit: ~100 ms of queries and a file parse)
     const file = join(DATA, "game", "sprites.json");
-    let sprites = { available: false, items: [] };
-    if (existsSync(file)) {
-      try {
-        const j = JSON.parse(readFileSync(file, "utf8"));
-        const list = Array.isArray(j) ? j : Array.isArray(j?.sprites) ? j.sprites : Array.isArray(j?.items) ? j.items : Object.entries(j || {}).map(([k, v]) => (v && typeof v === "object" ? { id: k, ...v } : { id: k, value: v }));
-        sprites = { available: true, total: list.length, updated: statSync(file).mtime.toISOString(), items: list.slice(0, 2000).map(D.spriteDto) };
-      } catch (e) { sprites = { available: false, error: "sprites.json could not be read: " + e.message, items: [] }; }
-    }
-    return send(req, res, 200, { nameless, sprites });
+    const stamp = () => { let m = 0; try { m = statSync(file).mtimeMs; } catch { /* no sprites file */ } return m + ":" + (db.prepare("SELECT COUNT(*) AS n, MAX(game_id) AS g FROM game_items WHERE name = ''").get().n); };
+    const e = hubMemo.get("game-showcase:" + DATA, { ttl: 300000, version: stamp }, () => {
+      const hubIds = new Map(db.prepare("SELECT game_id, MIN(id) AS id FROM items WHERE game_id IS NOT NULL GROUP BY game_id").all().map((r) => [r.game_id, r.id]));
+      const nameless = db.prepare(`SELECT ${gameCols(db, "game_items")} FROM game_items WHERE name = '' ORDER BY kind, game_id`).all().map((r) => ({ ...D.gameItemDto(r), hub_id: hubIds.get(r.game_id) ?? null }));
+      let sprites = { available: false, items: [] };
+      if (existsSync(file)) {
+        try {
+          const j = JSON.parse(readFileSync(file, "utf8"));
+          const list = Array.isArray(j) ? j : Array.isArray(j?.sprites) ? j.sprites : Array.isArray(j?.items) ? j.items : Object.entries(j || {}).map(([k, v]) => (v && typeof v === "object" ? { id: k, ...v } : { id: k, value: v }));
+          sprites = { available: true, total: list.length, updated: statSync(file).mtime.toISOString(), items: list.slice(0, 2000).map(D.spriteDto) };
+        } catch (err) { sprites = { available: false, error: "sprites.json could not be read: " + err.message, items: [] }; }
+      }
+      return { nameless, sprites };
+    });
+    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   }
   m = /^(mobs|npcs|quests|skills|maps|scrolls)(?:\/(\d+))?$/.exec(rest);
   if (m) {

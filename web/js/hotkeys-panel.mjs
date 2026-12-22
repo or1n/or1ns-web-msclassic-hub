@@ -50,7 +50,7 @@ export function mountHotkeys(root, { profile }) {
   };
   function view() {
     const clash = clashes(draft).flat();
-    draw(html`<section class="tile-surface ui-stack" aria-label="Shortcuts">
+    draw(html`<section class="tile-surface ui-stack" data-bento-def="1" data-closed aria-label="Shortcuts">
       <h2>Shortcuts</h2>
       <p class="note">Click a box, then press the key or combination you want. Esc or Backspace puts the default back. The page and MWatch both use these.</p>
       <div class="ui-auto-grid">${ACTIONS.map((a) => html`<div class="field">

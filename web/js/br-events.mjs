@@ -285,21 +285,18 @@ function endShare() {
 $("stop").addEventListener("click", endShare);
 shareBus.ask.share = () => $("share").click(); shareBus.ask.stop = endShare;
 
-// ---- tabs: Alert design opens inside this page, so the screen share keeps running ----
-const TABS = ["watch", "vitals", "rules", "map", "design"];
+// ---- tabs: Buffs shows the four buff cards; Vitals and Sessions are drawn by watch-tabs.mjs. The alert design page (text, effects, parts, animation) sits in a
+// collapsed section of Buffs and loads only when it is opened, so the screen share keeps running and the first paint stays light ----
+const TABS = ["watch", "vitals", "map"];
 const BUFF_CARDS = ["cScreen", "cPreset", "cAdd", "cBuffs"];
 function showTab(which) {
-  const fr = $("designFrame");
   for (const id of BUFF_CARDS) $(id).hidden = which !== "watch";
-  for (const w of ["vitals", "rules", "map"]) $(w + "Host").hidden = which !== w;
-  if (which === "design" && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: !fr.hidden }, location.origin); fr.src = "/hub/overlay.html?embed=1"; }
-  fr.hidden = which !== "design";
-  document.querySelector("main").style.width = which === "design" ? "100%" : "";
   for (const w of TABS) { const a = $("tab" + w[0].toUpperCase() + w.slice(1)); a.setAttribute("aria-selected", String(w === which)); if (w === which) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
-  try { fr.contentWindow?.postMessage({ designVisible: which === "design" }, location.origin); } catch {}
 }
 for (const w of TABS) $("tab" + w[0].toUpperCase() + w.slice(1)).addEventListener("click", (e) => { e.preventDefault(); history.replaceState(null, "", "#" + w); showTab(w); });
-addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.frameHeight) $("designFrame").style.height = e.data.frameHeight + "px"; });
+{ const fr = $("designFrame"), det = $("designDet");
+  det.addEventListener("toggle", () => { if (det.open && !fr.src) { fr.onload = () => fr.contentWindow?.postMessage({ designVisible: true }, location.origin); fr.src = "/hub/overlay.html?embed=1"; } fr.contentWindow?.postMessage({ designVisible: det.open }, location.origin); });
+  addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.frameHeight) fr.style.height = e.data.frameHeight + "px"; }); }
 { const w = location.hash.slice(1); if (TABS.includes(w) && w !== "watch") showTab(w); }
 
 drawAll();

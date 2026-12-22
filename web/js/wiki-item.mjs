@@ -8,6 +8,7 @@ import { tileView as tile } from "/shared/js/parts.mjs";
 import { listingInfoView } from "/shared/js/listing-info.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
 import { loadInto } from "/shared/js/lazy-section.mjs";
+import { dataCache } from "/shared/js/data-cache.mjs";
 import { patchHistory, patchHistoryView } from "./patch-history.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { $, HUB, advice, drawTable, empty, get, icon, loadItems, pill, switchView } from "./wiki-items.mjs";
@@ -55,6 +56,7 @@ async function runGap(kind, say, GAPS) {
     summary = `Done: ${fmt(res.count ?? 0)} of ${fmt(g.ids.length)} saved${res.failed?.length || res.skipped?.length ? `, ${fmt((res.failed || res.skipped).length)} failed (try again later)` : ""}.`;
   }
   say(summary + " Updating…");
+  await dataCache().clear();   // the saved copies of the static lists are out of date now
   await fillGapButtons();
   say(summary);
   const v = document.querySelector(".view.is-active")?.id?.replace("view-", "");

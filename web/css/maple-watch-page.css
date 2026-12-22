@@ -120,3 +120,7 @@ button.danger:hover { border-color:var(--warn); color:var(--warn); }
 
 /* T15: the game-window preview keeps its settled height (92 px) from the first paint, so the cards under it never move when it mounts */
 #frameHost:not([hidden]) { min-height: 5.75rem; align-content: start; }
+
+/* the Vitals hosts are flattened into the shared grid (display: contents is set by the bento code); a hidden one stays hidden */
+.mw-flat[hidden] { display: none !important; }
+#designDet > summary { cursor: pointer; }

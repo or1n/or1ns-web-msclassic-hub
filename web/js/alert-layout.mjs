@@ -7,10 +7,12 @@ const NAMES = { left: "Left of the text", right: "Right of the text", top: "Abov
 const KEYNAMES = { right: "Right of the icon", left: "Left of the icon", top: "Above the icon", bottom: "Below the icon", overlap: "Overlapping the icon's corner" };
 const FRONT = [["key", "Key on top"], ["icon", "Icon on top"], ["text", "Text on top"]];
 
-/** @param {HTMLElement} root @param {{ onSaved?: () => void }} o */
-export function mountAlertLayout(root, { onSaved } = {}) {
+/** One layout editor with a live preview of the alert it is placed next to (Buffs: a buff alert; Vitals: the HP and MP alerts). Every instance edits the one saved design.
+ * @param {HTMLElement} root @param {{ onSaved?: () => void, title?: string, label?: string, field?: "design" | "hpmpDesign", values?: () => { buff: string, key: string } }} o */
+export function mountAlertLayout(root, { onSaved, title = "Buff alert layout", label = "Alert layout", field = "design", values: getValues } = {}) {
   let D = upgrade(null), state = "Loading the saved design…", timer = 0, cv = null, loaded = false;
   const values = { buff: "Haste", key: "F1", iconImg: null };
+  const sync = () => { if (getValues) Object.assign(values, getValues()); };
   const A = () => D.arr;
   const paint = () => {
     if (!cv) return;
@@ -18,12 +20,12 @@ export function mountAlertLayout(root, { onSaved } = {}) {
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const ctx = cv.getContext("2d"); ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.fillStyle = "#1b2230"; ctx.fillRect(0, 0, cv.width, cv.height);
-    render(ctx, cv.width, cv.height, { ...D, anim: "none" }, values, 0, true);
+    sync(); render(ctx, cv.width, cv.height, { ...D, anim: "none" }, values, 0, true);
   };
   const save = async () => {
     state = "Saving…"; view();
     try {
-      const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ design: D }) });
+      const r = await fetch("/api/overlay", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [field]: D }) });
       state = r.ok ? `Saved ${new Date().toLocaleTimeString()}` : `Not saved (${r.status})`;
       if (r.ok) onSaved?.();
     } catch { state = "Not saved: the hub is not running"; }
@@ -35,8 +37,8 @@ export function mountAlertLayout(root, { onSaved } = {}) {
   const chk = (label, get, apply) => html`<label class="opt"><input type="checkbox" .checked=${get()} @change=${(e) => change(() => apply(/** @type {any} */ (e.target).checked))}> ${label}</label>`;
   function view() {
     const a = A();
-    draw(html`<section class="tile-surface" aria-label="Alert layout">
-      <h2>Alert layout</h2>
+    draw(html`<section class="tile-surface" data-bento-def="1" aria-label=${label}>
+      <h2>${title}</h2>
       <p class="note">Icon and key stay together and scale together. Everything below changes the preview at once and is saved by itself. MWatch uses it within a few seconds.</p>
       <div class="ui-canvas-box"><canvas id="layCv" aria-label="Preview of the alert on a game window" role="img"></canvas></div>
       <div class="row"><span class="note" role="status" id="laySt">${state}</span></div>
@@ -52,7 +54,7 @@ export function mountAlertLayout(root, { onSaved } = {}) {
         ${num("Key size (% of icon)", () => Math.round(a.keyRatio * 100), (v) => { D.arr.keyRatio = v / 100; }, 20, 150, 5, " %")}
         ${a.keyPlace === "overlap" ? num("Overlap (% of the key)", () => Math.round(a.overlap * 100), (v) => { D.arr.overlap = v / 100; }, 0, 100, 5, " %") : nothing}
         ${num("Gap between parts (px at 1080p)", () => a.gap, (v) => { D.arr.gap = v; }, -40, 80, 1)}
-      </div>` : html`<p class="note">Off: the picture and key appear where {icon} and {key} are in the text (the full controls are below).</p>`}
+      </div>` : html`<p class="note">Off: the picture and key appear where {icon} and {key} are in the text.</p>`}
       <h3>Text</h3>
       <div class="ui-auto-grid">
         <label class="fld">Text <input .value=${D.text} maxlength="120" aria-label="Alert text" @input=${(e) => change(() => { D.text = /** @type {any} */ (e.target).value; })}></label>
@@ -63,12 +65,13 @@ export function mountAlertLayout(root, { onSaved } = {}) {
     </section>`, root);
     cv = /** @type {HTMLCanvasElement} */ (root.querySelector("#layCv")); paint();
   }
-  (async () => {
-    try { const j = await (await fetch("/api/overlay")).json(); D = upgrade(j.design); state = "Loaded the saved design"; loaded = true; }
+  const fetchDesign = async () => {
+    try { const j = await (await fetch("/api/overlay")).json(); D = upgrade(j[field] || j.design); state = "Loaded the saved design"; loaded = true; }
     catch { state = "The hub is not running: changes cannot be saved"; }
     view();
-  })();
+  };
+  fetchDesign();
   addEventListener("resize", paint);
   view();
-  return { refresh: () => { if (loaded) view(); } };
+  return { refresh: () => { if (loaded) view(); }, reload: fetchDesign };
 }

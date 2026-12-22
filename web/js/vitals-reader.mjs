@@ -159,7 +159,7 @@ function areasCard() {
   const down = (e) => { if (!S.pick) return; const p = at(e); dragA = { x: p.x, y: p.y, w: 0, h: 0, ox: p.x, oy: p.y }; /** @type {any} */ (e.currentTarget).setPointerCapture(e.pointerId); };
   const move = (e) => { if (!dragA) return; const p = at(e); dragA = { ...dragA, x: Math.min(p.x, dragA.ox), y: Math.min(p.y, dragA.oy), w: Math.abs(p.x - dragA.ox), h: Math.abs(p.y - dragA.oy) }; paintAreas(areaCv); };
   const up = () => { if (!dragA) return; const a = dragA; dragA = null; if (a.w > 0.01 && a.h > 0.01 && S.pick) { S.areas[S.pick] = { x: a.x, y: a.y, w: a.w, h: a.h }; saveAreas(); S.pick = null; findAgain(); } else render(); };
-  return html`<section class="card" aria-label="Where HP, MP and EXP are read"><div class="row"><h2>Where to read</h2><div class="row">
+  return html`<section class="tile-surface" data-bento-def="1" aria-label="Where HP, MP and EXP are read"><div class="row"><h2>Where to read</h2><div class="row">
       <button @click=${() => pickArea("vitals")} ?aria-pressed=${S.pick === "vitals"}>${S.areas.vitals ? "Move" : "Set"} the HP and MP area</button>
       <button @click=${() => pickArea("exp")} ?aria-pressed=${S.pick === "exp"}>${S.areas.exp ? "Move" : "Set"} the EXP area</button>
       <button @click=${clearAreas} ?disabled=${!S.areas.vitals && !S.areas.exp}>Back to automatic</button></div></div>
@@ -168,19 +168,19 @@ function areasCard() {
 }
 function view() {
   const st = S.stats, live = cap.active;
-  const top = html`<section class="card"><div class="row"><div><span class="dot ${S.boxes ? "on" : live ? "warn" : ""}"></span><span role="status">${S.status}</span>
+  const top = html`<section class="tile-surface" data-bento-def="1"><div class="row"><div><span class="dot ${S.boxes ? "on" : live ? "warn" : ""}"></span><span role="status">${S.status}</span>
       ${S.size ? html`<span class="note"> · ${S.size.w}×${S.size.h}${S.scanMs != null ? ` · scan ${S.scanMs.toFixed(0)} ms` : ""}${S.readMs != null ? ` · read ${S.readMs.toFixed(0)} ms` : ""}</span>` : nothing}</div>
     <div class="row">${live ? html`<button @click=${findAgain}>Find again</button><button @click=${stop}>Stop</button>` : html`<button class="primary" @click=${share} ?disabled=${!S.ready}>Share the game window</button>`}</div></div>
     ${S.error ? html`<p class="err" role="alert">${S.error}</p>` : nothing}</section>`;
-  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="card empty"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>${designer.card()}`;
+  if (!live && !S.hp && !S.mp && !S.exp && !(st && st.gained)) return html`${top}<section class="tile-surface empty" data-bento-def="1"><h2>Nothing is being read yet</h2><p class="note">Press “Share the game window”, pick the MapleStory window, and make sure the bottom status bar is visible. The page finds HP, MP and EXP by itself.</p></section>${designer.card()}`;
   return html`${top}
-  <section class="card" aria-label="HP, MP and EXP">
+  <section class="tile-surface" data-bento-def="1" aria-label="HP, MP and EXP">
     ${S.hp ? bar("hp", "HP", S.hp.cur, S.hp.max, null, "mainbar-gauge") : nothing}
     ${S.mp ? bar("mp", "MP", S.mp.cur, S.mp.max, null, "mainbar-gauge") : nothing}
     ${S.exp ? bar("xp", "EXP", S.exp.cur, null, S.exp.pct, "mainbar-exp") : html`<p class="note">EXP not found yet.</p>`}
     <label class="opt"><input type="checkbox" .checked=${S.sprites} @change=${(e) => { S.sprites = /** @type {any} */ (e.target).checked; H.setVitals({ sprites: S.sprites }); persist(); render(); }}> Show numbers in the game's font</label>
   </section>
-  <section class="card" aria-label="EXP rate"><div class="row"><h2>EXP rate</h2><div class="row">
+  <section class="tile-surface" data-bento-def="1" aria-label="EXP rate"><div class="row"><h2>EXP rate</h2><div class="row">
       <label class="opt">Rate over <select @change=${(e) => { S.windowMs = +/** @type {any} */ (e.target).value; tracker.setWindow(S.windowMs); H.setVitals({ windowMs: S.windowMs }); persist(); everySecond(); }}>${WINDOWS.map(([v, n]) => html`<option value=${v} ?selected=${v === S.windowMs}>${n}</option>`)}</select></label>
       <button @click=${popOut} title="A small always-readable window with HP, MP, EXP and the rate. Keep this page open: it feeds the overlay.">Open overlay</button><button @click=${resetSession}>Reset session</button><button @click=${csv} ?disabled=${!st || !st.gained}>Export CSV</button></div></div>
     <dl class="stats" aria-live="polite">
@@ -191,7 +191,7 @@ function view() {
       <div><dt>Level-ups</dt><dd>${st?.levelUps ?? 0}</dd></div>
       <div><dt>Lost (deaths)</dt><dd>${num(st?.lost)}</dd></div>
     </dl>${spark()}</section>
-  ${live ? html`<section class="card"><h2>What is being read</h2>${preview()}</section>${areasCard()}` : nothing}${designer.card()}`;
+  ${live ? html`<section class="tile-surface" data-bento-def="1"><h2>What is being read</h2>${preview()}</section>${areasCard()}` : nothing}${designer.card()}`;
 }
 const designer = createDesigner({ onChange: () => render(), getReading: () => ({ hp: S.hp, mp: S.mp, exp: S.exp, stats: S.stats }) });
 let app = null;

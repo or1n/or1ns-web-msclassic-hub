@@ -42,10 +42,10 @@ export function createDesigner({ onChange, getReading, toast }) {
 
   function panel() {
     const T = L.together, S = L.stats;
-    return html`<div class="dz">
-      <div class="row"><div class="seg" role="group" aria-label="Presets">${Object.entries(PRESETS).map(([n, p]) => html`<button type="button" @click=${() => set(() => { L = normalize({ ...p, rev: L.rev, together: { ...p.together }, stats: { ...p.stats } }); })}>${n}</button>`)}</div>
+    return html`<div class="dz ui-flow-grid">
+      <div class="row ui-flow-grid__full"><div class="seg" role="group" aria-label="Presets">${Object.entries(PRESETS).map(([n, p]) => html`<button type="button" @click=${() => set(() => { L = normalize({ ...p, rev: L.rev, together: { ...p.together }, stats: { ...p.stats } }); })}>${n}</button>`)}</div>
         <span class="note" role="status">${saving}</span><button type="button" @click=${() => set(() => { L = normalize({ rev: L.rev }); })}>Reset design</button></div>
-      <div class="grid">${sel("Look", () => L.style, (v) => { L.style = v; }, [["game", "The game's own gauges (real sprites)"], ["maple", "MapleStory classic (drawn)"], ["plain", "Plain"]])}${num("Size", () => L.scale, (v) => { L.scale = v; }, 40, 300, 5, " %")}${num("Opacity", () => L.opacity, (v) => { L.opacity = v; }, 20, 100, 5, " %")}${num("Level badge (manual, 0 = hidden)", () => L.level || 0, (v) => { L.level = v; }, 0, 300, 1, "")}${sel("Pixel scaling", () => (L.crisp === false ? "smooth" : "whole"), (v) => { L.crisp = v === "whole"; }, [["whole", "Whole steps (sharp)"], ["smooth", "Smooth (any size)"]])}
+      <div class="grid ui-flow-grid__full">${sel("Look", () => L.style, (v) => { L.style = v; }, [["game", "The game's own gauges (real sprites)"], ["maple", "MapleStory classic (drawn)"], ["plain", "Plain"]])}${num("Size", () => L.scale, (v) => { L.scale = v; }, 40, 300, 5, " %")}${num("Opacity", () => L.opacity, (v) => { L.opacity = v; }, 20, 100, 5, " %")}${num("Level badge (manual, 0 = hidden)", () => L.level || 0, (v) => { L.level = v; }, 0, 300, 1, "")}${sel("Pixel scaling", () => (L.crisp === false ? "smooth" : "whole"), (v) => { L.crisp = v === "whole"; }, [["whole", "Whole steps (sharp)"], ["smooth", "Smooth (any size)"]])}
         ${sel("Placement", () => L.mode, (v) => { L.mode = v; }, [["together", "Together as one group"], ["separate", "Each part on its own"]])}</div>
       ${L.mode === "together" ? html`<div class="grid">${grid("Group position", () => T.anchor, (a) => { L.together.anchor = a; })}${sel("Direction", () => T.orientation, (v) => { L.together.orientation = v; }, [["vertical", "Stacked (one under another)"], ["horizontal", "Side by side"]])}
         ${num("Across", () => T.dx, (v) => { L.together.dx = v; }, -50, 50, 0.5, " %")}${num("Down", () => T.dy, (v) => { L.together.dy = v; }, -50, 50, 0.5, " %")}${num("Gap", () => T.gap, (v) => { L.together.gap = v; }, 0, 40, 1, " px")}${chk("Frame around the group", () => T.panel, (v) => { L.together.panel = v; })}</div>` : nothing}
@@ -62,7 +62,7 @@ export function createDesigner({ onChange, getReading, toast }) {
   /** The card: a live preview of a 1920 x 1080 game window, and the controls. */
   function card() {
     const r = getReading(), live = r && (r.hp || r.mp || r.exp), W = 1920, H = 1080;
-    return html`<section class="card" aria-label="Overlay design"><div class="row"><h2>Overlay design</h2><button type="button" @click=${() => { open = !open; onChange(); }} aria-expanded=${open}>${open ? "Hide" : "Show"} design</button></div>
+    return html`<section class="tile-surface" data-bento-def="1" aria-label="Overlay design"><div class="row"><h2>Overlay design</h2><button type="button" @click=${() => { open = !open; onChange(); }} aria-expanded=${open}>${open ? "Hide" : "Show"} design</button></div>
       <p class="note">Used by the pop-out overlay and by MWatch over the game. ${live ? "The preview shows your live numbers." : "The preview shows sample numbers."}</p>
       ${open ? html`<div class="prevbox" role="img" aria-label="Preview of the overlay on a game window"><div class="prevstage" ${sty(`width:${W}px;height:${H}px;transform:scale(var(--ps,.3))`)}>${hudView(L, live ? r : SAMPLE, { w: W, h: H }, { fonts })}</div></div>${panel()}` : nothing}</section>`;
   }
