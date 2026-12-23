@@ -142,7 +142,7 @@ A backup tile and a one-file export of the database, with anything secret-lookin
 The SQL layer follows [`docs/DATABASE-PRACTICE.md`](../../../docs/DATABASE-PRACTICE.md): WAL with `synchronous = NORMAL`, one write connection, `BEGIN IMMEDIATE` transactions with a busy retry, a `quick_check` at start and `PRAGMA optimize` on close, names built into SQL only through `lib/sql-ident.mjs`. Backups are `VACUUM INTO` copies that are integrity-checked: the newest 3 automatic snapshots and the backups of the last 3 migrations are kept (`lib/backup.mjs`, dry run with `planRetention`), and `node scripts/test-restore.mjs` proves a copy restores. The game import skips when the files and the importer version are unchanged.
 
 ## Rules for changes
-Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md); this app's own rules are in its `AGENTS.md`.
+Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md).
 
 ## Tray
 `MSClassicTray` (shared/tray) starts the hub, restarts it when it crashes or is killed (waits 2 to 30 s between quick failures), restarts it on a file change, and adopts a hub started by hand. Details: `shared/tray/README.md`.
