@@ -32,7 +32,7 @@ Open source, and no credit is taken for any dataset. Only what the game client d
 ![How the hub is layered](docs/diagrams/hub-layers.svg)
 ### How the data is linked
 ![Hub data model](docs/diagrams/data-model.svg)
-Every app reads from the hub; the hub holds one record per game item id. The game files lead, the Chrome extension adds what the sites know (prices, sales, listings, cards, wear) and keeps each source's tag. An item knows where it comes from (`obtain`: NPC shops and prices, monster drops, quest rewards, crafting) and the same sale or listing seen on two sites is stored once. Rules: `shared/UI-RULES.md` section 11.
+Every app reads from the hub; the hub holds one record per game item id. The game files lead, the Chrome extension adds what the sites know (prices, sales, listings, cards, wear) and keeps each source's tag. An item knows where it comes from (`obtain`: NPC shops and prices, monster drops, quest rewards, crafting) and the same sale or listing seen on two sites is stored once.
 
 
 ![MSClassic Hub: the Wiki](docs/screenshots/00-app.png)
@@ -134,15 +134,14 @@ The gallery lists every shared MapleStory-style part (scale, buttons, tabs, wind
 <img src="docs/screenshots/f17-maple-ui-kit.png" width="900" alt="Maple UI kit gallery">
 
 ### Coding methods in this repo
-Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETag endpoints with stale-while-revalidate rebuilds in workers, direct-ingest shape checks, all maths on the server, lit-html under Trusted Types. The security self-assessment (ASVS 5.0 L2) is in [`docs/SECURITY-REVIEW.md`](https://github.com/or1n/or1ns-web-apps/blob/main/docs/SECURITY-REVIEW.md) of the root repo.
+Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETag endpoints with stale-while-revalidate rebuilds in workers, direct-ingest shape checks, all maths on the server, lit-html under Trusted Types.
 
 ### Backup and settings
 A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins.
 
-The SQL layer follows [`docs/DATABASE-PRACTICE.md`](../../../docs/DATABASE-PRACTICE.md): WAL with `synchronous = NORMAL`, one write connection, `BEGIN IMMEDIATE` transactions with a busy retry, a `quick_check` at start and `PRAGMA optimize` on close, names built into SQL only through `lib/sql-ident.mjs`. Backups are `VACUUM INTO` copies that are integrity-checked: the newest 3 automatic snapshots and the backups of the last 3 migrations are kept (`lib/backup.mjs`, dry run with `planRetention`), and `node scripts/test-restore.mjs` proves a copy restores. The game import skips when the files and the importer version are unchanged.
+Backups are `VACUUM INTO` copies that are integrity-checked: the newest 3 automatic snapshots and the backups of the last 3 migrations are kept (`lib/backup.mjs`, dry run with `planRetention`), and `node scripts/test-restore.mjs` proves a copy restores. The game import skips when the files and the importer version are unchanged.
 
 ## Rules for changes
-Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md).
 
 ## Tray
 `MSClassicTray` (shared/tray) starts the hub, restarts it when it crashes or is killed (waits 2 to 30 s between quick failures), restarts it on a file change, and adopts a hub started by hand. Details: `shared/tray/README.md`.
