@@ -21,7 +21,7 @@ const DATA = 'C:/Nexon/Library/maplestorycw/appdata/Data';
 const HUB = join(here, '../..');
 const OUT = join(HUB, 'data/sprites/hud');
 const MANIFEST = join(HUB, 'data/game/hud.json');
-const LOG = 'C:/Users/me/work-files/web-apps/data/logs/wz-hud.log';
+const LOG = fileURLToPath(new URL('../../../../../data/logs/wz-hud.log', import.meta.url));
 mkdirSync(dirname(LOG), { recursive: true });
 const log = (m) => { const l = `[${new Date().toISOString()}] extract-hud: ${m}`; console.log(l); appendFileSync(LOG, l + '\n'); };
 

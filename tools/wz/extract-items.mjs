@@ -8,7 +8,7 @@ import { WzFile } from './wz-reader.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const DATA = (process.argv[2] || 'C:/Nexon/Library/maplestorycw/appdata/Data').replace(/[/]$/, '');
 const OUT = join(here, '../../data/game');
-const LOG = 'C:/Users/me/work-files/web-apps/data/logs/wz-extract.log';
+const LOG = fileURLToPath(new URL('../../../../../data/logs/wz-extract.log', import.meta.url));
 
 mkdirSync(dirname(LOG), { recursive: true });
 function log(msg) {

@@ -17,7 +17,7 @@ const ONLY = onlyArg ? new Set(onlyArg.slice(7).split(',')) : null;
 const run = phase => !ONLY || ONLY.has(phase);
 const OUT = join(here, '../../data/sprites');
 const MANIFEST = join(here, '../../data/game/sprites.json');
-const LOG = 'C:/Users/me/work-files/web-apps/data/logs/wz-sprites.log';
+const LOG = fileURLToPath(new URL('../../../../../data/logs/wz-sprites.log', import.meta.url));
 const MINIMAP_SAMPLE = Infinity; // every map with a minimap (was a 40-map sample)
 
 mkdirSync(dirname(LOG), { recursive: true });

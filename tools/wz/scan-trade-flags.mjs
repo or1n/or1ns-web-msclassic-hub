@@ -1,11 +1,12 @@
 // Count trade-related info flags on every item and equip (read-only). Writes a JSON summary to stdout.
 // Flags: tradeBlock, equipTradeBlock (untradeable after equipping/using), tradeAvailable (scissors/karma), accountSharable,
 // accountShareTag, sharableOnce, notSale, cash, only, quest, timeLimited, cashTradeBlock.
+import { fileURLToPath } from 'node:url';
 import { GameFiles } from './sprites-lib.mjs';
 import { readdirSync, existsSync, appendFileSync } from 'node:fs';
 
 const DATA = 'C:/Nexon/Library/maplestorycw/appdata/Data';
-const LOG = 'C:/Users/me/work-files/web-apps/data/logs/wz-hud.log';
+const LOG = fileURLToPath(new URL('../../../../../data/logs/wz-hud.log', import.meta.url));
 const log = m => appendFileSync(LOG, `[${new Date().toISOString()}] scan-trade-flags: ${m}\n`);
 const FLAGS = ['tradeBlock', 'equipTradeBlock', 'tradeAvailable', 'accountSharable', 'accountShareTag', 'sharableOnce', 'notSale', 'cash', 'only', 'quest', 'timeLimited', 'cashTradeBlock', 'karmaRate', 'exTime'];
 const gf = new GameFiles(DATA);

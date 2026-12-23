@@ -10,7 +10,7 @@ const now = new Date().toISOString();
 const SOURCES = [
   ["cozy-markets", "cozy.markets", "https://cozy.markets/", "allowed", "browse only, 100 ms steps", "Browse: pages you open; extension scans with 100 ms steps"],
   ["meso-watch", "meso.watch", "https://meso.watch/", "crawling forbidden (robots.txt)", "your CSV exports only", "No automated reading of its data files"],
-  ["meowdb", "meowdb.com", "https://meowdb.com/msclassic", "403 to robots (blocks automation)", "meowdb.com; credit meowdb", "Item cards only from pages you open; permission emailed, credit required"],
+  ["meowdb", "meowdb.com", "https://meowdb.com/msclassic", "403 to robots (blocks automation)", "ask through the site; credit meowdb", "Item cards only from pages you open; permission emailed, credit required"],
   ["henesys-gg", "henesys.gg", "https://henesys.gg/", "allowed", "check terms before reuse", "Browse only, 100 ms steps"],
   ["henesys-store", "henesys.store", "https://henesys.store/", "allowed except /pricing, /monitoring/", "check terms", "Browse only"],
   ["kerning-gg", "kerning.gg", "https://kerning.gg/", "allowed except /sell, /buy, /my-listings, /offers, /settings", "check terms", "Browse only (megaphone data)"],

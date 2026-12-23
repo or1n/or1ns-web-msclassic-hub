@@ -16,7 +16,7 @@ const DATA = (args.find(a => !a.startsWith('--')) || 'C:/Nexon/Library/maplestor
 const ICONS = !args.includes('--no-icons');
 const OUT = join(here, '../../data/game');
 const ICON_DIR = join(here, '../../data/icons/game');
-const LOG = 'C:/Users/me/work-files/web-apps/data/logs/wz-extract.log';
+const LOG = fileURLToPath(new URL('../../../../../data/logs/wz-extract.log', import.meta.url));
 
 mkdirSync(dirname(LOG), { recursive: true });
 mkdirSync(OUT, { recursive: true });

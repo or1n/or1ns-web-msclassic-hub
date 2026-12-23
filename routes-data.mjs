@@ -85,7 +85,7 @@ export const dataPostRoutes = createRouteTable()
       const card = parseItemCard(body.html, { url: body.url || null, capturedAt: new Date().toISOString() });
       if (!card.item_id) return send(req, res, 400, { error: "could not find the item number on the card" });
       // meowdb asks for permission and credit before its data is used. Stored with that status until you confirm.
-      card.permission_status = "unconfirmed: email meowdb.com before use, and credit meowdb";
+      card.permission_status = "unconfirmed: ask meowdb.com before use, and credit meowdb";
       await writeJson(join(DATA, "reference", "meowdb", `item-${card.item_id}.json`), card);
       if (db) {
         db.prepare("INSERT OR REPLACE INTO cards (item_id, name, json, source_url, captured_at, permission_status) VALUES (?, ?, ?, ?, ?, ?)")
