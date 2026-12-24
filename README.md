@@ -1,147 +1,162 @@
-# MSClassic Hub (or1ns-web-msclassic-hub): database, API, Wiki and game data
+# MSClassic Hub
 
 **The local server, database and Wiki behind the MapleStory Classic tools**
 
-<!-- shared:begin -->
-> **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
-<!-- shared:end -->
+![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white)
 
-<!-- credits:begin -->
-## Thanks and credits
+[What it does](#what-it-does) · [Features](#features) · [How it is built](#how-it-is-built) · [Run](#run) · [Security](#security) · [Credits](#credits-and-licence)
 
-MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
+<img src="docs/screenshots/wiki.png" width="900" alt="MSClassic Hub">
 
-Open source, and no credit is taken for any dataset. Only what the game client does not hold comes from players' sites, which belong to their makers: prices, price history, sold lists, player-gathered drops and formulas from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [ClassicRank](https://classicrank.com/), [g2g.com](https://www.g2g.com/) and [henesys.gg](https://henesys.gg/) (a guide used in the Sin workbook). Thank you.
-<!-- credits:end -->
+## What it does
 
-<!-- showcase:begin -->
+- Holds one record per game item: prices, sales, listings, shops, drops, quests and crafting.
+- Serves every MSClassic app and does all the game maths.
+- Is the Wiki and the data page for what it holds.
 
-[![Open repo](https://img.shields.io/badge/Open%20repo-or1ns--web--msclassic--hub-2ea043?style=for-the-badge&logo=github)](https://github.com/or1n/or1ns-web-msclassic-hub)
+Screenshots use public game data; personal data is covered; dark theme.
 
-**MSClassic:** [Hub (Wiki)](https://github.com/or1n/or1ns-web-msclassic-hub) · [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Scroll Lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · [NX Portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)  
-**Personal:** [Planner](https://github.com/or1n/or1ns-web-personal-planner) · [Resume Builder](https://github.com/or1n/or1ns-web-personal-resume) · [Invoices](https://github.com/or1n/or1ns-web-personal-invoices) · [Expense Splitter](https://github.com/or1n/or1ns-web-personal-splitter) · [App Inventory](https://github.com/or1n/or1ns-web-personal-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)  
-**Monoframe:** [Monoframe site](https://github.com/or1n/or1ns-web-monoframe)  
-**Shared base:** [Shared UI/UX library](https://github.com/or1n/or1ns-web-shared)
-
-**Theme.** The pixel-art MapleStory style, used only by the MapleStory Classic web apps, MWatch and the Chrome extension. It has a pixel loading bar with percent and time left.
-
-### How the hub is layered
-
-- **Start-up and loading.** Every wait shows what is read, the percent and the time left. Static game data (names, icons, lists) is kept in the shared cache with a version and refreshed in the background; prices, listings and your own data are never cached. A failed start shows an error banner with Retry. Every Wiki tab and the Maple Watch map list open with a progress line and an error banner with Retry.
-
-![How the hub is layered](docs/diagrams/hub-layers.svg)
-### How the data is linked
-![Hub data model](docs/diagrams/data-model.svg)
-Every app reads from the hub; the hub holds one record per game item id. The game files lead, the Chrome extension adds what the sites know (prices, sales, listings, cards, wear) and keeps each source's tag. An item knows where it comes from (`obtain`: NPC shops and prices, monster drops, quest rewards, crafting) and the same sale or listing seen on two sites is stored once.
-
-
-![MSClassic Hub: the Wiki](docs/screenshots/00-app.png)
-
-The hub is the one server behind every MSClassic app: it owns the database, the API and the game maths, and its own pages are the Wiki, the Data page, the Nexon page, Maple Watch and the algorithms list. Each feature below says what it shows and which apps use it.
-
-**Stack.** Back end: Node 26 with `node:http` and `node:sqlite`, a worker thread for export and backup, Server-Sent Events for live updates. Front end: ES modules with lit-html and the shared pixel UI library; the maths lives in `formulas/` on the server.
-
-## Screenshots
-
-Dark theme, menu on the left, 1440 x 900. Personal data is covered with black boxes.
-
-Wiki: every item, price and buff in one searchable table.
-
-<img src="docs/screenshots/wiki.png" width="900" alt="Wiki">
+<details>
+<summary><b>More screenshots (5)</b></summary>
+<br>
 
 Wide screens: the same page at 2560 and 3840 wide.
 
-<img src="docs/screenshots/wiki-2560.png" width="900" alt="Wiki at 2560 wide">
+<img src="docs/screenshots/wiki-2560.png" width="900" alt="MSClassic Hub">
 
-<img src="docs/screenshots/wiki-3840.png" width="900" alt="Wiki at 3840 wide">
+<img src="docs/screenshots/wiki-3840.png" width="900" alt="MSClassic Hub">
 
 Data page: what the hub holds and what is still missing, with the scan builder.
 
-<img src="docs/screenshots/data.png" width="900" alt="Data page">
+<img src="docs/screenshots/data.png" width="900" alt="MSClassic Hub">
 
 Game page: the game's own numbers and references.
 
-<img src="docs/screenshots/game.png" width="900" alt="Game page">
+<img src="docs/screenshots/game.png" width="900" alt="MSClassic Hub">
 
 Algorithms: the maths the apps call, listed by name.
 
-<img src="docs/screenshots/algorithms.png" width="900" alt="Algorithms">
+<img src="docs/screenshots/algorithms.png" width="900" alt="MSClassic Hub">
+
+</details>
 
 ## Features
 
-### Wiki: every item, price, buff and crate
-Browse every item, parameter, price, sale, buff, crate and reference page. Items that share a name keep their own stats; NPC shops filter by Citizenship and Area.
-*Used by:* Sin Builder, Scroll Lab, Market and NX Portfolio read the same items and prices through the hub's API.
+| Feature | What you get |
+| --- | --- |
+| **Wiki: every item, price, buff and crate** | Browse every item, parameter, price, sale, buff, crate and reference page. Items that share a name keep their own stats; NPC shops filter by Citizenship and Area. |
+| **Data page: what the hub holds** | What is missing, so you know what to scan next. A scan builder to pick a custom set of items to read. Where each source stands: rows and how long ago it was last seen. Coverage per kind of item and per dataset. |
+| **Game version and maintenance** | The Nexon timeline: game version and maintenance posts, with times in your own time zone. |
+| **Maple Watch** | The buff, HP, MP, EXP and map page lives in its own folder, [`maple-watch`](https://github.com/or1n/or1ns-web-msclassic-maple-watch); the hub serves it at `/hub/maple-watch.html` and keeps its data. |
+| **Game maths: the algorithms list** | Scroll value and routes, Sin damage and gear search, inflation, EXP, growth and kill odds, all worked out on the server. This page lists them by app. |
+| **Item page: one item, every source** | `/hub/item.html?id=<hub id>` (or `?name=`) shows one item with its icon, requirements, NPC price, stats with the source of each field, where it drops, a daily price history, deals and the identity and lineage per site. |
+| **Jobs: queued extension work** | The hub stores a job (equip database, scroll data, NX snapshot), opens the site, and the extension in that tab runs it and reports done, total, percentage and time left. |
+| **Captures: what the hub refused** | The newest 200 extension bodies that failed the hub's shape check, shown as text only, with the field that failed. It is how a changed site page is found early. |
+| **Maple UI kit** | The gallery lists every shared MapleStory-style part (scale, buttons, tabs, window, gauge, controls, digits, scrollbar) at any scale, drawn sharp with nearest-neighbour scaling from the game's own pieces. |
+| **Coding methods in this repo** | Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETag endpoints with stale-while-revalidate rebuilds in workers, direct-ingest shape checks, all maths on the server, lit-html under Trusted Types. |
+| **Backup and settings** | A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins. |
 
-<img src="docs/screenshots/f1-wiki-items.png" width="900" alt="Wiki items">
+<details>
+<summary><b>Feature screenshots (11)</b></summary>
+<br>
 
-### Data page: what the hub holds
-What is missing, so you know what to scan next.
+**Wiki: every item, price, buff and crate**
 
-<img src="docs/screenshots/f2-data-missing.png" width="900" alt="What is missing">
+<img src="docs/screenshots/f1-wiki-items.png" width="900" alt="Wiki: every item, price, buff and crate">
 
-A scan builder to pick a custom set of items to read.
+**Data page: what the hub holds**
 
-<img src="docs/screenshots/f3-data-scan.png" width="900" alt="Scan a custom set">
+<img src="docs/screenshots/f2-data-missing.png" width="900" alt="Data page: what the hub holds">
 
-Where each source stands: rows and how long ago it was last seen.
+**Data page: what the hub holds**
 
-<img src="docs/screenshots/f4-data-sources.png" width="900" alt="Sources">
+<img src="docs/screenshots/f3-data-scan.png" width="900" alt="Data page: what the hub holds">
 
-Coverage per kind of item and per dataset.
+**Data page: what the hub holds**
 
-<img src="docs/screenshots/f5-data-datasets.png" width="900" alt="Every dataset">
+<img src="docs/screenshots/f4-data-sources.png" width="900" alt="Data page: what the hub holds">
 
-*Used by:* the Chrome extension fills these datasets; every app shows the same freshness.
+**Data page: what the hub holds**
 
-### Game version and maintenance
-The Nexon timeline: game version and maintenance posts, with times in your own time zone.
+<img src="docs/screenshots/f5-data-datasets.png" width="900" alt="Data page: what the hub holds">
+
+**Game version and maintenance**
 
 <img src="docs/screenshots/f6-nexon-version.png" width="900" alt="Game version and maintenance">
 
-### Maple Watch
-The buff, HP, MP, EXP and map page lives in its own folder, [`maple-watch`](https://github.com/or1n/or1ns-web-msclassic-maple-watch); the hub serves it at `/hub/maple-watch.html` and keeps its data.
+**Game maths: the algorithms list**
 
-### Game maths: the algorithms list
-Scroll value and routes, Sin damage and gear search, inflation, EXP, growth and kill odds, all worked out on the server. This page lists them by app.
+<img src="docs/screenshots/f7-algorithms.png" width="900" alt="Game maths: the algorithms list">
 
-<img src="docs/screenshots/f7-algorithms.png" width="900" alt="Algorithms by app">
+**Item page: one item, every source**
 
-*Used by:* Sin Builder, Scroll Lab and Market ask for results; the browser never holds the formulas.
+<img src="docs/screenshots/f14-item-page.png" width="900" alt="Item page: one item, every source">
 
-### Item page: one item, every source
-`/hub/item.html?id=<hub id>` (or `?name=`) shows one item with its icon, requirements, NPC price, stats with the source of each field, where it drops, a daily price history, deals and the identity and lineage per site. Market, Sin Builder and Scroll Lab link item names to it. Drop sources, history and deals come paged (`{ total, rows }`) and no seller or shop names are kept.
+**Jobs: queued extension work**
 
-<img src="docs/screenshots/f14-item-page.png" width="900" alt="Item page for Elixir">
+<img src="docs/screenshots/f15-jobs.png" width="900" alt="Jobs: queued extension work">
 
-*Front end:* `web/js/item-page.mjs` draws it with lit-html; the link part is `shared/js/item-link.mjs`. *Back end:* `GET /api/item-page/:id` and `/api/item-page/find` (`lib/item-page.mjs`, `routes-sitedata.mjs`).
+**Captures: what the hub refused**
 
-### Jobs: queued extension work
-The hub stores a job (equip database, scroll data, NX snapshot), opens the site, and the extension in that tab runs it and reports done, total, percentage and time left. Failed jobs retry by themselves (30 s, 2 min, 10 min); Stop keeps what was read.
+<img src="docs/screenshots/f16-captures.png" width="900" alt="Captures: what the hub refused">
 
-<img src="docs/screenshots/f15-jobs.png" width="900" alt="Jobs page: queue a job">
+**Maple UI kit**
 
-*Back end:* `/api/jobs/*` with the `job_meta` table; an open tab of the right site claims a due retry through `POST /api/jobs/next`.
+<img src="docs/screenshots/f17-maple-ui-kit.png" width="900" alt="Maple UI kit">
 
-### Captures: what the hub refused
-The newest 200 extension bodies that failed the hub's shape check, shown as text only, with the field that failed. It is how a changed site page is found early.
+</details>
 
-<img src="docs/screenshots/f16-captures.png" width="900" alt="Captures page: refused bodies">
+## How it is built
 
-### Maple UI kit
-The gallery lists every shared MapleStory-style part (scale, buttons, tabs, window, gauge, controls, digits, scrollbar) at any scale, drawn sharp with nearest-neighbour scaling from the game's own pieces.
+| Layer | How |
+| --- | --- |
+| **Front end** | Plain ES modules drawn with lit-html; Trusted Types and a strict Content-Security-Policy; styling from the shared library only; pixel theme |
+| **Back end** | `node:http` on port 8770; a worker thread for export and backup; Server-Sent Events for live updates |
+| **Data** | `node:sqlite` in WAL mode, schema migrations by version, bound parameters, never `SELECT *`; one item id across every source |
+| **Speed** | Fingerprinted files cached for a year, ETag revalidation (304), gzip and brotli; heavy answers memoised with content-hash ETags |
+| **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; captured data is treated as hostile and unmatched rows wait in a queue |
+| **Backup** | `VACUUM INTO` in a worker, an integrity check and a restore check, one-file export |
+| **Quality** | `node:test` files next to the code; type check, lint, raw-HTML and secret scan before every release |
 
-<img src="docs/screenshots/f17-maple-ui-kit.png" width="900" alt="Maple UI kit gallery">
+<details>
+<summary><b>Tray</b></summary>
+<br>
 
-### Coding methods in this repo
-Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETag endpoints with stale-while-revalidate rebuilds in workers, direct-ingest shape checks, all maths on the server, lit-html under Trusted Types.
-
-### Backup and settings
-A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins.
-
-Backups are `VACUUM INTO` copies that are integrity-checked: the newest 3 automatic snapshots and the backups of the last 3 migrations are kept (`lib/backup.mjs`, dry run with `planRetention`), and `node scripts/test-restore.mjs` proves a copy restores. The game import skips when the files and the importer version are unchanged.
-
-## Rules for changes
-
-## Tray
 `MSClassicTray` (shared/tray) starts the hub, restarts it when it crashes or is killed (waits 2 to 30 s between quick failures), restarts it on a file change, and adopts a hub started by hand. Details: `shared/tray/README.md`.
+
+</details>
+
+## Run
+
+Needs **Node 26** and the [web apps checkout](https://github.com/or1n/or1ns-web-apps) with its submodules.
+
+Start the hub, then open `http://127.0.0.1:8770/hub/`:
+
+```powershell
+node msclassic/apps/hub/server.mjs
+```
+
+## Security
+
+Loopback only. The database, captures and profiles are private and git-ignored.
+
+Report a problem privately through this repository's GitHub security advisories.
+
+## Related
+
+**MSClassic suite:** [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Scroll Lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · [NX Portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio) · [Maple Watch](https://github.com/or1n/or1ns-web-msclassic-maple-watch) · [MWatch](https://github.com/or1n/or1ns-web-msclassic-mwatch) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)
+
+[All repositories](https://github.com/or1n/or1ns-web-apps) · [Shared UI library](https://github.com/or1n/or1ns-web-shared)
+
+## Credits and licence
+
+MapleStory and its art, sprites, icons and game data are by **Nexon** (originally Wizet). Used non-commercially, as a fan project not affiliated with or endorsed by Nexon.
+
+Community data comes from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [kerning.gg](https://kerning.gg/), [ClassicRank](https://classicrank.com/) and belongs to its makers. Thank you.
+
+Code and design by or1n. All rights reserved.
+
+<!-- shared:begin -->
+> [!NOTE]
+> **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself.
+<!-- shared:end -->

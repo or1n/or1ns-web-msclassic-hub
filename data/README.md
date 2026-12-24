@@ -18,9 +18,9 @@ JSON files written by the hub and import scripts.
 
 | Repo | Relation |
 | --- | --- |
-| [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links every repo as a submodule |
-| [or1ns-web-apps-msclassic-hub](https://github.com/or1n/or1ns-web-apps-msclassic-hub) | uses this repo |
-| [or1ns-web-apps-msclassic-nx-portfolio](https://github.com/or1n/or1ns-web-apps-msclassic-nx-portfolio) | uses this repo |
+| [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links the MSClassic repos as submodules |
+| [or1ns-web-msclassic-hub](https://github.com/or1n/or1ns-web-msclassic-hub) | uses this repo |
+| [or1ns-web-msclassic-nx-portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio) | uses this repo |
 
 Not in this repo: databases, saved profiles and holdings, and raw page captures (the HTML, JS and CSS of other sites).
 
