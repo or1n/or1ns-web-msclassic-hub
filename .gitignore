@@ -61,3 +61,12 @@ data/archive/
 /data/quarantine/
 /data/ext-tokens.json
 /data/sprites/ui-atlas/
+
+# internal notes and documents stay on this PC; the README is the public document
+*.md
+!README.md
+!SECURITY.md
+!NOTICE.md
+!CREDITS.md
+*.tmp
+*.bak
