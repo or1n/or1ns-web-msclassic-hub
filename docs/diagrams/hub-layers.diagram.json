@@ -1,6 +1,6 @@
 {
   "title": "MSClassic hub: layers",
-  "subtitle": "Database to report to route; apps and the extension only talk HTTP",
+  "subtitle": "Routes call the library, which uses pure formulas and the database; apps and the extension only talk HTTP",
   "alt": "MSClassic hub: layers",
   "columns": [
     {
@@ -39,16 +39,6 @@
           ]
         },
         {
-          "id": "n4",
-          "title": "node:sqlite",
-          "role": "component",
-          "row": 1,
-          "lines": [
-            "additive migrations",
-            "snapshot-tested"
-          ]
-        },
-        {
           "id": "n6",
           "title": "Apps and Wiki",
           "role": "component",
@@ -72,10 +62,20 @@
           ]
         },
         {
+          "id": "n4",
+          "title": "node:sqlite",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "additive migrations",
+            "snapshot-tested"
+          ]
+        },
+        {
           "id": "n3",
           "title": "formulas/",
           "role": "component",
-          "row": 1,
+          "row": 2,
           "lines": [
             "pure modules, node:test",
             "no DOM, no I/O"
@@ -98,10 +98,8 @@
       "to": "n3"
     },
     {
-      "from": "n3",
-      "to": "n4",
-      "reverse": true,
-      "style": "optional"
+      "from": "n2",
+      "to": "n4"
     },
     {
       "from": "n5",
@@ -109,10 +107,9 @@
       "style": "optional"
     },
     {
-      "from": "n4",
+      "from": "n1",
       "to": "n6",
-      "style": "optional",
-      "label": "via API"
+      "label": "answers"
     }
   ]
 }
