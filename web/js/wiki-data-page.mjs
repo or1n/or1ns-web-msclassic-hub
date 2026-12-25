@@ -8,6 +8,7 @@ import { errorBanner } from "/shared/js/data-states.mjs";
 import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { itemLink } from "/shared/js/item-link.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
+import { nameRole } from "/shared/js/name-role.mjs";
 import { html, draw as paint, live, nothing } from "/shared/js/view.mjs";
 import { createSeq } from "./web-logic.mjs";
 import { drawWikiNav } from "./wiki-nav.mjs";
@@ -16,13 +17,14 @@ import { drawWikiNav } from "./wiki-nav.mjs";
 const $ = (s) => document.querySelector(s);
 const num = (v) => (v == null ? "—" : Number(v).toLocaleString());
 const LIMIT = 50;
-const ing = (r) => html`${(r.ingredients || []).map((i, k) => html`${k ? ", " : ""}${i.qty}× ${itemLink({ name: i.name })}`)}`;
+const pictured = (r, name) => html`<span class="icon-cell">${itemIcon({ icon_url: r.icon_url, name }, { size: 28 })}<span>${itemLink({ name })}</span></span>`;
+const ing = (r) => html`${(r.ingredients || []).map((i) => html`<span class="icon-cell">${itemIcon({ icon_url: i.icon_url, name: i.name }, { size: 20 })}<span>${i.qty}× ${itemLink({ name: i.name })}</span></span>`)}`;
 const PAGES = {
   formulas: { label: "Formulas", cols: [["group", "Group"], ["name", "Formula"], ["formula", "Rule", (r) => html`<code>${r.formula}</code>`, false], ["inputs", "Sample inputs", (r) => html`<code>${r.inputs}</code>`, false], ["result", "Result (computed by the hub)", (r) => html`<b>${r.result ?? "—"}</b>`, false], ["source", "Source", null, false]], hint: "The hub runs the real function with the sample inputs; the browser does no maths." },
   classes: { label: "Classes and jobs", cols: [["job", "Job"], ["class", "Class"], ["tier", "Tier", null], ["parent", "From"], ["min_level", "Advance at level", (r) => num(r.min_level)], ["skills", "Skills", (r) => num(r.skills)]], hint: "3rd and 4th job are parked until the game has them." },
   skills: { label: "Skills", cols: [["name", "Skill", (r) => html`<span class="icon-cell">${itemIcon({ icon_url: r.icon_url, name: r.name }, { size: 28 })}<b>${r.name}</b></span>`], ["job", "Job"], ["rank", "Rank"], ["max_level", "Max level", (r) => num(r.max_level)], ["prerequisite", "Needs", null, false], ["description", "What it does", null, false]], hint: "From the skill catalog; parked jobs hidden." },
-  shops: { label: "NPC shops", cols: [["item", "Item", (r) => html`<span class="icon-cell">${itemLink({ name: r.item })}</span>`], ["price", "Price", (r) => num(r.price)], ["shop", "Shop"], ["town", "Town"], ["map", "Map", null, false]], hint: "Search an item name to see where it is sold." },
-  crafting: { label: "Crafting", cols: [["name", "Makes", (r) => itemLink({ name: r.name })], ["discipline", "Discipline"], ["kind", "Kind"], ["level", "Level", (r) => num(r.level)], ["ingredients", "Needs", ing, false], ["exp", "EXP", (r) => num(r.exp)], ["cost", "Cost", (r) => num(r.cost)]], hint: "Every item name opens its item page." },
+  shops: { label: "NPC shops", cols: [["item", "Item", (r) => pictured(r, r.item)], ["price", "Price", (r) => num(r.price)], ["shop", "NPC", (r) => nameRole({ name: r.npc, role: r.role })], ["town", "Town"], ["map", "Map", null, false]], hint: "Search an item name to see where it is sold." },
+  crafting: { label: "Crafting", cols: [["name", "Makes", (r) => pictured(r, r.name)], ["discipline", "Discipline"], ["kind", "Kind"], ["level", "Level", (r) => num(r.level)], ["ingredients", "Needs", ing, false], ["exp", "EXP", (r) => num(r.exp)], ["cost", "Cost", (r) => num(r.cost)]], hint: "Every item name opens its item page." },
   citizenship: { label: "Citizenship", cols: [["grade", "Grade", (r) => num(r.grade)], ["title", "Title", (r) => html`<b>${r.title}</b>${r.vip_dailies ? " (VIP dailies)" : ""}`], ["level", "Level", (r) => num(r.level)], ["contribution", "Contribution", (r) => r.contribution == null ? r.contribution_note || "—" : num(r.contribution)], ["shop_discount", "Shop discount", (r) => r.shop_discount + "%"], ["storage_discount", "Storage discount", (r) => r.storage_discount + "%"], ["storage_fee", "Storage fee", (r) => num(r.storage_fee) + " mesos"]], hint: "The ten grades of the town citizenship (Henesys, Kerning City): what each needs and gives." },
   api: { label: "Our API", cols: [["method", "Method"], ["path", "Path", (r) => html`<code>${r.path}</code>`], ["summary", "What it does", null, false]], hint: "Every route of the back end, from docs/openapi.json. Search a path or a word." },
 };
@@ -54,7 +56,7 @@ function draw() {
     <div class="seg" role="group" aria-label="Which page">${Object.entries(PAGES).map(([id, p]) => html`<button type="button" class="seg__btn" data-page=${id} aria-pressed=${String(id === S.page)}>${p.label}</button>`)}</div>
     ${tileView(P.label, html`
       <p class="small muted">${P.hint}</p>
-      <label class="field"><span class="field__label">Search</span><input type="search" id="wq" .value=${live(S.q)}placeholder="Type to search" aria-label=${"Search " + P.label}></label>
+      <label class="field"><span class="field__label">Search</span><input type="search" id="wq" .value=${live(S.q)} placeholder="Type to search" aria-label=${"Search " + P.label}></label>
       <div id="wprog" class="ui-lazy-status" ?hidden=${!S.busy}></div>${S.err ? errorBanner({ message: "Could not load this page", error: S.err, onRetry: load }) : !d ? nothing : d.rows.length ? html`
         <div class="table-wrap"><table class="table"><thead><tr>${P.cols.map(head)}</tr></thead><tbody>${d.rows.map((r) => html`<tr>${P.cols.map((c) => html`<td>${c[2] ? c[2](r) : r[c[0]] ?? "—"}</td>`)}</tr>`)}</tbody></table></div>
         <p class="small">${S.offset + 1}–${S.offset + d.rows.length} of ${num(d.total)}

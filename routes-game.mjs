@@ -12,6 +12,8 @@ import { ident, whereSql, oneOf } from "./lib/sql-ident.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
 import { join } from "node:path";
 import * as D from "./lib/game-dto.mjs";
+import { mobFilters, mobFilterOptions, MOB_SORTS } from "./lib/mob-filters.mjs";
+import { plainGameText } from "./lib/game-text.mjs";
 import { gameMeta, gameCols } from "./lib/game-import.mjs";
 import { orphanCheck } from "./lib/game-link.mjs";
 import { rangeCheck } from "./lib/range-check.mjs";
@@ -26,7 +28,7 @@ const KINDS = {
   scrolls: { table: "game_scrolls", key: "game_id", order: "target_category, success DESC, name", list: D.scrollDto, detail: D.scrollDetailDto },
 };
 // names that may be built into SQL here: the tables, keys and ORDER BY texts of KINDS (code-owned)
-const KIND_TABLES = ["game_items", ...Object.values(KINDS).map((k) => k.table)], KIND_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))], KIND_ORDERS = Object.values(KINDS).map((k) => k.order);
+const KIND_TABLES = ["game_items", ...Object.values(KINDS).map((k) => k.table)], KIND_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))], KIND_ORDERS = [...Object.values(KINDS).map((k) => k.order), ...Object.values(MOB_SORTS)];
 const page = (url) => ({ limit: Math.max(1, Math.min(Math.trunc(Number(url.searchParams.get("limit"))) || 200, 5000)), offset: Math.max(0, Math.trunc(Number(url.searchParams.get("offset"))) || 0) });
 
 // the extracted picture of a skill, monster or NPC (tools/wz writes data/sprites/<kind>/<id>/icon.png); skill folders are zero padded
@@ -64,24 +66,31 @@ function playerDrops(db) {
   return map;
 }
 
-function detailExtras(db, kind, dto) {
+// pictures for the { id, name } entries of a detail page: the extracted monster or NPC picture
+const pictured = (DATA, kind, list) => list.map((x) => (existsSync(join(DATA, "sprites", kind, String(x.id), "icon.png")) ? { ...x, icon: `/data/sprites/${kind}/${x.id}/icon.png` } : x));
+const itemEntry = (db, x) => ({ game_id: x.id, count: x.count ?? null, name: namesOf(db, "game_items", "game_id", [x.id])[0]?.name ?? null, hub_id: hubIdOf(db, x.id), icon: db.prepare("SELECT 1 FROM game_items WHERE game_id = ? AND has_icon = 1").get(Number(x.id)) ? D.iconUrl(x.id) : null });
+
+function detailExtras(db, kind, dto, DATA) {
   if (kind === "mobs") {
     dto.maps = namesOf(db, "game_maps", "id", dto.maps);
-    dto.drops_player_gathered = { note: "Gathered by players on websites (meowdb cards); the game client holds no drop tables.", items: playerDrops(db).get(dto.name.toLowerCase()) || [] };
+    dto.drops_player_gathered = { note: "Gathered by players on websites (meowdb cards); the game client holds no drop tables.", items: (playerDrops(db).get(dto.name.toLowerCase()) || []).map((x) => ({ ...x, icon: x.game_id != null ? D.iconUrl(x.game_id) : null })) };
   } else if (kind === "npcs") {
+    dto.lines = dto.lines.map((t) => plainGameText(db, t));
     dto.maps = namesOf(db, "game_maps", "id", dto.maps);
     dto.quests = db.prepare("SELECT id, name, start_npc FROM game_quests WHERE start_npc = ? OR end_npc = ? ORDER BY id").all(dto.id, dto.id).map((q) => ({ id: q.id, name: q.name, role: q.start_npc === dto.id ? "starts" : "ends" }));
   } else if (kind === "quests") {
-    dto.npcs = namesOf(db, "game_npcs", "id", [dto.start_npc, dto.end_npc]);
-    dto.rewards.items = dto.rewards.items.map((x) => ({ game_id: x.id, count: x.count ?? null, name: namesOf(db, "game_items", "game_id", [x.id])[0]?.name ?? null, hub_id: hubIdOf(db, x.id) }));
+    dto.summary = dto.summary.map((t) => plainGameText(db, t));
+    dto.npcs = pictured(DATA, "npcs", namesOf(db, "game_npcs", "id", [dto.start_npc, dto.end_npc]));
+    // what the quest takes from you (negative count) is not a reward: it stays under the items it needs
+    dto.rewards.items = dto.rewards.items.filter((x) => Number(x.count ?? 1) > 0).map((x) => itemEntry(db, x));
     const need = dto.requirements?.end?.item ? Object.values(dto.requirements.end.item) : [];
-    dto.needs_items = need.map((x) => ({ game_id: x.id, count: x.count ?? null, name: namesOf(db, "game_items", "game_id", [x.id])[0]?.name ?? null }));
+    dto.needs_items = need.map((x) => itemEntry(db, x));
     const mobs = dto.requirements?.end?.mob ? Object.values(dto.requirements.end.mob) : [];
-    dto.needs_mobs = mobs.map((x) => ({ id: x.id, count: x.count ?? null, name: namesOf(db, "game_mobs", "id", [x.id])[0]?.name ?? null }));
+    dto.needs_mobs = pictured(DATA, "mobs", mobs.map((x) => ({ id: x.id, count: x.count ?? null, name: namesOf(db, "game_mobs", "id", [x.id])[0]?.name ?? null })));
   } else if (kind === "maps") {
     const counts = new Map(dto.mobs.map((x) => [x.id, x.count]));
-    dto.mobs = namesOf(db, "game_mobs", "id", dto.mobs.map((x) => x.id)).map((x) => ({ ...x, count: counts.get(x.id) ?? null }));
-    dto.npcs = namesOf(db, "game_npcs", "id", dto.npcs);
+    dto.mobs = pictured(DATA, "mobs", namesOf(db, "game_mobs", "id", dto.mobs.map((x) => x.id)).map((x) => ({ ...x, count: counts.get(x.id) ?? null })));
+    dto.npcs = pictured(DATA, "npcs", namesOf(db, "game_npcs", "id", dto.npcs));
     const to = new Map(namesOf(db, "game_maps", "id", dto.portals.map((x) => x.to_map)).map((x) => [x.id, x.name]));
     dto.portals = dto.portals.map((x) => ({ ...x, to_name: to.get(Number(x.to_map)) ?? null }));
     // from wz-lab's footholds.json (optional; empty before that extract has been run)
@@ -139,18 +148,26 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
     });
     return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   }
+  if (rest === "mob-filters") return send(req, res, 200, mobFilterOptions(db));
   m = /^(mobs|npcs|quests|skills|maps|scrolls)(?:\/(\d+))?$/.exec(rest);
   if (m) {
     const k = KINDS[m[1]];
     if (m[2]) {
       const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} WHERE ${ident(k.key, KIND_KEYS)} = ?`).get(Number(m[2]));
-      return r ? send(req, res, 200, detailExtras(db, m[1], withSprite(DATA, m[1], k.detail(r)))) : send(req, res, 404, { error: "not found" });
+      return r ? send(req, res, 200, detailExtras(db, m[1], withSprite(DATA, m[1], k.detail(r)), DATA)) : send(req, res, 404, { error: "not found" });
     }
     const q = (url.searchParams.get("q") || "").trim(), { limit, offset } = page(url);
     const where = q ? [`name LIKE ? OR CAST(${ident(k.key, KIND_KEYS)} AS TEXT) = ?`] : [], args = q ? [`%${q}%`, q] : [];
+    let order = k.order;
+    if (m[1] === "mobs") { const f = mobFilters(url.searchParams); where.push(...f.where); args.push(...f.args); order = f.order; }
     const total = db.prepare(`SELECT COUNT(*) AS n FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)}`).get(...args).n;
-    const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)} ORDER BY ${oneOf(k.order, KIND_ORDERS)} LIMIT ? OFFSET ?`).all(...args, limit, offset);
-    return send(req, res, 200, { total, items: rows.map((r) => withSprite(DATA, url.pathname.split("/").pop(), k.list(r))) });
+    const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)} ORDER BY ${oneOf(order, KIND_ORDERS)} LIMIT ? OFFSET ?`).all(...args, limit, offset);
+    let items = rows.map((r) => withSprite(DATA, m[1], k.list(r)));
+    if (m[1] === "quests") {   // NPC names instead of bare ids
+      const npc = new Map(namesOf(db, "game_npcs", "id", items.flatMap((x) => [x.start_npc, x.end_npc])).map((x) => [x.id, x.name]));
+      items = items.map((x) => ({ ...x, start_name: npc.get(x.start_npc) ?? null, end_name: npc.get(x.end_npc) ?? null }));
+    }
+    return send(req, res, 200, { total, items });
   }
   return send(req, res, 404, { error: "not found" });
 }

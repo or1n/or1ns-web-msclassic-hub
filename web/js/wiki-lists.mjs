@@ -2,6 +2,8 @@
 import { fmt, meso, ago, bindSort, nxPer1k } from "/shared/js/bento.mjs";
 import { html, nothing, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
+import { nameRole } from "/shared/js/name-role.mjs";
+import { filterBar } from "/shared/js/filter-bar.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { readSteps } from "/shared/js/read-steps.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
@@ -34,11 +36,11 @@ export async function renderCrates({ progress } = /** @type {any} */ ({})) {
   const day = (d) => { if (!d) return "—"; const x = new Date(d.replace("~", "")); return `${x.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} '${String(x.getUTCFullYear()).slice(2)}`; };
   const sc = { key: "start", dir: 1 }, si = { key: "released", dir: 1 };
   const ccols = [
-    { key: "crate", label: "Crate", cell: (r) => (r.url ? html`<a href=${r.url} target="_blank" rel="noopener" title="The official sale page on nexon.com">${r.crate}</a>` : r.crate) }, { key: "rates", label: "Rates", cell: (r) => (r.rates_url ? html`<a href=${r.rates_url} target="_blank" rel="noopener">post</a>` : "—"), value: (r) => (r.rates_url ? 1 : 0) }, { key: "period", label: "Period", num: true, cell: (r) => r.period ?? "—" }, { key: "start", label: "Released", cell: (r) => day(r.start), value: (r) => r.start || "" }, { key: "end", label: "Ended", cell: (r) => day(r.end), value: (r) => r.end || "" },
+    { key: "crate", label: "Crate", cell: (r) => html`<span class="icon-cell">${icon(r)}${r.url ? html`<a href=${r.url} target="_blank" rel="noopener" title="The official sale page on nexon.com">${r.crate}</a>` : html`<span>${r.crate}</span>`}</span>` }, { key: "rates", label: "Rates", cell: (r) => (r.rates_url ? html`<a href=${r.rates_url} target="_blank" rel="noopener">post</a>` : "—"), value: (r) => (r.rates_url ? 1 : 0) }, { key: "period", label: "Period", num: true, cell: (r) => r.period ?? "—" }, { key: "start", label: "Released", cell: (r) => day(r.start), value: (r) => r.start || "" }, { key: "end", label: "Ended", cell: (r) => day(r.end), value: (r) => r.end || "" },
     { key: "price", label: "Price (1)", num: true, cell: (r) => (r.prices?.[0] ? fmt(r.prices[0].amount) + " NX" : "—"), value: (r) => r.prices?.[0]?.amount ?? 0 },
     { key: "n", label: "Items", num: true, cell: (r) => r.items.length, value: (r) => r.items.length },
     { key: "rated", label: "With a rate", num: true, cell: (r) => r.items.filter((i) => i.rate != null).length, value: (r) => r.items.filter((i) => i.rate != null).length }];
-  const icols = [{ key: "name", label: "Item" }, { key: "released", label: "Released", cell: (r) => day(r.released), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? +(r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => r.crates.join(", ") }];
+  const icols = [{ key: "name", label: "Item", cell: (r) => named(r) }, { key: "released", label: "Released", cell: (r) => day(r.released), value: (r) => r.released || "" }, { key: "rate", label: "Rate", num: true, cell: (r) => (r.rate != null ? +(r.rate * 100).toFixed(2) + "%" : "—"), value: (r) => r.rate ?? -1 }, { key: "crates", label: "Crates", cell: (r) => r.crates.join(", ") }];
   fresh(html`${tile("Crates", html`<div id="cr-table"></div>`, { sub: "From nexon.com: each crate ran for two weeks (7 days to open afterwards). Items stay in the game for good and can be sold when unworn." })}
     ${tile("Items", html`<div id="ci-table"></div>`, { cls: "ui-defer", sub: `${idx.items.length} items from ${idx.crates.length} crate runs.` })}`, host);
   const panel = scanPanel("Cash shop items", idx.items, idx.items.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null || r.usual != null], ["Level", (r) => r.level != null, (r) => r.level != null]], { names: idx.items.map((i) => i.name) });
@@ -62,9 +64,9 @@ export async function renderMarket({ progress } = /** @type {any} */ ({})) {
     ${su ? tile("Scrolls used on sold equips", html`<div id="mk-scrolls"></div>`, { cls: "ui-defer", sub: `From ${fmt(su.sales_read)} sales with stats: slots used, and the stat the base item never has split into the most likely scroll tiers.` }) : nothing}`, host);
   const st = { key: "volume", dir: -1 }, sc = { key: "ev_ratio", dir: -1 }, si = { key: "score", dir: -1 }, ss = { key: "used", dir: -1 };
   const typeCols = [{ key: "type", label: "Type" }, { key: "items", label: "Items", num: true }, { key: "listed", label: "Listed ever", num: true, cell: (r) => fmt(r.listed) }, { key: "sold", label: "Sold ever", num: true, cell: (r) => fmt(r.sold) }, { key: "sell_through", label: "Sell-through", num: true, cell: (r) => (r.sell_through == null ? "—" : r.sell_through + "%") }, { key: "volume", label: "Volume", num: true, cell: (r) => meso(r.volume) }, { key: "volume_share", label: "Share", num: true, cell: (r) => r.volume_share + "%" }];
-  const crateCols = [{ key: "name", label: "Crate", cell: (r) => r.name + (r.label ? ` (${r.label})` : "") }, { key: "price_nx", label: "NX", num: true, cell: (r) => fmt(r.price_nx) }, { key: "ev_meso", label: "Worth of one", num: true, cell: (r) => meso(r.ev_meso) }, { key: "cost_meso", label: "NX in meso", num: true, cell: (r) => (r.cost_meso ? meso(r.cost_meso) : "—") }, { key: "ev_ratio", label: "Worth ÷ cost", num: true, cell: (r) => (r.ev_ratio == null ? "—" : html`<span class=${r.ev_ratio >= 1 ? "is-up" : "is-down"}>${r.ev_ratio}×</span>`) }];
-  const cashCols = [{ key: "name", label: "Item", cell: (r) => html`${r.name}${r.held ? html` <span class="pill pill--ok" title="In your NX Portfolio">×${r.held.qty}</span>` : nothing}` }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "worn", label: "Worn", num: true, cell: (r) => fmt(r.worn ?? "—") }, { key: "worn_7d", label: "Worn 7d", num: true, cell: (r) => fmt(r.worn_7d ?? "—") }, { key: "sold_total", label: "Sold ever", num: true, cell: (r) => fmt(r.sold_total ?? "—") }, { key: "listed_now", label: "Listed ever", num: true, cell: (r) => fmt(r.listed_now ?? "—") }, { key: "volume", label: "Volume", num: true, cell: (r) => (r.volume ? meso(r.volume) : "—") }, { key: "nx_rate", label: "🪙 per 1K NX", num: true, value: (r) => r.nx_rate || null, cell: (r) => (r.nx_rate ? html`${nxPer1k(r.nx_rate)}${r.nx_deal && r.nx_deal !== "fair" ? html` <span class="small">${r.nx_deal}</span>` : nothing}` : "—") }, { key: "predict_pct", label: "30 days", num: true, cell: (r) => pctc(r.predict_pct) }, { key: "score", label: "Advice", num: true, cell: (r) => advice(r) }];
-  const scrollCols = [{ key: "scroll", label: "Scroll" }, { key: "used", label: "Seen used", num: true }, { key: "on_items", label: "On items", num: true }];
+  const crateCols = [{ key: "name", label: "Crate", cell: (r) => named(r, r.name + (r.label ? ` (${r.label})` : "")) }, { key: "price_nx", label: "NX", num: true, cell: (r) => fmt(r.price_nx) }, { key: "ev_meso", label: "Worth of one", num: true, cell: (r) => meso(r.ev_meso) }, { key: "cost_meso", label: "NX in meso", num: true, cell: (r) => (r.cost_meso ? meso(r.cost_meso) : "—") }, { key: "ev_ratio", label: "Worth ÷ cost", num: true, cell: (r) => (r.ev_ratio == null ? "—" : html`<span class=${r.ev_ratio >= 1 ? "is-up" : "is-down"}>${r.ev_ratio}×</span>`) }];
+  const cashCols = [{ key: "name", label: "Item", cell: (r) => html`${named(r)}${r.held ? html` <span class="pill pill--ok" title="In your NX Portfolio">×${r.held.qty}</span>` : nothing}` }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "worn", label: "Worn", num: true, cell: (r) => fmt(r.worn ?? "—") }, { key: "worn_7d", label: "Worn 7d", num: true, cell: (r) => fmt(r.worn_7d ?? "—") }, { key: "sold_total", label: "Sold ever", num: true, cell: (r) => fmt(r.sold_total ?? "—") }, { key: "listed_now", label: "Listed ever", num: true, cell: (r) => fmt(r.listed_now ?? "—") }, { key: "volume", label: "Volume", num: true, cell: (r) => (r.volume ? meso(r.volume) : "—") }, { key: "nx_rate", label: "🪙 per 1K NX", num: true, value: (r) => r.nx_rate || null, cell: (r) => (r.nx_rate ? html`${nxPer1k(r.nx_rate)}${r.nx_deal && r.nx_deal !== "fair" ? html` <span class="small">${r.nx_deal}</span>` : nothing}` : "—") }, { key: "predict_pct", label: "30 days", num: true, cell: (r) => pctc(r.predict_pct) }, { key: "score", label: "Advice", num: true, cell: (r) => advice(r) }];
+  const scrollCols = [{ key: "scroll", label: "Scroll", cell: (r) => named(r, r.scroll) }, { key: "used", label: "Seen used", num: true }, { key: "on_items", label: "On items", num: true }];
   const dT = () => draw(t ? tableView({ sort: st, rows: t.types || [], columns: typeCols }) : empty("Not read: press Retry above."), $("#mk-types"));
   const dC = () => { if (ci) draw(tableView({ sort: sc, rows: ci.crates, columns: crateCols }), $("#mk-crates")); };
   const dI = () => { if (ci) draw(tableView({ sort: si, rows: ci.items.filter((x) => x.price), columns: cashCols }), $("#mk-cash")); };
@@ -112,26 +114,31 @@ export async function renderCrafting({ progress } = /** @type {any} */ ({})) {
 // ---------- NPC shops ----------
 export async function renderShops({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-shops");
-  // the shops and the icon list are read at the same time (the icons are optional) and both are static data: the saved copy draws at once
-  let d, il; try { [d, il] = await readSteps([{ label: "NPC shops", run: () => getStatic("/api/npc-shops", () => redrawView("shops")) }, { label: "item icons", run: () => getStatic("/api/items?limit=20000&all=1&fields=name,icon_url", () => redrawView("shops")), optional: true }], progress); progress?.(0.95, "Drawing the shop lines"); } catch (e) { fresh(tile("NPC shops", failed(e, "Could not read the shops", "Open meowdb.com/msclassic/npc-shops with the extension to fill it.", renderShops)), host); return; }
-  // the icon of each item: from the hub's item list by name (shop lines carry only the name)
-  const iconByName = {}; for (const it of il?.items || []) if (it.icon_url && !iconByName[it.name.toLowerCase()]) iconByName[it.name.toLowerCase()] = it.icon_url;
-  const rows = d.shops.flatMap((s) => s.items.map((it) => ({ item: it.name, icon_url: iconByName[String(it.name).toLowerCase()] || null, price: it.price, rank: it.rank || "—", shop: s.title, town: s.town, map: s.map, open: s.active })));
+  // one request: the hub adds each line's picture and each shop's NPC, role and picture (static data: the saved copy draws at once)
+  let d; try { [d] = await readSteps([{ label: "NPC shops", run: () => getStatic("/api/npc-shops", () => redrawView("shops")) }], progress); progress?.(0.95, "Drawing the shop lines"); } catch (e) { fresh(tile("NPC shops", failed(e, "Could not read the shops", "Open meowdb.com/msclassic/npc-shops with the extension to fill it.", renderShops)), host); return; }
+  const rows = d.shops.flatMap((s, k) => s.items.map((it) => ({ item: it.name, icon_url: it.icon_url || null, price: it.price, rank: it.rank || "—", keeper: k, npc: s.npc, role: s.role, npc_icon: s.npc_icon, town: s.town, map: s.map, open: s.active })));
+  const keeper = (r) => nameRole({ name: r.npc, role: r.role, icon: r.npc_icon }, { size: 40 });
   const st = { key: "item", dir: 1 };
-  const cols = [{ key: "item", label: "Item", cell: (r) => named(r, r.item) }, { key: "price", label: "Price", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") }, { key: "rank", label: "Needs" }, { key: "shop", label: "Shop" }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
-  // two filters: citizenship shops (the item needs a citizenship grade) or regular ones, and the town (the area)
-  let kind = "all", area = "all";
+  const itemCols = [{ key: "item", label: "Item", cell: (r) => named(r, r.item) }, { key: "price", label: "Price", num: true, cell: (r) => (r.price != null ? meso(r.price) : "—") }, { key: "rank", label: "Needs" }];
+  const cols = [...itemCols, { key: "npc", label: "NPC", cell: keeper }, { key: "town", label: "Town" }, { key: "map", label: "Map" }];
+  // filters: citizenship shops (the item needs a citizenship grade) or regular ones, the town, and one NPC (their whole shop)
+  /** @type {Record<string, string>} */ let f = {};
   const towns = [...new Set(rows.map((r) => r.town).filter(Boolean))].sort();
-  const KINDS = [["all", "All"], ["citizen", "Citizenship"], ["regular", "Regular"]];
+  const npcOptions = towns.map((t) => ({ group: t, options: d.shops.map((s, k) => ({ s, k })).filter((x) => x.s.town === t).map((x) => [String(x.k), x.s.role ? `${x.s.npc}: ${x.s.role}` : x.s.npc]) }));
+  const defs = [
+    { key: "npc", label: "NPC (whole shop)", type: "select", any: "All NPCs", options: npcOptions },
+    { key: "town", label: "Area (town)", type: "select", any: "All areas", options: towns.map((t) => [t, t]) },
+    { key: "kind", label: "Kind of shop", type: "select", any: "All", options: [["citizen", "Citizenship"], ["regular", "Regular"]] },
+  ];
   const drawT = () => {
-    const shown = rows.filter((r) => (kind === "all" || (kind === "citizen" ? r.rank !== "—" : r.rank === "—")) && (area === "all" || r.town === area));
-    draw(html`${KINDS.map(([k, l]) => html`<button type="button" class=${`seg__btn${k === kind ? " is-active" : ""}`} data-kind=${k} aria-pressed=${String(k === kind)}>${l}</button>`)}`, $("#sh-kinds"));
-    draw(html`${scanPanel(kind === "all" ? "All shops" : kind === "citizen" ? "Citizenship shops" : "Regular shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", () => kind === "citizen"]], { names: [...new Set(shown.map((r) => r.item))] })}${tableView({ columns: cols, rows: shown, sort: st })}`, $("#sh-table"));
+    const one = f.npc != null ? d.shops[Number(f.npc)] : null;
+    // one NPC picked: the whole shop, whatever the other filters say
+    const shown = rows.filter((r) => (one ? r.keeper === Number(f.npc) : (!f.kind || (f.kind === "citizen" ? r.rank !== "—" : r.rank === "—")) && (!f.town || r.town === f.town)));
+    draw(filterBar({ filters: defs, values: f, label: "Shop filters", onChange: (v) => { f = v.npc != null && v.npc !== f.npc ? { npc: v.npc } : v; drawT(); } }), $("#sh-filters"));
+    draw(html`${one ? html`<div class="cluster">${nameRole({ name: one.npc, role: one.role, icon: one.npc_icon }, { size: 64 })}<span class="muted small">${one.town}, ${one.map}. ${shown.length} items.</span></div>` : scanPanel(f.kind === "citizen" ? "Citizenship shops" : f.kind === "regular" ? "Regular shops" : "All shops", shown, rows.length, [["Icon", (r) => !!r.icon_url], ["Price", (r) => r.price != null], ["Needs (citizenship)", (r) => r.rank !== "—", () => f.kind === "citizen"]], { names: [...new Set(shown.map((r) => r.item))] })}${tableView({ columns: one ? itemCols : cols, rows: shown, sort: st, filters: false })}`, $("#sh-table"));
     $("#sh-count").textContent = `${shown.length} items shown`;
   };
-  fresh(tile("NPC shops", html`<div class="filters" id="sh-filters"><span class="seg" role="group" aria-label="Kind of shop" id="sh-kinds"></span><label class="field"><span class="field__label">Area (town)</span><select id="sh-area"><option value="all">All areas</option>${towns.map((t) => html`<option value=${t}>${t}</option>`)}</select></label><span id="sh-count" class="small muted"></span></div><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` }), host);
-  $("#sh-filters").addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest("[data-kind]"); if (!b) return; kind = b.dataset.kind; drawT(); });
-  $("#sh-area").addEventListener("change", (e) => { area = /** @type {any} */ (e.target).value; drawT(); });
+  fresh(tile("NPC shops", html`<div id="sh-filters"></div><span id="sh-count" class="small muted" role="status"></span><div id="sh-table"></div>`, { sub: `${rows.length} items in ${d.shops.length} shops. “Needs” is the citizenship grade (in the shop's own town).` }), host);
   drawT(); bindSort($("#sh-table"), st, drawT);
 }
 

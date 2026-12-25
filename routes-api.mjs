@@ -1,4 +1,5 @@
 import { median } from "./lib/stats.mjs";
+import { fillFromGame, fillOne } from "./lib/game-pictures.mjs";
 import { cols, pickCols } from "./lib/fields.mjs";
 import { needQueue } from "./lib/need-queue.mjs";
 import { whereSql, andWhere } from "./lib/sql-ident.mjs";
@@ -67,7 +68,7 @@ apiRoutes
       const order = url.searchParams.get("sort") === "id" ? "id" : "name";
       const rows = db.prepare(`SELECT ${pickCols("items", url.searchParams.get("fields"))} FROM items ${whereSql(where)} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...args, limit, offset);
     const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM items ${whereSql(where)}`).get(...args).n);
-      return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
+      return send(req, res, 200, { items: fillFromGame(db, rows), total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
     } })
   .add({ method: "GET", path: "/api/items/search", summary: "Item search for pickers: ?q= (id or part of a name), ?limit= (1 to 50, default 20). Small hits { id, name, category }, from an in-memory index that is rebuilt only when the items change.", handler: (req, res, c) => {
     const { db, send, url, DATA } = c, hide = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf));
@@ -93,7 +94,7 @@ apiRoutes
         const ls = db.prepare(`SELECT l.price, l.slots, l.max_slots, l.stats_json FROM listings l WHERE l.scan_id = ? AND ${notFlaggedSql("l")} ORDER BY l.price`).all(scan.id);
         summary = { scan_id: scan.id, captured_at: scan.captured_at, window: scan.window_label, listings: ls.length, lowest: ls[0]?.price ?? null, median: median(ls.map((l) => l.price)), clean: ls.filter((l) => l.max_slots && l.slots === l.max_slots).length };
       }
-      return send(req, res, 200, { item, facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
+      return send(req, res, 200, { item: fillOne(db, item), facts, card: cardRow ? { ...JSON.parse(cardRow.json), permission_status: cardRow.permission_status } : null, latest_scan: summary, record: itemRecord(db, { hub: id }) });
     } });
 
 /** Unavailable items: in the game files, but nothing on record says they can be got (lib/availability.mjs). The Wiki shows them in a tab; the apps hide the ones marked "hidden". */
@@ -101,7 +102,7 @@ apiRoutes
   .add({ method: "GET", path: "/api/unavailable", summary: "Unavailable items with the reason, per category and sub-category (?category=, ?sub=, ?q=, ?only=hidden|unverified, ?limit=, ?cursor=); the summary counts every category.", handler: (req, res, c) => {
     const q = c.url.searchParams, idx = availability(c.db, c.DATA, placeOf), want = (q.get("q") || "").toLowerCase(), cat = q.get("category"), sub = q.get("sub"), only = q.get("only");
     const all = [];
-    for (const r of c.db.prepare("SELECT id, name, category, site_category, site_sub, level, job, icon_url, game_id FROM items").all()) {
+    for (const r of c.db.prepare("SELECT id, name, category, site_category, site_sub, level, job, icon_url, game_id FROM items").all().map((x) => fillOne(c.db, x))) {
       const v = idx.get(Number(r.id)); if (!v || v.available) continue;
       const pl = placeOf(r); all.push({ id: r.id, name: r.name, top: pl.top, sub: pl.sub, level: r.level, job: r.job, icon_url: r.icon_url, game_id: r.game_id, reason: v.reason, hidden: v.hide, strong: v.strong, by: v.by });
     }

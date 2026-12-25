@@ -72,8 +72,8 @@ export const baseAccuracy = (dex, level, luk, { job = "Thief", int = 0 } = {}) =
 export const totalAccuracy = ({ dex, level, luk, direct = 0, nimbleBody = 0 }) => baseAccuracy(dex, level, luk) + direct + nimbleBody;
 
 // ---- Throwing stars ----
-/** Chance Claw Mastery returns a thrown star: 5% at Lv1, 9% at Lv5, 25% at Lv20 (guide values). */
-export const starRetrieval = (lv) => ({ 0: 0, 1: 0.05, 5: 0.09, 20: 0.25 })[lv] ?? (lv <= 0 ? 0 : lv < 5 ? 0.05 + (lv - 1) * 0.01 : 0.09 + ((lv - 5) / 15) * 0.16);
+/** Chance Claw Mastery returns a thrown star, as the client has it: level + 4 percent for levels 1 to 19, 25% at level 20. */
+export const starRetrieval = (lv) => (lv <= 0 ? 0 : lv >= 20 ? 0.25 : (lv + 4) / 100);
 /** Stars lost an hour: 2 stars per cast, castsPerHour casts, minus those retrieved; times the NPC recharge price per star. */
 export const starsLostPerHour = (castsPerHour, retrieval) => castsPerHour * 2 * (1 - retrieval);
 export const starCostPerHour = (castsPerHour, retrieval, mesoPerStar) => starsLostPerHour(castsPerHour, retrieval) * mesoPerStar;

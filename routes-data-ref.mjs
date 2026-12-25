@@ -9,6 +9,7 @@ import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
 import { findItem } from "./lib/aliases.mjs";
 import { ownIcons } from "./lib/own-icons.mjs";
+import { crateIndexWithPictures, shopsWithPictures } from "./lib/game-pictures.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
 import { json, loadScans, loadCards, referenceEntry, filesVersion } from "./routes-data-lib.mjs";
@@ -167,9 +168,9 @@ export const dataGetRoutes = createRouteTable()
       return send(req, res, j ? 200 : 404, j || { error: "no hair and face lists yet: open msclassicfashion.com/en/beauty with the extension" });
   } })
   .add({ method: "GET", path: "/api/crate-index", summary: "Read /api/crate-index", handler: async (req, res, c) => {
-    const { send, DATA } = c;
+    const { send, DATA, db } = c;
       const j = await json(join(DATA, "reference", "crate-index.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no crate index yet" });
+      return send(req, res, j ? 200 : 404, j ? crateIndexWithPictures(db, j) : { error: "no crate index yet" });
   } })
   .add({ method: "GET", path: "/api/crafting", summary: "Read /api/crafting", handler: async (req, res, c) => {
     const { send, DATA, db } = c;
@@ -188,9 +189,10 @@ export const dataGetRoutes = createRouteTable()
       return send(req, res, e.value.__404 ? 404 : 200, e.text, JSON_TYPE, e.pre);
   } })
   .add({ method: "GET", path: "/api/npc-shops", summary: "Read /api/npc-shops", handler: async (req, res, c) => {
-    const { send, DATA } = c;
+    const { send, DATA, db } = c;
       const file = join(DATA, "reference", "npc-shops.json");
-      const e = await hubMemo.getAsync("npc-shops:" + DATA, { ttl: 600000, version: () => mtimeOf(file) }, async () => (await json(file, null)) || { ...{ error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs" }, __404: true });
+      // the captured titles glue the NPC's name to the role ("SamArmor Seller"): each shop gets npc, role and pictures from the game tables
+      const e = await hubMemo.getAsync("npc-shops:" + DATA, { ttl: 600000, version: () => mtimeOf(file) }, async () => { const j = await json(file, null); return j ? shopsWithPictures(db, DATA, j) : { error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs", __404: true }; });
       return send(req, res, e.value.__404 ? 404 : 200, e.text, JSON_TYPE, e.pre);
   } })
   .add({ method: "GET", path: "/api/buffs", summary: "Read /api/buffs", handler: async (req, res, c) => {

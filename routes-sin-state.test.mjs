@@ -72,7 +72,7 @@ test("build, stats, damage tiles and slot effects equal the old in-page maths", 
   assert.equal(r.stats.avoid, avoidFromStats(b.luk, b.dex) + fx.avoid + buffs.avoid);
   assert.equal(r.stats.speed, fx.hasteSpeed + buffs.speed);
   assert.equal(r.stats.int, char.baseInt + g.int);
-  const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: 150, attack: "luckySeven" });
+  const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: fx.luckySevenPct || 130, attack: "luckySeven" });
   const m = againstMob(raw, { level: char.level, mob: { level: char.mobLevel, def: char.mobDef }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
   assert.equal(r.tiles.hitMin, m.hit.min); assert.equal(r.tiles.critMax, m.crit.max); assert.equal(r.tiles.perCastAvg, m.perCast.avg);
   assert.deepEqual(r.tiles.kill, wire(hitsToKill(char.mobHp, m)));
@@ -88,7 +88,7 @@ test("kill odds per monster equal the old picker maths", async () => {
   const r = (await post("/api/sin/state", { ...base, want: { mobs } })).body;
   const { st } = oldState(), { fx } = oldState();
   const b = computeBuild(kb, st), acc = totalAccuracy({ dex: b.dex, level: char.level, luk: b.luk, direct: buffs.acc, nimbleBody: fx.acc });
-  const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: 150, attack: "luckySeven" });
+  const raw = weaponHit({ weapon: "claw", stats: { luk: b.luk, str: b.str, dex: b.dex }, watk: b.watk, attackPower: b.attackPower, skillPct: fx.luckySevenPct || 130, attack: "luckySeven" });
   mobs.forEach((mob, i) => {
     const rr = againstMob(raw, { level: char.level, mob: { level: mob.level, def: mob.defense }, crit: { rate: b.critRate || 0, damage: b.critDmg || 0 } });
     const hc = playerHitChance({ accuracy: acc, level: char.level, mobLevel: mob.level, mobAvoid: mob.avoid || 0 });

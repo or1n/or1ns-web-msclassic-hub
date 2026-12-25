@@ -9,6 +9,7 @@ import { memo } from "./lib/memo.mjs";
 import { megaphoneFor, megaphoneAll, megaphoneHistory } from "./lib/megaphone.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
 import { scrollUsage } from "./lib/scroll-usage.mjs";
+import { usageWithPictures } from "./lib/game-pictures.mjs";
 import { variantData } from "./lib/variants-data.mjs";
 import { scrollPrices } from "./lib/scroll-prices.mjs";
 import { cashEntry, JSON_UTF8, isObj } from "./routes-market-lib.mjs";
@@ -22,7 +23,7 @@ export const marketRoutes = createRouteTable()
     const d = variantData(c.db, id, { stat: q.get("stat") || null, days: Number(q.get("days")) || 30, withObs: q.get("obs") === "1" });
     return d ? c.send(req, res, 200, d) : c.send(req, res, 404, { error: "no such item" });
   } })
-  .add({ method: "GET", path: "/api/scroll-usage", summary: "Scroll usage (cached 60 s).", handler: (req, res, c) => { const e = memo.get("scroll-usage", { ttl: 60000, volatile: ["at"] }, () => scrollUsage(c.db)); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } })
+  .add({ method: "GET", path: "/api/scroll-usage", summary: "Scroll usage (cached 60 s).", handler: (req, res, c) => { const e = memo.get("scroll-usage", { ttl: 60000, volatile: ["at"] }, () => usageWithPictures(c.db, scrollUsage(c.db))); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } })
   .add({ method: "GET", path: "/api/worn", summary: "Worn counts per game id (ClassicRank).", handler: (req, res, c) => c.send(req, res, 200, { items: [...wornByGameId(c.db).values()] }) })
   .add({ method: "GET", path: "/api/megaphone/history", summary: "Megaphone price history: ?item_id=, ?days=.", handler: (req, res, c) => c.send(req, res, 200, { history: megaphoneHistory(c.db, c.url.searchParams.get("item_id"), c.url.searchParams.get("days")) }) })
   .add({ method: "GET", path: "/api/megaphone", summary: "Megaphone listings: ?name= for one item, else all.", handler: (req, res, c) => { const n = c.url.searchParams.get("name"); c.send(req, res, 200, n ? { item: megaphoneFor(c.db, n) } : { items: megaphoneAll(c.db) }); } })

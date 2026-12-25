@@ -16,6 +16,7 @@ import { createSeq, NO_SUB } from "./web-logic.mjs";
 import { fillGapButtons, gapBar, openItem } from "./wiki-item.mjs";
 import { renderBuffs, renderCrafting, renderCrates, renderMarket, renderReference, renderShops } from "./wiki-lists.mjs";
 import { renderHealth, renderSkills, renderUnavailable } from "./wiki-health.mjs";
+import { renderQuestRewards } from "./wiki-quests.mjs";
 
 /** @param {string} s @param {ParentNode} [r] @returns {any} */
 export const $ = (s, r = document) => r.querySelector(s);
@@ -140,7 +141,7 @@ export function drawTable() {
 }
 
 // ---------- plumbing ----------
-const VIEWS = { skills: renderSkills, buffs: renderBuffs, crates: renderCrates, market: renderMarket, crafting: renderCrafting, shops: renderShops, reference: renderReference, health: renderHealth, unavailable: renderUnavailable };
+const VIEWS = { skills: renderSkills, buffs: renderBuffs, crates: renderCrates, market: renderMarket, crafting: renderCrafting, shops: renderShops, reference: renderReference, health: renderHealth, unavailable: renderUnavailable, questrewards: renderQuestRewards };
 /** Opens a tab. Until the view has drawn: a progress line with what is read, "n of N", the percent and the time left (real counts from readSteps, not a timer); the error with Try again when a read fails.
  *  A tab that already shows content is not blanked: it is redrawn in place. The view gets { progress } and reports its own reads. */
 export function runView(v) {

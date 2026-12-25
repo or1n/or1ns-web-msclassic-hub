@@ -29,6 +29,7 @@ import { ownIcons } from "./lib/own-icons.mjs";
 import { memo } from "./lib/memo.mjs";
 import { createDbWorkerPool } from "../../../shared/node/db-worker.mjs";
 import { cashInsights } from "./lib/cash-insights.mjs";
+import { insightsWithPictures } from "./lib/game-pictures.mjs";
 import { saveMegaphone, megaphoneFor, megaphoneAll, megaphoneHistory } from "./lib/megaphone.mjs";
 import { fileMegaphoneFeed } from "./lib/megaphone-feed.mjs";
 import { marketByType } from "./lib/market-by-type.mjs";
@@ -64,7 +65,7 @@ export const infBest = (db, DATA, refresh = false) => memo.get("inflation-best",
 export const calEntry = (db, refresh = false) => memo.getSwr("calibration", { ttl: TTL, volatile: ["updated_at"], refresh }, () => fitCalibration(db), offThread(db, "calibrationJob", [], () => fitCalibration(db)), { onError: onBgError("calibration") });
 export const cashEntry = (db, DATA) => memo.get("cash-insights", { ttl: 120000, volatile: ["at"] }, () => {
   const forecast = new Map((infEntry(db, DATA).value.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, up: o.analog?.up ?? null }]));
-  return ownIcons(cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast }));
+  return ownIcons(insightsWithPictures(db, cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast })));
 });
 /** Builds the slow answers in the background after the hub starts (never blocks start). */
 /** @param {any} db @param {string} DATA @param {(m: string) => void} [log] */

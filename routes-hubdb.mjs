@@ -1,4 +1,5 @@
 import { credited } from "./lib/meso-source.mjs";
+import { fillOne } from "./lib/game-pictures.mjs";
 import { memo } from "./lib/memo.mjs";
 import { marketOf } from "./lib/meowdb-market.mjs";
 import { mesowatchOf } from "./lib/mesowatch-market.mjs";
@@ -66,7 +67,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const key = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     }).value.slice();   // a copy: the sort below must not reorder the shared list
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
@@ -95,7 +96,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
     if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));

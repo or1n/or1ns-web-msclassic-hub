@@ -1,4 +1,5 @@
 // Market read routes (GET).
+import { fillFromGame, fillOne } from "./lib/game-pictures.mjs";
 import { notSuspectSql } from "./lib/price-check.mjs";
 import { median, quantile } from "./lib/stats.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
@@ -83,10 +84,11 @@ export const marketGetRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/equip", summary: "Equipment for a slot: items in the database with their stats, price and icon, ready for a picker.", handler: async (req, res, c) => {
     const { send, DATA, db, url } = c;
       const category = url.searchParams.get("category");
-      const rows = category
+      let rows = category
         // the site's own sub-category wins (Dark Pilfer is saved under "Equip" and Dark Cleave under "Claw", but both say Hat / Gloves on the site)
         ? db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE (site_sub = ? OR ((site_sub IS NULL OR site_sub = '') AND category = ?)) AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all(category, category)
         : db.prepare("SELECT id, name, category, site_sub, usual, lowest, icon_url, level, last_scanned, job, game_id FROM items WHERE category NOT IN ('Use','Etc','Setup','Cash','Scrolls','Other') AND COALESCE(site_category, '') <> 'Cash' ORDER BY name").all();   // cash equips cannot be scrolled
+      rows = fillFromGame(db, rows);
       const stats = itemStatsForRows(db, rows);
       const hideSet = new Set(url.searchParams.get("all") === "1" ? [] : hiddenIds(db, DATA, placeOf)), loopback = isHost(clientAddress(req)), want = (url.searchParams.get("fields") || "").split(",").map((f) => f.trim()).filter((f) => /^[a-z_]+$/.test(f)), slim = (o) => (want.length ? Object.fromEntries(want.filter((f) => f in o).map((f) => [f, o[f]]).concat([["id", o.id]])) : o), pg = pageOf(rows.filter((r) => !hideSet.has(r.id)).map((r) => slim({ ...r, stats: stats.get(r.id) || {} })), pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 });
       return send(req, res, 200, { items: pg.items, total: pg.total, next_cursor: pg.next_cursor });
@@ -109,7 +111,7 @@ export const marketGetRoutes = createRouteTable()
       const names = (url.searchParams.get("names") || "").split("|").map((s) => s.trim()).filter(Boolean).slice(0, 200);
       if (!names.length) return send(req, res, 400, { error: "names=a|b|c required" });
       const rows = db.prepare(`SELECT id, name, category, usual, lowest, icon_url, level, last_scanned FROM items WHERE LOWER(name) IN (${names.map(() => "?").join(",")})`).all(...names.map((n) => n.toLowerCase()));
-      return send(req, res, 200, { items: rows });
+      return send(req, res, 200, { items: fillFromGame(db, rows) });
   } })
   .add({ method: "GET", path: "/api/price-by-stat", summary: "Price tiers of one item by a stat (for example Steel Slain by W.ATT), from its newest scan: rows of { value, slots, count, min, p25, median } where slots is the upgrade slots left.", handler: async (req, res, c) => {
     const { send, db, url } = c;
@@ -134,7 +136,7 @@ export const marketGetRoutes = createRouteTable()
       const asked = Number(url.searchParams.get("item_id")), id = knownItemId(db, asked) ?? asked;
       if (!id) return send(req, res, 400, { error: "item_id required" });
       const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
-      const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub, game_id FROM items WHERE id = ?").get(id);
+      const item = fillOne(db, db.prepare("SELECT id, name, level, usual, icon_url, site_sub, game_id FROM items WHERE id = ?").get(id));
       if (!scan) return send(req, res, 200, { item, scan: null, listings: [] });
       const listings = db.prepare("SELECT price, slots, max_slots, stats_json, listed_at, stock, vs_fm, channel, room, shop, shop_title, map_name, was FROM listings WHERE scan_id = ? AND price > 0 ORDER BY price").all(scan.id)
         .map((l) => ({ price: l.price, slots: l.slots, stock: l.stock, listed_at: l.listed_at, vs_fm: l.vs_fm, channel: l.channel, room: l.room, shop: l.shop, shop_title: l.shop_title, map_name: l.map_name, was: l.was, stats: l.stats_json ? JSON.parse(l.stats_json) : {} }));
@@ -216,7 +218,7 @@ export const marketGetRoutes = createRouteTable()
       const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${oneOf(WHERE, [WHERE])} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
       const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
         FROM items i JOIN scans s ON s.id = (SELECT id FROM scans WHERE item_id = i.id ORDER BY captured_at DESC, id DESC LIMIT 1) WHERE ${oneOf(WHERE, [WHERE])} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
-      return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
+      return send(req, res, 200, { items: fillFromGame(db, rows), total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
   } })
   .add({ method: "GET", path: "/api/meso-prices", summary: "Read /api/meso-prices", handler: async (req, res, c) => {
     const { send, db, url } = c;

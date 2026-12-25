@@ -28,7 +28,7 @@ function leaving(e) {
 const GROUPS = [
   { id: "items", label: "Items", icon: "▤", parts: [
     { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
-    { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }, { id: "unavailable", label: "Unavailable" }] },
+    { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }, { id: "questrewards", label: "Quest rewards" }, { id: "unavailable", label: "Unavailable" }] },
   { id: "game", label: "Game", icon: "◆", parts: [
     { id: "monsters", label: "Monsters", href: "/wiki/game.html#monsters" }, { id: "npcs", label: "NPCs", href: "/wiki/game.html#npcs" }, { id: "quests", label: "Quests", href: "/wiki/game.html#quests" },
     { id: "game-skills", label: "Skills", href: "/wiki/game.html#game-skills" }, { id: "maps", label: "Maps", href: "/wiki/game.html#maps" }, { id: "scrolls", label: "Scrolls", href: "/wiki/game.html#scrolls" },
