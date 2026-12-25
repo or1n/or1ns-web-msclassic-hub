@@ -6,10 +6,10 @@ import { startLoad } from "/shared/js/loader.mjs";
 
 // A link that leaves this page (Game, Data pages) is a full page load: warm it before the click (idle time and on hover/focus: the page and its module graph, so the
 // ~100 small module requests do not queue after the click) and show the loader the moment it is clicked, with what is being opened.
-const MODULE_OF = { "/hub/game.html": "/hub/js/game-page.mjs?v=1" };
+const MODULE_OF = { "/wiki/game.html": "/wiki/js/game-page.mjs?v=1" };
 const warmed = new Set();
 function warm(href) {
-  const path = href.split("#")[0]; if (!path.startsWith("/hub/") || warmed.has(path) || path === location.pathname) return; warmed.add(path);
+  const path = href.split("#")[0]; if (!path.startsWith("/wiki/") || warmed.has(path) || path === location.pathname) return; warmed.add(path);
   const add = (rel, url) => { const l = document.createElement("link"); l.rel = rel; l.href = url; document.head.append(l); };
   add("prefetch", path); if (MODULE_OF[path]) add("modulepreload", MODULE_OF[path]);
 }
@@ -30,16 +30,16 @@ const GROUPS = [
     { id: "items", label: "Items" }, { id: "buffs", label: "Buffs" }, { id: "crates", label: "Cash shop" }, { id: "market", label: "Market" },
     { id: "crafting", label: "Crafting" }, { id: "shops", label: "NPC shops" }, { id: "skills", label: "Skills" }, { id: "unavailable", label: "Unavailable" }] },
   { id: "game", label: "Game", icon: "◆", parts: [
-    { id: "monsters", label: "Monsters", href: "/hub/game.html#monsters" }, { id: "npcs", label: "NPCs", href: "/hub/game.html#npcs" }, { id: "quests", label: "Quests", href: "/hub/game.html#quests" },
-    { id: "game-skills", label: "Skills", href: "/hub/game.html#game-skills" }, { id: "maps", label: "Maps", href: "/hub/game.html#maps" }, { id: "scrolls", label: "Scrolls", href: "/hub/game.html#scrolls" },
-    { id: "showcase", label: "Showcase", href: "/hub/game.html#showcase" }, { id: "credit", label: "Game data", href: "/hub/game.html#credit" }] },
+    { id: "monsters", label: "Monsters", href: "/wiki/game.html#monsters" }, { id: "npcs", label: "NPCs", href: "/wiki/game.html#npcs" }, { id: "quests", label: "Quests", href: "/wiki/game.html#quests" },
+    { id: "game-skills", label: "Skills", href: "/wiki/game.html#game-skills" }, { id: "maps", label: "Maps", href: "/wiki/game.html#maps" }, { id: "scrolls", label: "Scrolls", href: "/wiki/game.html#scrolls" },
+    { id: "showcase", label: "Showcase", href: "/wiki/game.html#showcase" }, { id: "credit", label: "Game data", href: "/wiki/game.html#credit" }] },
   { id: "data", label: "Data", icon: "◔", parts: [
     { id: "reference", label: "Reference" }, { id: "health", label: "Data health" },
-    { id: "wikidata", label: "Wiki data", href: "/hub/wiki-data.html" }, { id: "scanning", label: "Scanning", href: "/hub/data.html" }, { id: "nexon", label: "Nexon", href: "/hub/nexon.html" }, { id: "jobs", label: "Jobs", href: "/hub/jobs.html" }, { id: "captures", label: "Captures", href: "/hub/captures.html" }, { id: "algorithms", label: "Algorithms", href: "/hub/algorithms.html" }] },
+    { id: "wikidata", label: "Wiki data", href: "/wiki/wiki-data.html" }, { id: "formulas", label: "Formulas", href: "/wiki/formulas.html" }, { id: "scanning", label: "Scanning", href: "/wiki/data.html" }, { id: "nexon", label: "Nexon", href: "/wiki/nexon.html" }, { id: "jobs", label: "Jobs", href: "/wiki/jobs.html" }, { id: "captures", label: "Captures", href: "/wiki/captures.html" }, { id: "algorithms", label: "Algorithms", href: "/wiki/algorithms.html" }] },
 ];
 export const groupOf = (part) => GROUPS.find((g) => g.parts.some((p) => p.id === part))?.id || "items";
-const onIndex = () => location.pathname.replace(/\/index\.html$/, "/") === "/hub/";
-const hrefOf = (p) => p.href || "/hub/#" + p.id;
+const onIndex = () => location.pathname.replace(/\/index\.html$/, "/") === "/wiki/";
+const hrefOf = (p) => p.href || "/wiki/#" + p.id;
 
 /** Draws both rows. onPick(part) is called for parts that live on this page; the others are plain links. */
 export function drawWikiNav(nav, current, onPick) {

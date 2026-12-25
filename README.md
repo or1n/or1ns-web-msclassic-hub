@@ -46,10 +46,11 @@ Algorithms: the maths the apps call, listed by name.
 | --- | --- |
 | **Wiki: every item, price, buff and crate** | Browse every item, parameter, price, sale, buff, crate and reference page. Items that share a name keep their own stats; NPC shops filter by Citizenship and Area. |
 | **Data page: what the hub holds** | What is missing, so you know what to scan next. A scan builder to pick a custom set of items to read. Where each source stands: rows and how long ago it was last seen. Coverage per kind of item and per dataset. |
+| **Formulas** | `/wiki/formulas.html` shows the OSMS Data Explorer formulas (CC BY 4.0) with inputs you can change; the hub works each result. None is confirmed in game yet. |
 | **Game version and maintenance** | The Nexon timeline: game version and maintenance posts, with times in your own time zone. |
-| **Maple Watch** | The buff, HP, MP, EXP and map page lives in its own folder, [`maple-watch`](https://github.com/or1n/or1ns-web-msclassic-maple-watch); the hub serves it at `/hub/maple-watch.html` and keeps its data. |
+| **Maple Watch** | The buff, HP, MP, EXP and map page lives in its own folder, [`maple-watch`](https://github.com/or1n/or1ns-web-msclassic-maple-watch); the hub serves it at `/maple-watch/` and keeps its data. |
 | **Game maths: the algorithms list** | Scroll value and routes, Sin damage and gear search, inflation, EXP, growth and kill odds, all worked out on the server. This page lists them by app. |
-| **Item page: one item, every source** | `/hub/item.html?id=<hub id>` (or `?name=`) shows one item with its icon, requirements, NPC price, stats with the source of each field, where it drops, a daily price history, deals and the identity and lineage per site. |
+| **Item page: one item, every source** | `/wiki/item.html?id=<hub id>` (or `?name=`) shows one item with its icon, requirements, NPC price, stats with the source of each field, where it drops, a daily price history, deals and the identity and lineage per site. |
 | **Jobs: queued extension work** | The hub stores a job (equip database, scroll data, NX snapshot), opens the site, and the extension in that tab runs it and reports done, total, percentage and time left. |
 | **Captures: what the hub refused** | The newest 200 extension bodies that failed the hub's shape check, shown as text only, with the field that failed. It is how a changed site page is found early. |
 | **Maple UI kit** | The gallery lists every shared MapleStory-style part (scale, buttons, tabs, window, gauge, controls, digits, scrollbar) at any scale, drawn sharp with nearest-neighbour scaling from the game's own pieces. |
@@ -130,7 +131,7 @@ Algorithms: the maths the apps call, listed by name.
 
 Needs **Node 26** and the [web apps checkout](https://github.com/or1n/or1ns-web-apps) with its submodules.
 
-Start the hub, then open `http://127.0.0.1:8770/hub/`:
+Start the hub, then open `http://127.0.0.1:8770/wiki/`:
 
 ```powershell
 node msclassic/apps/hub/server.mjs

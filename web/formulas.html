@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-cursor="maplestory" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<script src="/shared/js/early-ui.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MSClassic Hub wiki: MapleStory Classic formulas with inputs you can change and a live result.">
+<link rel="icon" href="/shared/assets/app-icons/wiki.png" type="image/png">
+<title>MSClassic Hub: Formulas</title>
+<script src="/shared/js/boot-prefs.js" data-lang="en" data-langs="en" data-theme="dark"></script>
+<link rel="stylesheet" href="/shared/design/ui.css?v=1">
+<link rel="stylesheet" href="css/hub.css">
+</head>
+<body>
+<div class="frame" data-nav="left">
+  <header class="topbar">
+    <div class="brand"><span class="brand__mark" aria-hidden="true"><img src="/shared/assets/app-icons/wiki.png" alt="" width="32" height="32"></span>
+      <div><h1>Formulas</h1><p class="brand__sub">Change the inputs, read the result</p></div></div>
+    <div class="topbar__actions"><a class="btn btn--ghost btn--sm" href="/wiki/">← Wiki</a></div>
+  </header>
+  <div class="infobar" role="status" aria-live="polite"><span id="status" class="muted small"></span></div>
+  <main><nav class="tabs hub-tabs" role="tablist" aria-label="Sections"></nav><section id="page" class="stack-lg"></section></main>
+  <div id="site-footer"></div>
+</div>
+<script type="module" src="js/formulas-page.mjs?v=1"></script>
+</body>
+</html>

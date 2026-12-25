@@ -1,4 +1,6 @@
 // Market read routes (GET).
+import { notSuspectSql } from "./lib/price-check.mjs";
+import { median, quantile } from "./lib/stats.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { oneOf } from "./lib/sql-ident.mjs";
 import { cols } from "./lib/fields.mjs";
@@ -123,7 +125,7 @@ export const marketGetRoutes = createRouteTable()
         const key = st[stat] + "|" + slots;
         (groups.get(key) || groups.set(key, { value: st[stat], slots, prices: [] }).get(key)).prices.push(l.price);
       }
-      const q = (a, f) => { const s = [...a].sort((x, y) => x - y); const pos = (s.length - 1) * f; const lo = Math.floor(pos), hi = Math.ceil(pos); return s[lo] + (s[hi] - s[lo]) * (pos - lo); };
+      const q = quantile;
       const rows = [...groups.values()].map((g) => ({ value: g.value, slots: g.slots, count: g.prices.length, min: Math.min(...g.prices), p25: Math.round(q(g.prices, 0.25)), median: Math.round(q(g.prices, 0.5)) })).sort((a, b) => a.value - b.value || (a.slots ?? 99) - (b.slots ?? 99));
       return send(req, res, 200, { item_id: id, stat, scan, rows });
   } })
@@ -144,6 +146,12 @@ export const marketGetRoutes = createRouteTable()
       const pg = paged(kept, url, { loopback: isHost(clientAddress(req)), declared: LISTING_FIELDS, key: "sig", defaultLimit: 500, maxLoopback: 5000, maxRemote: 200 });
       return send(req, res, 200, { item, scan, listings: pg.items, total: pg.total, next_cursor: pg.next_cursor, removed: removed.slice(0, 500) });
   } })
+  .add({ method: "GET", path: "/api/item-icons", summary: "Icon address per item name: { icons: { name: url } } (small: for pages that only need pictures).", handler: async (req, res, c) => {
+    const { send, db } = c;
+      const icons = {};
+      for (const r of db.prepare("SELECT name, icon_url FROM items WHERE icon_url IS NOT NULL").all()) icons[r.name] = r.icon_url;
+      return send(req, res, 200, { icons });
+  } })
   .add({ method: "GET", path: "/api/history", summary: "The history of one item: market snapshots over time and the sales seen.", handler: async (req, res, c) => {
     const { send, db, url } = c;
       const asked = Number(url.searchParams.get("item_id")), id = knownItemId(db, asked) ?? asked;
@@ -160,13 +168,13 @@ export const marketGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/forecast", summary: "The look-alike forecast for a few items (by id or name), from the same build as /api/inflation: for apps that show one column of it (NX Portfolio, Sin Builder, Scroll Lab). Each: call (buy/hold/sell) ", handler: async (req, res, c) => {
     const { send, DATA, db, url } = c;
-      const INF = { data: infEntry(db, DATA).value, at: Date.now() };
+      const INF = { data: infEntry(db, DATA).value };
       const ids = new Set(String(url.searchParams.get("ids") || "").split(",").map(Number).filter(Boolean));
       const names = new Set(String(url.searchParams.get("names") || "").split("|").map((n) => n.trim().toLowerCase()).filter(Boolean));
       const pick = (o) => ({ id: o.id, name: o.name, price: o.price, call: o.call30?.call || null, why: o.call30?.why || null, f30: o.f30 ?? null, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, perHour: o.rate?.hour ?? null, up: o.analog?.up ?? null, n: o.analog?.n ?? 0, extreme: !!o.extreme });
       const all = url.searchParams.get("all") === "1";
       const items = (INF.data.items || []).filter((o) => all || ids.has(o.id) || names.has(String(o.name).toLowerCase())).map(pick);
-      return send(req, res, 200, { at: new Date(INF.at).toISOString(), horizon: 30, items });
+      return send(req, res, 200, { at: INF.data.updated ?? null, horizon: 30, items });
   } })
   .add({ method: "GET", path: "/api/math-panel/:id", summary: "A Math and logic panel as data ({ intro, sections }); the live numbers are filled in on the server", handler: async (req, res, c) => {
     const { send, DATA, db, params } = c;
@@ -177,19 +185,25 @@ export const marketGetRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/market-calibration", summary: "Read /api/market-calibration", handler: async (req, res, c) => {
     const { send, db, url } = c;
       const e = calEntry(db, url.searchParams.get("refresh") === "1");
+      // slim views: ?view=priors, or ?item_id=1,2 (those items plus the priors)
+      const only = String(url.searchParams.get("item_id") || "").split(",").map(Number).filter(Boolean).slice(0, 200);
+      if (only.length || url.searchParams.get("view") === "priors") {
+        const { items, ...rest } = e.value;
+        return send(req, res, 200, { ...rest, items: Object.fromEntries(only.filter((i) => items?.[i]).map((i) => [i, items[i]])) });
+      }
       return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   } })
   .add({ method: "GET", path: "/api/history-batch", summary: "Read /api/history-batch", handler: async (req, res, c) => {
     const { send, db, url } = c;
       const names = String(url.searchParams.get("names") || "").split("|").map((n) => n.trim()).filter(Boolean).slice(0, 200);
       const out = {};
-      const sales = db.prepare("SELECT substr(sold_at, 1, 10) AS d, price FROM sales WHERE item_id = ? ORDER BY sold_at");
+      const sales = db.prepare(`SELECT substr(sold_at, 1, 10) AS d, price FROM sales WHERE item_id = ? AND ${notSuspectSql(db, "sales")} ORDER BY sold_at`);
       const snaps = db.prepare("SELECT d, price FROM (SELECT substr(captured_at, 1, 10) AS d, median AS price FROM market_snapshots WHERE item_id = ?1 AND median IS NOT NULL UNION ALL SELECT day AS d, median AS price FROM daily_prices WHERE item_id = ?1 AND median IS NOT NULL) ORDER BY d");
       for (const n of names) {
         const it = db.prepare("SELECT id FROM items WHERE LOWER(name) = LOWER(?) LIMIT 1").get(n === "White Bandage" ? "White Bandage (Alt)" : n); if (!it) continue;
         const days = new Map();
         for (const r of [...sales.all(it.id), ...snaps.all(it.id)]) { if (!days.has(r.d)) days.set(r.d, []); days.get(r.d).push(r.price); }
-        out[n] = [...days.entries()].sort().map(([d, a]) => { a.sort((x, y) => x - y); return { t: d, price: a[Math.floor(a.length / 2)], n: a.length }; });
+        out[n] = [...days.entries()].sort().map(([d, a]) => { a.sort((x, y) => x - y); return { t: d, price: median(a), n: a.length }; });
       }
       return send(req, res, 200, { series: out });
   } })

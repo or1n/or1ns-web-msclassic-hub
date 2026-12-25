@@ -12,6 +12,20 @@ Code, documentation and original design: **[or1n](https://github.com/or1n)**.
 
 MapleStory and its art, sprites, icons and game data are by **Nexon** (originally Wizet). Used non-commercially, as a fan project not affiliated with or endorsed by Nexon. Game data and art were read from the owner's own MapleStory Classic client with the extractor in the hub (`tools/wz`); its encrypted-pack reader is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2) (MIT).
 
+## Formulas
+
+[OSMS Data Explorer](https://osmsdataexplorer.com) CC BY 4.0, reverse engineered by @Slash and @ohmi. Our own code (`formulas/osms.mjs`, data in `formulas/osms-formulas.json`); not confirmed in game by us. Contributors by formula:
+
+| Formulas | Contributors |
+| --- | --- |
+| Accuracy | @Slash, @ohmi |
+| Base damage | @Slash, @kirbypickr, @sublimerealist, @jimmybald, @ohmi |
+| Weapon multipliers | @kirbypickr, @Slash, @cptbattler, @ohmi |
+| Damage modifications | @Slash |
+| Damage taken; hit detection, stat equivalency, spawning, monster and party EXP, crafting and citizenship tables | @ohmi |
+| EXP table | @wolffy, @ohmi |
+| Mesos | azzy, @ohmi |
+
 ## Community data
 
 These sites belong to their makers; their data keeps their terms.

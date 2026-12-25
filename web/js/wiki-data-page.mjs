@@ -73,7 +73,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.id !== "wq") return; S.q = t.value; S.offset = 0; clearTimeout(timer); timer = setTimeout(load, 250); });
 
 async function main() {
-  await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "Wiki back end: documented formulas, jobs, skills, NPC shops and crafting, served by the hub.", sources: [{ name: "MapleStory Classic client (Nexon), meowdb", url: "/hub/game.html#credit", used: "Game data; the art is by Nexon." }] } });
+  await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "Wiki back end: documented formulas, jobs, skills, NPC shops and crafting, served by the hub.", sources: [{ name: "MapleStory Classic client (Nexon), meowdb", url: "/wiki/game.html#credit", used: "Game data; the art is by Nexon." }] } });
   drawWikiNav(document.querySelector(".hub-tabs"), "wikidata");
   const h = location.hash.slice(1); if (PAGES[h]) S.page = h;
   const l = startLoad({ label: "Loading the wiki data" }); l.step("Reading the first page", 0, 1);

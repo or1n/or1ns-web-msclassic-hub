@@ -1,5 +1,6 @@
 // Market routes: price lists, jobs, rate limits and the small write routes.
 import { wornByGameId } from "./lib/classicrank.mjs";
+import { recordRateLimit } from "./lib/rate-limits.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { flagListing, restoreListing } from "./lib/listing-flags.mjs";
 import { mkdir } from "node:fs/promises";
@@ -27,7 +28,7 @@ export const marketRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/megaphone", summary: "Megaphone listings: ?name= for one item, else all.", handler: (req, res, c) => { const n = c.url.searchParams.get("name"); c.send(req, res, 200, n ? { item: megaphoneFor(c.db, n) } : { items: megaphoneAll(c.db) }); } })
   .add({ method: "GET", path: "/api/rate-limits", summary: "Rate limits the hub met in the last 24 hours and the 20 latest.", handler: (req, res, c) => {
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    c.send(req, res, 200, { last24h: c.db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: c.db.prepare("SELECT host, path, wait_ms, at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
+    c.send(req, res, 200, { last24h: c.db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: c.db.prepare("SELECT host, path, kind, status, wait_ms, retry_after_ms, at, cleared_at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
   } })
   .add({ method: "GET", path: "/api/external-ids", summary: "Ids other sites use per source: ?source=, ?q=, ?limit= (up to 5000).", handler: (req, res, c) => { const q = c.url.searchParams; c.send(req, res, 200, { rows: externalIds(c.db, { source: q.get("source") || undefined, q: q.get("q") || undefined, limit: Math.max(1, Math.min(5000, Number(q.get("limit")) || 500)) }) }); } })
   .add({ method: "GET", path: "/api/overview", summary: "Overview counts.", handler: (req, res, c) => { const e = memo.get("overview", { ttl: 20000 }, () => overview(c.db)); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } });
@@ -53,12 +54,11 @@ export const marketWriteRoutes = createRouteTable()
       await appendFile(new URL(`extension-${day}.jsonl`, dir), lines.map((/** @type {any} */ l) => JSON.stringify({ ...l, msg: String(l.msg ?? "").slice(0, 4000) })).join("\n") + "\n");
       c.send(req, res, 200, { ok: true, n: lines.length });
     } })
-  .add({ method: "POST", path: "/api/rate-limits", summary: "Record a rate limit a site answered with: { host, path?, wait_ms?, at? }.", limit: 4096,
+  .add({ method: "POST", path: "/api/rate-limits", summary: "Record a rate limit a site answered with: { host, path?, kind?, status?, wait_ms?, retry_after_ms?, at?, cleared_at?, ... }. cleared_at alone closes that host's open events.", limit: 4096,
     body: (/** @type {any} */ v) => (isObj(v) && typeof v.host === "string" ? { ok: true, value: v } : { ok: false, error: "host required" }),
     handler: (req, res, c) => {
       const b = /** @type {any} */ (c.body);
-      c.db.prepare("INSERT INTO rate_limits (host, path, wait_ms, at) VALUES (?, ?, ?, ?)").run(b.host.slice(0, 80), String(b.path || "").slice(0, 200), Number(b.wait_ms) || null, b.at || new Date().toISOString());
-      c.send(req, res, 200, { ok: true });
+      c.send(req, res, 200, { ok: true, ...recordRateLimit(c.db, b) });
     } })
   .add({ method: "POST", path: "/api/external-ids", summary: "Ids another site uses for our items: { source, rows: [{ id, ... }] } (up to 100000 rows).", limit: 16 * 1024 * 1024,
     body: (/** @type {any} */ v) => (isObj(v) && /^[a-z0-9.-]{3,40}$/.test(v.source || "") && Array.isArray(v.rows) ? { ok: true, value: v } : { ok: false, error: "source and rows[] required" }),

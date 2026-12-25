@@ -29,7 +29,7 @@ function draw() {
   paint(tile("5 · NX Ledger and scroll jobs", html`
     ${S.err ? errorBanner({ message: "The job was not queued", error: S.err }) : ""}
     <div class="jb-row">${JOBS.map((j) => html`<button class="btn btn--sm" type="button" ?disabled=${!!S.busy} title=${j.note} @click=${() => start(j.kind)}>${S.busy === j.kind ? "Queuing…" : j.label}</button>`)}
-      <a class="btn btn--ghost btn--sm" href="/hub/jobs.html">All jobs, stop and retry</a></div>
+      <a class="btn btn--ghost btn--sm" href="/wiki/jobs.html">All jobs, stop and retry</a></div>
     ${S.note ? html`<p class="small muted" role="status">${S.note}</p>` : ""}
     ${l ? html`<p class="small" role="status">Last: <b>${l.kind}</b> ${l.status}${l.pct != null ? html` <progress class="jb-bar" max="100" value=${l.pct} aria-label=${`${l.pct}% of ${l.kind}`}></progress> ${l.pct}%` : ""}${l.status === "running" && l.eta_s != null ? ` · about ${fmtEta(l.eta_s)} left` : ""} <span class="muted">${l.progress || ""}</span></p>` : ""}`,
   { sub: "Each opens cozy.markets in a new tab; the extension runs the job there. Progress, ETA, stop and retry are on the Jobs page." }), $("#launch"));

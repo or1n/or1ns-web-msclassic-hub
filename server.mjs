@@ -27,16 +27,19 @@ import { pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
 import { routeApi, refreshGameVersion } from "./routes-api.mjs";
 import { routeMarket, warmMarket } from "./routes-market.mjs";
+import { infEntry } from "./routes-market-lib.mjs";
 import { snapshot } from "./lib/backup.mjs";
 import { backupInWorker } from "./lib/backup-job.mjs";
 import { openDb, strayDatabases } from "./lib/db.mjs";
+import { createIdempotency } from "./lib/idempotency.mjs";
+import { reapStale } from "./lib/job-queue.mjs";
+import { logForecasts } from "./lib/forecast-log.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
 import { makeSend, cachedFile, sendStatic, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { queryTimer } from "./lib/query-timing.mjs";
 import { createSuite, loadApp } from "../../../shared/node/suite-server.mjs";
 import { linkedHtml, fileCacheControl } from "../../../shared/node/asset-links.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
-import { REPOS } from "../../../shared/js/report-bug.mjs";
 import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.mjs";
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
@@ -45,6 +48,9 @@ import { cleanupJunkItems, linkNamePairs, linkAltItems, tidyNeeded, removeNonGam
 import { relinkItem } from "./lib/item-index.mjs";
 import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
 import { createTokenStore, extTokenRefusal } from "./lib/ext-token.mjs";
+import { createAllowedOrigin } from "./lib/origins.mjs";
+import { seedSales } from "./lib/seed-sales.mjs";
+import { oldHubTarget } from "./lib/app-paths.mjs";
 import { syncListingStats } from "./lib/listing-stats.mjs";
 import { quarantine } from "./lib/quarantine.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
@@ -67,7 +73,7 @@ const SHARED = resolve(MSCLASSIC, "..", "shared"); // web-apps/shared
 const SIN = join(APPS, "sin-builder");
 const LAB = join(APPS, "scroll-lab");
 const COMPASS = join(APPS, "market");
-const WATCH = join(APPS, "maple-watch");   // Maple Watch: its pages keep their /hub/ and /formulas/ addresses
+const WATCH = join(APPS, "maple-watch");   // Maple Watch: served at /maple-watch/, its maths under /formulas/
 const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 { // A3: one database only. A second msclassic.db inside web-apps means a script or app wrote to the wrong one.
   const stray = strayDatabases(resolve(MSCLASSIC, ".."), join(DATA, "msclassic.db"));
@@ -133,17 +139,16 @@ const TYPES = {
   ".svg": "image/svg+xml", ".woff2": "font/woff2", ".ttf": "font/ttf", ".webp": "image/webp", ".ico": "image/x-icon", ".md": "text/markdown; charset=utf-8",
 };
 
-// Only these pages may call the hub from a browser: the sites the extension runs on, the extension itself, and apps on this PC.
-function allowedOrigin(origin) {
-  if (!origin) return null;
-  if (["https://cozy.markets", "https://meso.watch", "https://meowdb.com", "https://cdn.meowdb.com", "https://kerning.gg", "https://msclassicfashion.com", "https://henesys.gg", "https://www.g2g.com"].includes(origin)) return origin;
-  if (origin.startsWith("chrome-extension://")) return EXTENSION_IDS.has(origin.slice(19)) ? origin : null;
-  return SUITE_ORIGINS.has(origin) ? origin : null;
-}
+// Only these pages may call the hub from a browser: the suites' own pages and the extension (lib/origins.mjs).
+const allowedOrigin = createAllowedOrigin(SUITE_ORIGINS, EXTENSION_IDS);
 
 const baseSend = makeSend({ allowOrigin: allowedOrigin });
 // Every picture address in an answer is moved to the game extract (data/icons/game, data/sprites/skills) when it has it.
-const send = (req, res, status, body, type, pre = null) => baseSend(req, res, status, status < 400 && body && typeof body === "object" ? ownIcons(body) : body, type, pre);
+const idem = createIdempotency(db);
+const send = (req, res, status, body, type, pre = null) => {
+  if (req.idemToken) { try { idem.finish(req.idemToken, status, body); } catch (e) { console.error("[idempotency]", /** @type {any} */ (e).message); } req.idemToken = null; }
+  return baseSend(req, res, status, status < 400 && body && typeof body === "object" ? ownIcons(body) : body, type, pre);
+};
 
 // Files under a root only; `..` and absolute paths are refused.
 function safePath(root, rel) {
@@ -176,7 +181,7 @@ async function serveFile(req, res, root, rel) {
   }
 }
 
-/** The folder that serves one file under /hub/ or /formulas/: Maple Watch's when it has the file, else the hub's. */
+/** The folder that serves one file under /formulas/ (or an old /hub/ address): Maple Watch's when it has the file, else the hub's. */
 function rootFor(/** @type {string} */ dir, /** @type {string} */ rel) {
   const own = join(WATCH, dir), file = safePath(own, rel);
   return file && existsSync(file) ? own : join(HERE, dir);
@@ -202,7 +207,8 @@ const refreshCrates = () => {
 };
 // the crates announced on nexon.com are in the NX Portfolio catalog (checked at each new hub version and after every sale page capture)
 try { refreshGameVersion(DATA); } catch (e) { console.error("[game-version] start-up build failed:", /** @type {any} */ (e).message); }
-if (bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
+let seeded = 0; try { seeded = seedSales(DATA); } catch (e) { console.error("[crates] sale seed failed:", /** @type {any} */ (e).message); }
+if (seeded || bootDue("crates-sync")) { try { refreshCrates(); bootJobDone(BOOT_FILE, "crates-sync", { version: BOOT_VERSION }); } catch (e) { console.error("[crates] start-up sync failed:", /** @type {any} */ (e).message); } }
 // One-time hand-over of what the old saved captures and saved meowdb api answers held into the database (meso.watch sold lists -> sales, meowdb history and
 // summaries -> daily_prices / meowdb_market). It runs once ever (the marker never expires); afterwards nothing reads those folders and they can be deleted.
 if (bootJobDue(BOOT_FILE, "legacy-capture-import", { version: "final", gapMs: Infinity })) {
@@ -259,6 +265,14 @@ const hubHandler = async (req, res) => {
     if (req.method === "OPTIONS") return send(req, res, 204, "", "text/plain");
     // A7: build, coverage and scan-plan tools are for development: only this PC (or MSC_DEV=1) gets them
     if (DEV_ONLY.has(p) && !(isHost(clientAddress(req)) || process.env.MSC_DEV === "1")) return send(req, res, 404, { error: "not found" });
+    // a write that carries an Idempotency-Key is applied once: a resend gets the first answer back
+    if (req.method === "POST" && req.headers["idempotency-key"]) {
+      let raw; try { raw = await readBody(req, hasShape(p) ? bodyLimit(p) : MAX_BODY); } catch (e) { return send(req, res, /** @type {any} */ (e)?.status === 413 ? 413 : 400, { error: "body too large or unreadable" }); }
+      const r = idem.begin(String(req.headers["idempotency-key"]), p, raw);
+      if (r.replay) { res.setHeader("Idempotent-Replayed", "true"); return send(req, res, r.replay.status, r.replay.body); }
+      if (r.refuse) return send(req, res, r.refuse.status, { error: r.refuse.error });
+      req.idemToken = r.token;
+    }
     // what the extension posts is shape-checked before any route sees it (the route still reads the original body)
     if (req.method === "POST" && hasShape(p)) {
       let parsed;
@@ -272,7 +286,7 @@ const hubHandler = async (req, res) => {
       }
     }
     if (await coreRoutes.dispatch(req, res, p, { send: (...x) => send(...x), url })) return;   // C12: health, ready, build, Nexon posts, db summary, catalogue, market latest, ingest
-    if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue"), repos: REPOS })) return;
+    if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue") })) return;
     const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, extTokens: EXT_TOKENS, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
     const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
@@ -300,8 +314,13 @@ const hubHandler = async (req, res) => {
     if (p === "/compass") { res.writeHead(302, { Location: "/compass/" }); return res.end(); }
     if (p.startsWith("/compass/")) return await serveFile(req, res, COMPASS, p.slice("/compass/".length) || "index.html");
     if (p === "/favicon.ico") { res.writeHead(204); return res.end(); }
-    if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
-    if (p.startsWith("/hub/")) { const rel = p.slice("/hub/".length) || "index.html"; return await serveFile(req, res, rootFor("web", rel), rel); }
+    if (p === "/wiki" || p === "/maple-watch") { res.writeHead(308, { Location: p + "/" + url.search }); return res.end(); }
+    if (p.startsWith("/wiki/")) return await serveFile(req, res, join(HERE, "web"), p.slice("/wiki/".length) || "index.html");
+    if (p.startsWith("/maple-watch/")) return await serveFile(req, res, join(WATCH, "web"), p.slice("/maple-watch/".length) || "maple-watch.html");
+    if (p === "/hub" || p.startsWith("/hub/")) {   // the old addresses, for bookmarks, MWatch and open tabs
+      const rel = p.slice("/hub/".length);
+      res.writeHead(308, { Location: oldHubTarget(rel, rel !== "" && rootFor("web", rel) === join(WATCH, "web"), url.search) }); return res.end();
+    }
     // only the per-frame video modules are sent to the browser (lib/formulas-served.mjs); the rest of formulas/ is maths that stays on the hub (B9)
     if (p.startsWith("/formulas/")) { const rel = p.slice("/formulas/".length); if (!formulasServable(rel)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("not found"); } return await serveFile(req, res, rootFor("formulas", rel), rel); }
     if (p.startsWith("/data/")) {
@@ -330,6 +349,10 @@ const suite = createSuite({
 queryTimer.onSlow = (shape, ms) => suite.log.warn(`slow query ${Math.round(ms)} ms`, { src: "sql", shape, duration_ms: Math.round(ms) });
 // C8: the slow market answers are built in worker threads BEFORE the port opens, so no first request builds them on the main thread (the event loop stays free meanwhile)
 await warmMarket(db, DATA, (m) => console.log(m));
+// abandoned jobs go back to the queue; once a day the forecasts are written down and the due ones scored (lib/forecast-log.mjs)
+setInterval(() => { try { reapStale(db); } catch (e) { console.warn("[jobs]", /** @type {any} */ (e).message); } }, 60000).unref();
+const logDay = () => { try { const r = logForecasts(db, infEntry(db, DATA).value); if (r.logged || r.scored) console.log(`[forecast] ${r.logged} logged, ${r.scored} scored`); } catch (e) { console.warn("[forecast]", /** @type {any} */ (e).message); } };
+setTimeout(logDay, 60000).unref(); setInterval(logDay, 6 * 3600e3).unref();
 await suite.listen();
 setTimeout(() => { const t = Date.now(); referenceEntry(DATA).then(() => console.log(`warmed reference in ${Date.now() - t} ms`)).catch(() => {}); }, 3000).unref?.();
 console.log(`Data folder: ${DATA}`);

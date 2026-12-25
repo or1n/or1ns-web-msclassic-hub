@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { ALL_MIGRATIONS } from "./lib/db.mjs";
+import { MARKET2_MIGRATIONS } from "./lib/db-migrations-market2.mjs";
 import { marketWriteRoutes } from "./routes-market.mjs";
 
 function call(db, method, path, body) {
@@ -13,7 +14,7 @@ function call(db, method, path, body) {
     marketWriteRoutes.dispatch(req, {}, u.pathname, { db, send, url: u }).then((h) => { if (!h) resolve({ status: 404 }); });
   });
 }
-const fresh = () => { const db = new DatabaseSync(":memory:"); db.exec("CREATE TABLE rate_limits (id INTEGER PRIMARY KEY, host TEXT NOT NULL, path TEXT, wait_ms INTEGER, at TEXT NOT NULL);"); return db; };
+const fresh = () => { const db = new DatabaseSync(":memory:"); db.exec("CREATE TABLE rate_limits (id INTEGER PRIMARY KEY, host TEXT NOT NULL, path TEXT, wait_ms INTEGER, at TEXT NOT NULL);"); MARKET2_MIGRATIONS.find((m) => m.name === "m43-rate-limit-detail").run(db); return db; };
 
 test("rate-limits: a host is stored, a missing host and bad JSON are refused", async () => {
   const db = fresh();

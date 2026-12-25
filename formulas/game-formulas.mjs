@@ -61,9 +61,14 @@ export const eyeOfAmazon = (lv) => (lv > 0 ? 45 + 5 * lv : 0);
 export const keenEyes = (lv) => (lv <= 0 ? 0 : lv >= 15 ? 200 : 40 + 10 * lv);
 export const attackRange = { spell: 300, bow: (lv) => 300 + eyeOfAmazon(lv), claw: (lv) => 200 + keenEyes(lv) };
 
-// ---- Accuracy (Assassin guide, meowdb) ----
-/** Base ACC = floor((1.2 DEX + 2 Level + 0.6 LUK) x 0.25 + 15); total adds direct Accuracy and Nimble Body (+15 at max). */
-export const baseAccuracy = (dex, level, luk) => Math.floor((1.2 * dex + 2 * level + 0.6 * luk) * 0.25 + 15);
+// ---- Accuracy (OSMS Data Explorer, https://osmsdataexplorer.com, CC BY 4.0, by @Slash and @ohmi; not confirmed in game by us) ----
+// Common = 1.2 DEX + 2 Level + 0.6 LUK (total stats). Each class divides it and adds its own flat part; magicians use INT in place of DEX.
+const ACCURACY_CLASS = { Beginner: [2.5, 5], Warrior: [2.5, 10], Magician: [5.1, 20], Bowman: [4.8, 20], Thief: [4, 15] };
+/** Base ACC for a class (first job name; default Thief); total adds direct Accuracy and Nimble Body. */
+export const baseAccuracy = (dex, level, luk, { job = "Thief", int = 0 } = {}) => {
+  const [divisor, flat] = ACCURACY_CLASS[job] ?? ACCURACY_CLASS.Thief;
+  return Math.floor(((job === "Magician" ? int : dex) * 1.2 + 2 * level + 0.6 * luk) / divisor + flat);
+};
 export const totalAccuracy = ({ dex, level, luk, direct = 0, nimbleBody = 0 }) => baseAccuracy(dex, level, luk) + direct + nimbleBody;
 
 // ---- Throwing stars ----

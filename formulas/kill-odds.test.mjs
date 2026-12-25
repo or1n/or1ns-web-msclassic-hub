@@ -8,7 +8,9 @@ test("hit chance: no avoid is always hit, plenty of accuracy is 100 %, little ac
   assert.equal(playerHitChance({ accuracy: 20, level: 30, mobLevel: 30, mobAvoid: 20 }), 0);
   const even = playerHitChance({ accuracy: 60, level: 30, mobLevel: 30, mobAvoid: 20 }), taller = playerHitChance({ accuracy: 60, level: 30, mobLevel: 40, mobAvoid: 20 });
   assert.ok(even > 0 && even < 1 && taller < even, `${even} ${taller}`);
-  assert.ok(Math.abs(even - (60 / (1.84 * 20) - 1)) < 1e-12);
+  // base = 60 x 100 / (51 x 5); spread = 0.15 + 0.2 / (1 + exp((base - 20) / 12))
+  const base = 6000 / 255, spread = 0.15 + 0.2 / (1 + Math.exp((base - 20) / 12));
+  assert.ok(Math.abs(even - (1 + spread - 20 / base) / (2 * spread)) < 1e-12);
   assert.equal(playerHitChance({ accuracy: 60, level: 50, mobLevel: 30, mobAvoid: 20 }), even, "a lower monster adds no gap");
 });
 

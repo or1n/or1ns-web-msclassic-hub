@@ -1,6 +1,7 @@
 // MapleStory Classic damage, the whole way from your stats to the number on screen, in the order the game applies each step.
 // Served at /formulas/damage.mjs; every app uses this one model.
 //
+// Weapon multipliers: OSMS Data Explorer (https://osmsdataexplorer.com) CC BY 4.0, by @kirbypickr, @Slash, @cptbattler and @ohmi (not confirmed in game).
 // Formulas: meowdb "Dealing Damage" and "Atk Spd & Movement" (credit: MeowDB, meowdb.com/msclassic/formulas), which agree with the
 // henesys.gg Damage Calculator (launch client) and with the Assassin workbook for a basic star throw.
 //
@@ -21,13 +22,13 @@ export const WEAPON_STATS = {
 
 /** Weapon multiplier per action. "mixed" is the skill-set mixed action; average() gives the basic-attack average (60% swing / 40% stab). */
 export const WEAPON_MULT = {
-  "1h sword": { swing: 1.8, stab: 1.8, mixed: 1.8 }, "2h sword": { swing: 2.5, stab: 2.5, mixed: 2.5 },
-  "1h axe": { swing: 2.4, stab: 1.2, mixed: 1.8 }, "1h blunt": { swing: 2.4, stab: 1.2, mixed: 1.8 },
+  "1h sword": { swing: 2.0, stab: 2.0, mixed: 2.0 }, "2h sword": { swing: 2.5, stab: 2.5, mixed: 2.5 },
+  "1h axe": { swing: 2.6, stab: 1.4, mixed: 2.0 }, "1h blunt": { swing: 2.6, stab: 1.4, mixed: 2.0 },
   "2h axe": { swing: 3.0, stab: 2.0, mixed: 2.5 }, "2h blunt": { swing: 3.0, stab: 2.0, mixed: 2.5 },
   spear: { swing: 1.5, stab: 3.5, mixed: 2.5 }, polearm: { swing: 3.5, stab: 1.5, mixed: 2.5 },
   dagger: { swing: 1.0, stab: 2.0, mixed: 1.5 },
-  bow: { swing: 1.0, stab: 1.0, shoot: 2.5, mixed: 1.0 }, crossbow: { swing: 1.0, stab: 1.0, shoot: 2.5, mixed: 1.0 }, claw: { swing: 1.0, stab: 1.0, shoot: 2.5, mixed: 1.0 },
-  wand: { swing: 1.8, stab: 1.8, mixed: 1.8 }, staff: { swing: 1.8, stab: 1.8, mixed: 1.8 },
+  bow: { swing: 1.0, stab: 1.0, shoot: 2.5, mixed: 1.0 }, crossbow: { swing: 1.0, stab: 1.0, shoot: 2.7, mixed: 1.0 }, claw: { swing: 1.0, stab: 1.0, shoot: 2.5, mixed: 1.0 },
+  wand: { swing: 2.0, stab: 2.0, mixed: 2.0 }, staff: { swing: 2.0, stab: 2.0, mixed: 2.0 },
 };
 export const averageMult = (w, swing = 0.6) => { const m = WEAPON_MULT[w]; return m ? swing * m.swing + (1 - swing) * m.stab : null; };
 
@@ -56,7 +57,9 @@ export function weaponHit({ weapon, stats, watk, attackPower = 0, skillPct = 100
   const a = ATTACKS[attack] || ATTACKS.basic, ws = WEAPON_STATS[String(weapon).replace(/^(1h|2h) /, "")] || WEAPON_STATS[weapon];
   if (!ws) throw new Error(`unknown weapon ${weapon}`);
   const primary = stats[ws[0]] || 0, secondary = ws[1].reduce((s, k) => s + (stats[k] || 0), 0);
-  const m = mult ?? a.mult ?? (action ? WEAPON_MULT[weapon]?.[action] : averageMult(weapon));
+  // a crossbow bolt has its own shoot multiplier
+  const shot = attack === "projectile" && weapon === "crossbow" ? WEAPON_MULT.crossbow.shoot : a.mult;
+  const m = mult ?? shot ?? (action ? WEAPON_MULT[weapon]?.[action] : averageMult(weapon));
   const M = mastery ?? a.mastery ?? masteryFactor(masteryLevel), sd = a.statDiv ?? 100, ad = a.apDiv ?? 50, [b0, b1] = a.base ?? [0.8, 1.0], S = skillPct / 100;
   const min = S * watk * (b0 + (primary * M * m + secondary) / sd + attackPower / ad);
   const max = S * watk * (b1 + (primary * m + secondary) / sd + attackPower / ad);
@@ -85,7 +88,7 @@ export function levelScale(mobLevel, level) {
   return gap < 10 ? 1 / (1 + gap * gap * 0.005) : 1 / (1 + gap * 0.05);
 }
 
-/** Step 4, multipliers after defence. */
+/** Step 4, multipliers after defence. shadowPartner(lv) is the average over a whole cast; osms.mjs shadowPartnerHits applies it hit by hit. */
 export const elementAmp = (lv) => (lv >= 30 ? 1.35 : (104 + lv) / 100);
 export const shadowPartner = (lv) => (lv >= 30 ? 1.4 : (109 + lv) / 100);
 export const ironArrow = (i) => 0.8 ** i;

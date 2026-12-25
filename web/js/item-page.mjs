@@ -1,4 +1,4 @@
-// D6: one page per item id (/hub/item.html?id=<hub id> or ?name=<exact name>). The hub answers /api/item-page/<id> with finished rows:
+// D6: one page per item id (/wiki/item.html?id=<hub id> or ?name=<exact name>). The hub answers /api/item-page/<id> with finished rows:
 // stats, drop sources, daily price history, deals and the identity layer (C4: which source gave which field). Sources, history and deals are paged.
 import { startLoad } from "/shared/js/loader.mjs";
 import { initShell, loading } from "/shared/js/shell.mjs";
@@ -66,7 +66,7 @@ function draw0() {
         <dt>Prices</dt><dd>usual ${num(item.usual)} · lowest ${num(item.lowest)}${game?.price != null ? " · NPC " + num(game.price) : ""}</dd>
         <dt>Slots / gender</dt><dd>${game?.slots ?? "—"} / ${game?.gender ?? "any"}</dd>
       </dl></div>${game?.description ? html`<div class="ms-panel small">${game.description}</div>` : nothing}
-      <p class="small"><a href=${"/hub/#items"}>Wiki items</a> · <a href=${"/api/item-page/" + item.id}>JSON</a></p>`, { sub: "Every field names its source below." })}
+      <p class="small"><a href=${"/wiki/#items"}>Wiki items</a> · <a href=${"/api/item-page/" + item.id}>JSON</a></p>`, { sub: "Every field names its source below." })}
     ${tileView("Stats from every source", stats.length ? tableView({ columns: STAT_COLS, rows: stats, filters: false }) : html`<p class="empty">No stats read yet for this item.</p>`)}
     ${craftingTile()}
     ${tileView("Where it comes from", acc.sources.length ? html`${tableView({ columns: SRC_COLS, rows: acc.sources, filters: false })}${more("sources")}` : html`<p class="empty">No drop sources captured yet. Open this item on cozy.markets with the extension and they appear here.</p>`, { sub: "Monsters, crates, NPC shops and quests (cozy.markets item page)." })}
@@ -95,7 +95,7 @@ async function loadMore(kind) {
 async function main() {
   /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "One page per item: stats, drop sources, price history, deals and which source gave which field.",
-    sources: [{ name: "cozy.markets, meowdb, the MapleStory Classic client (Nexon)", url: "/hub/game.html#credit", used: "Prices, drops and game data; the art is by Nexon." }] } });
+    sources: [{ name: "cozy.markets, meowdb, the MapleStory Classic client (Nexon)", url: "/wiki/game.html#credit", used: "Prices, drops and game data; the art is by Nexon." }] } });
   const q = new URLSearchParams(location.search);
   const l = startLoad({ label: "Loading the item" }); l.step("Finding the item (1 of 2)", 0, 2);
   try {

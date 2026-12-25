@@ -1,4 +1,6 @@
+import { median } from "./lib/stats.mjs";
 import { cols, pickCols } from "./lib/fields.mjs";
+import { needQueue } from "./lib/need-queue.mjs";
 import { whereSql, andWhere } from "./lib/sql-ident.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { resolveItem } from "./lib/game-link.mjs";
@@ -33,12 +35,6 @@ import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 // All answers come from the SQLite database (data/msclassic.db). Read-only except /api/shutdown (local only).
 const STARTED = new Date().toISOString();
 
-function median(nums) {
-  const s = nums.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!s.length) return null;
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
 
 /** The small read routes, as a route table (G12): scripts/gen-api.mjs documents them. */
 export const apiRoutes = createRouteTable()
@@ -160,6 +156,10 @@ apiRoutes
     const q = c.url.searchParams, site = q.get("site") || "";
     if (!/^\d{0,15}$/.test(q.get("after") || "") || !/^\d{0,3}$/.test(q.get("hours") || "") || !/^[a-z0-9_-]{0,40}$/i.test(q.get("ds") || "")) return c.send(req, res, 400, { error: "after and hours must be whole numbers, ds a dataset name" });
     if (!SITES.includes(site)) return c.send(req, res, 400, { error: "site must be one of " + SITES.join(", ") });
+    if (q.get("queue")) {
+      const r = needQueue(c.db, site, { limit: Number(q.get("limit")) || 200 });
+      return r ? c.send(req, res, 200, r) : c.send(req, res, 400, { error: "this site has no market queue" });
+    }
     if (q.get("marks")) {
       const mk = needMemo.get(["marks", site, q.get("ds") || "", q.get("after") || ""].join("|"), { ttl: 10000, version: () => needVersion(c.db), volatile: ["t"] }, () => buildMarks(c.db, site, q.get("ds") || "", q.get("after")));
       if (!mk.value) return c.send(req, res, 400, { error: "ds is not a market dataset of this site" });

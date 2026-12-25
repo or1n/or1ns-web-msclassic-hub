@@ -13,7 +13,7 @@ import { createSeq } from "./web-logic.mjs";
 const $ = (s) => document.querySelector(s);
 const TYPES = ["buff", "nerf", "new", "removed", "fix", "change"];
 const KINDS = ["skill", "item", "npc", "quest", "mob", "map"];
-const LINKS = { item: "/hub/#items", skill: "/hub/game.html#game-skills", npc: "/hub/game.html#npcs", quest: "/hub/game.html#quests", mob: "/hub/game.html#monsters", map: "/hub/game.html#maps" };
+const LINKS = { item: "/wiki/#items", skill: "/wiki/game.html#game-skills", npc: "/wiki/game.html#npcs", quest: "/wiki/game.html#quests", mob: "/wiki/game.html#monsters", map: "/wiki/game.html#maps" };
 const EMPTY = "Nothing saved yet. The extension reads nexon.com every 3 hours; open www.nexon.com/maplestory once to start it.";
 const S = { tab: "changes", type: "", kind: "", q: "", since: "", until: "", changes: null, posts: null, postKind: "news", postQ: "", post: null, dye: null, dyeQ: "", busy: "", err: "", t0: 0, gv: null };
 const say = (t) => { $("#status").textContent = t; };
@@ -86,7 +86,7 @@ function dyeView() {
   return html`<div class="nx-bar"><input id="nx-dq" type="search" placeholder="Search dyeable items" aria-label="Search dyeable items" .value=${S.dyeQ}>
     ${d ? html`<span class="muted small">${fmt(items.length)} shown of ${fmt(d.count ?? d.items.length)} · ${fmt(d.matched ?? 0)} matched to hub items${d.updated ? " · saved " + String(d.updated).slice(0, 10) : ""}</span>${d.url ? html` <a href=${d.url} target="_blank" rel="noopener noreferrer">Original post</a>` : ""}` : ""}</div>
     ${!d ? stateLine(S.busy ? "Loading dyeable list…" : EMPTY) : !items.length ? stateLine(d.items?.length ? "No dyeable item matches your search." : EMPTY)
-    : html`<ul class="nx-list">${items.slice(0, 1000).map((i) => html`<li class="nx-row" ${sty("grid-template-columns:1fr")}>${i.item_id ? html`<span><a href=${"/hub/item.html?id=" + i.item_id} title=${"Hub item " + i.item_id}>${i.name}</a><span class="nx-badge">in hub</span></span>` : html`<span>${i.name}</span>`}</li>`)}</ul>`}`;
+    : html`<ul class="nx-list">${items.slice(0, 1000).map((i) => html`<li class="nx-row" ${sty("grid-template-columns:1fr")}>${i.item_id ? html`<span><a href=${"/wiki/item.html?id=" + i.item_id} title=${"Hub item " + i.item_id}>${i.name}</a><span class="nx-badge">in hub</span></span>` : html`<span>${i.name}</span>`}</li>`)}</ul>`}`;
 }
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "unknown");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { dateStyle: "medium" }) : "?");

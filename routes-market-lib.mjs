@@ -63,7 +63,7 @@ export const infEntry = (db, DATA, refresh = false) => memo.getSwr("inflation", 
 export const infBest = (db, DATA, refresh = false) => memo.get("inflation-best", { ttl: TTL, volatile: ["updated", "updated_at"], refresh }, () => { const { updated, lastDay, tax, best, buyWindow } = infEntry(db, DATA, refresh).value; return { updated, lastDay, tax, best, buyWindow }; });
 export const calEntry = (db, refresh = false) => memo.getSwr("calibration", { ttl: TTL, volatile: ["updated_at"], refresh }, () => fitCalibration(db), offThread(db, "calibrationJob", [], () => fitCalibration(db)), { onError: onBgError("calibration") });
 export const cashEntry = (db, DATA) => memo.get("cash-insights", { ttl: 120000, volatile: ["at"] }, () => {
-  const forecast = new Map((infEntry(db, DATA).value.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why }]));
+  const forecast = new Map((infEntry(db, DATA).value.items || []).map((o) => [String(o.name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), { f30: o.f30, call: o.call30?.call, why: o.call30?.why, lo: o.f30lo ?? null, hi: o.f30hi ?? null, gain30Pct: o.gain30Pct ?? null, perDay: o.rate?.day ?? null, up: o.analog?.up ?? null }]));
   return ownIcons(cashInsights({ db, DATA, holdings: activeHoldings(DATA), forecast }));
 });
 /** Builds the slow answers in the background after the hub starts (never blocks start). */

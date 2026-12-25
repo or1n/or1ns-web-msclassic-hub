@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { releasedSkills } from "./lib/released.mjs";
+import { calcFormula, osmsPage } from "./lib/osms-page.mjs";
 import { API_SPEC, CITIZEN_SPEC, apiRows, citizenshipRows, CLASS_SPEC, FORMULA_SPEC, RECIPE_SPEC, SHOP_SPEC, SKILL_SPEC, classRows, craftingFor, formulaRows, loadRecipes, shopRows, skillRows, wikiPage } from "./lib/wiki-data.mjs";
 
 const API_FILE = fileURLToPath(new URL("../../../docs/openapi.json", import.meta.url));
@@ -16,6 +17,15 @@ const SUM = (what) => `D6: ${what}, declared fields only, paged ({ total, sort, 
 
 export const wikiRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/wiki/formulas", summary: SUM("the documented game formulas with a sample result the hub computes"), handler: (req, res, c) => c.send(req, res, 200, wikiPage(formulaRows(), query(c), FORMULA_SPEC)) })
+  .add({ method: "GET", path: "/api/wiki/osms", summary: "The OSMS Data Explorer formulas (CC BY 4.0): expression, variables, constants, conditions, worked example, contributors and the allowed words of each input.", handler: (req, res, c) => c.send(req, res, 200, osmsPage()) })
+  .add({ method: "GET", path: "/api/wiki/osms/calc", summary: "One OSMS formula worked by the hub: ?id= and ?input= (JSON with values for the inputs of its example, up to 2000 characters): { id, result }.", handler: (req, res, c) => {
+    const q = query(c), id = String(q.id || "").slice(0, 60), raw = String(q.input || "{}");
+    let input; try { input = raw.length <= 2000 ? JSON.parse(raw) : null; } catch { input = null; }
+    if (!input || typeof input !== "object") return c.send(req, res, 400, { error: "input must be a JSON object of up to 2000 characters" });
+    const r = calcFormula(id, input);
+    if (!r) return c.send(req, res, 404, { error: "no such formula" });
+    return "error" in r ? c.send(req, res, 400, r) : c.send(req, res, 200, { id, result: r.result });
+  } })
   .add({ method: "GET", path: "/api/wiki/classes", summary: SUM("jobs with their line, advancement level and skill count; parked 3rd/4th job hidden"), handler: async (req, res, c) => c.send(req, res, 200, wikiPage(classRows(await catalog(c.DATA)), query(c), CLASS_SPEC)) })
   .add({ method: "GET", path: "/api/wiki/skills", summary: SUM("skills (?job= narrows to one job); parked 3rd/4th job hidden"), handler: async (req, res, c) => { const q = query(c), rows = skillRows(await catalog(c.DATA)).filter((s) => !q.job || s.job === q.job); return c.send(req, res, 200, wikiPage(rows, q, SKILL_SPEC)); } })
   .add({ method: "GET", path: "/api/wiki/shops", summary: SUM("NPC shop rows: which shop sells which item, where, for how much (?item= is an exact item name: where is it sold)"), handler: (req, res, c) => { const q = query(c), rows = shopRows(c.DATA).filter((r) => !q.item || String(r.item).toLowerCase() === q.item.toLowerCase()); return c.send(req, res, 200, wikiPage(rows, q, SHOP_SPEC)); } })

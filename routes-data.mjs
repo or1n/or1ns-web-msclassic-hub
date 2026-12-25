@@ -1,4 +1,7 @@
+import { byAge, meowdbReadAt } from "./lib/crate-queue.mjs";
 import { BODY } from "./lib/body-shapes.mjs";
+import { DAILY_UPSERT } from "./lib/facts.mjs";
+import { dailyProblem } from "./lib/price-check.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 import { MESO_SOURCE } from "./lib/meso-source.mjs";
@@ -70,7 +73,7 @@ export const dataPostRoutes = createRouteTable()
       const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;
       if (!item) return send(req, res, 200, { ok: true, matched: false });
       const at = new Date().toISOString(); let days = 0, listings = 0;
-      if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"); txBegin(db); try { for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), MESO_SOURCE, h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } txCommit(db); } catch (e) { txRollback(db); throw e; } }
+      if (Array.isArray(b.history)) { const put = db.prepare(DAILY_UPSERT); txBegin(db); try { for (const h of b.history) { if (h.date && !dailyProblem({ day: String(h.date).slice(0, 10), median: h.median })) { put.run(item.id, String(h.date).slice(0, 10), MESO_SOURCE, h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } txCommit(db); } catch (e) { txRollback(db); throw e; } }
       if (Array.isArray(b.rows) && b.rows.length) { listings = putLiveListings(db, item.id, "meso.watch live", b.rows.filter((x) => x && x.price > 0).map((x) => ({ price: Math.round(x.price), qty: x.qty, channel: x.channel, room: x.room, seller: typeof x.seller === "string" ? x.seller.slice(0, 40) : null, map: typeof x.map === "string" ? x.map.slice(0, 80) : null, seen: typeof x.seen === "string" ? x.seen.slice(0, 40) : null })), at, true); }
       return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
   } })
@@ -135,10 +138,10 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   if (req.method === "GET" && p === "/api/crate-queue") {
     const idx = await json(join(DATA, "reference", "crate-index.json"), null);
     if (!idx) return send(req, res, 404, { error: "no crate index yet" });
-    // per item: the meowdb id and whether its price history is already filed (Windia, full range)
+    // per item: the meowdb id and when its price history was last read; every item is queued, stale ones first (lib/crate-queue.mjs)
     const mid = db.prepare("SELECT id, meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1");
-    const has = db.prepare("SELECT COUNT(*) AS n FROM daily_prices WHERE item_id = ? AND source = 'meowdb'");
-    const scan = (c) => { const todo = [], done = [], missing = []; for (const it of c.items) { const row = mid.get(NAME_ALIAS[it.name] || it.name); if (!row) { missing.push(it.name); continue; } const url = "https://meowdb.com/msclassic/item-db/" + row.meowdb_id; (has.get(row.id).n ? done : todo).push(url); } return { todo, done, missing }; };
+    const readAt = meowdbReadAt(db), pageOf = (row) => ({ url: "https://meowdb.com/msclassic/item-db/" + row.meowdb_id, readAt: readAt(row.id) });
+    const scan = (c) => { const rows = [], missing = []; for (const it of c.items) { const row = mid.get(NAME_ALIAS[it.name] || it.name); if (row) rows.push(pageOf(row)); else missing.push(it.name); } return { ...byAge(rows), missing }; };
     // after the crates: the rest of the market (scrolls, stars, every kind of equip), so a long price history exists for more than fashion
     const q = (list) => list.map((w) => "'" + w + "'").join(",");
     const WEAPONS = ["Claw", "Dagger", "Bow", "Crossbow", "Polearm", "Spear", "Wand", "Staff", "One-Handed Sword", "One-Handed Axe", "One-Handed Blunt Weapon", "Two-Handed Sword", "Two-Handed Axe", "Two-Handed Blunt Weapon", "Knuckle", "Gun"];
@@ -152,7 +155,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
       ["Market: potions and use items", "site_category = 'Use' AND site_sub IN (" + q(["Potion", "Buff", "Food", "Stimulator", "Return Scroll", "Box"]) + ")"],
     ];
     const groupRows = GROUPS.map(([name, where]) => ({ name, rows: db.prepare("SELECT id, meowdb_id FROM items WHERE meowdb_id IS NOT NULL AND " + where).all() }));
-    const gscan = (g) => { const todo = [], done = []; for (const r of g.rows) { const url = "https://meowdb.com/msclassic/item-db/" + r.meowdb_id; (has.get(r.id).n ? done : todo).push(url); } return { todo, done, missing: [] }; };
+    const gscan = (g) => ({ ...byAge(g.rows.map(pageOf)), missing: [] });
     const nC = idx.crates.length;
     const runs = [...idx.crates.map((c, i) => { const s = scan(c); return { i, crate: c.crate, start: c.start, period: c.period ?? null, items: c.items.length, done: s.done.length, todo: s.todo.length, missing: s.missing.length, complete: s.todo.length === 0 && s.missing.length === 0 }; }),
       ...groupRows.map((g, k) => { const s = gscan(g); return { i: nC + k, crate: g.name, start: null, period: null, items: g.rows.length, done: s.done.length, todo: s.todo.length, missing: 0, complete: s.todo.length === 0 }; })];
@@ -160,8 +163,8 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     if (!Number.isInteger(i)) return send(req, res, 200, { crates: runs });
     const isGroup = i >= nC;
     const c = isGroup ? { crate: groupRows[i - nC]?.name, start: null } : idx.crates[i]; if (!c || !c.crate) return send(req, res, 404, { error: "no such crate" });
-    const s2 = isGroup ? gscan(groupRows[i - nC]) : scan(c), all = sp.get("all") === "1";
-    return send(req, res, 200, { crate: c.crate, start: c.start, urls: all ? [...s2.todo, ...s2.done] : s2.todo, skipped: all ? 0 : s2.done.length, missing: s2.missing });
+    const s2 = isGroup ? gscan(groupRows[i - nC]) : scan(c);
+    return send(req, res, 200, { crate: c.crate, start: c.start, urls: [...s2.todo, ...s2.done], skipped: 0, missing: s2.missing });
   }
   // The per-world list the meso.watch page loads (price, spread, trend, sold, asks, history per item), filed as declared fields.
   if (req.method === "POST" && p === "/api/mesowatch/list") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, fileMesoWatchList(db, b)); }

@@ -1,10 +1,13 @@
 // Market write routes (POST).
 import { BODY } from "./lib/body-shapes.mjs";
-import { saleStored } from "./lib/sales-dedup.mjs";
+import { fileSales } from "./lib/facts.mjs";
+import { priceOf } from "./lib/price-check.mjs";
+import { recordPoll } from "./lib/item-poll.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 import { canonicalId, knownItemId, skipUnknown, upsertItems, createJob, upsertItemStats } from "./lib/db.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
+import { cozyIds } from "./lib/cozy-ids.mjs";
 import { jobOpenUrl, addMeowdbMissing } from "./routes-market-lib.mjs";
 
 export const marketPostRoutes = createRouteTable()
@@ -12,6 +15,12 @@ export const marketPostRoutes = createRouteTable()
     const { send, db } = c;
       const body = c.body;
       if (!body || !body.kind) return send(req, res, 400, { error: "kind required" });
+      // a sales-history job only asks cozy.markets for ids it has (hub-numbered game items are left out)
+      if (body.kind === "cozy-history" && Array.isArray(body.params?.ids)) {
+        const ids = cozyIds(db, body.params.ids);
+        if (!ids.length) return send(req, res, 400, { error: "none of these items is on cozy.markets" });
+        body.params = { ...body.params, ids };
+      }
       // Check the page first: a job nobody may open is never stored.
       let allowed = null;
       try { allowed = jobOpenUrl({ id: "0000000000", kind: body.kind, params: body.params }); } catch { allowed = null; }
@@ -52,11 +61,12 @@ export const marketPostRoutes = createRouteTable()
       if (!Number.isInteger(Number(b?.item_id)) || !Array.isArray(b.rows)) return send(req, res, 400, { error: "item_id and rows required" });
       const id = knownItemId(db, b.item_id);
       if (id == null) { skipUnknown("sales", b.rows.length); return send(req, res, 200, { ok: true, added: 0, skipped: b.rows.length, reason: "unknown item" }); }
-      const ins = db.prepare("INSERT OR IGNORE INTO sales (item_id, sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json, captured_at, sig) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      let n = 0; const now = new Date().toISOString();
-      txBegin(db);
-      try { for (const s of b.rows) { if (!s.sold_at || !(s.price > 0)) continue; if (saleStored(db, id, s)) continue; const sig = [s.sold_at, s.price, s.shop, s.channel, s.room].join("|"); n += Number(ins.run(id, String(s.sold_at), Math.round(s.price), s.qty ?? 1, s.shop ?? null, s.shop_title ?? null, s.channel ?? null, s.room ?? null, s.map_name ?? null, s.stats ? JSON.stringify(s.stats) : null, now, sig).changes); } txCommit(db); } catch (e) { txRollback(db); throw e; }
-      return send(req, res, 200, { ok: true, added: n });
+      let r; txBegin(db);
+      try {
+        r = fileSales(db, id, b.rows.map((x) => (x && typeof x === "object" ? { ...x, stats_json: x.stats ? JSON.stringify(x.stats) : null } : x)), { site: "cozy.markets" });
+        txCommit(db);
+      } catch (e) { txRollback(db); throw e; }
+      return send(req, res, 200, { ok: true, added: r.added, duplicate: r.duplicate, rejected: r.rejected, suspect: r.suspect });
   } })
   .add({ method: "POST", limit: 64 * 1024, path: "/api/market-snapshot", body: BODY["/api/market-snapshot"], summary: "Read /api/market-snapshot", handler: async (req, res, c) => {
     const { send, db } = c;
@@ -65,6 +75,11 @@ export const marketPostRoutes = createRouteTable()
       if (!Number.isInteger(Number(b?.item_id)) || !s) return send(req, res, 400, { error: "item_id and stats required" });
       const id = knownItemId(db, b.item_id);
       if (id == null) { skipUnknown("market-snapshot"); return send(req, res, 200, { ok: true, skipped: "unknown item" }); }
+      for (const k of ["low", "p25", "median", "high", "last", "sold_median"]) if (s[k] != null && priceOf(s[k]) == null) s[k] = null;
+      const prev = db.prepare("SELECT listed, low, p25, median, high, sold, day_volume FROM market_snapshots WHERE item_id = ? AND captured_at >= ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id, new Date(Date.now() - 10 * 60000).toISOString());
+      const same = !!prev && [[prev.listed, s.count], [prev.low, s.low], [prev.p25, s.p25], [prev.median, s.median], [prev.high, s.high], [prev.sold, s.sold], [prev.day_volume, s.day_volume]].every(([x, y]) => (x ?? null) === (y ?? null));
+      recordPoll(db, b.source || "cozy.markets", id, "snapshots", !same);
+      if (same) return send(req, res, 200, { ok: true, duplicate: true });
       db.prepare("INSERT INTO market_snapshots (item_id, captured_at, source, listed, low, p25, median, high, last_price, sold, sold_median, last_sold, day_listed, day_listed_avg, day_sold, day_sold_avg, day_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, new Date().toISOString(), b.source || "cozy.markets", s.count ?? null, s.low ?? null, s.p25 ?? null, s.median ?? null, s.high ?? null, s.last ?? null, s.sold ?? null, s.sold_median ?? null, s.last_sold ?? null, s.day_listed ?? null, s.day_listed_avg ?? null, s.day_sold ?? null, s.day_sold_avg ?? null, s.day_volume ?? null);
       return send(req, res, 200, { ok: true });
@@ -88,6 +103,11 @@ export const marketPostRoutes = createRouteTable()
     const { send, db } = c;
       const b = c.body;
       if (!b || !Number.isFinite(Number(b.per_1k)) || !/^[A-Z]{3}$/.test(b.currency || "")) return send(req, res, 400, { error: "per_1k and currency required" });
-      db.prepare("INSERT INTO meso_prices (source, server, currency, per_1k, sort, url, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(String(b.source || "g2g.com").slice(0, 40), String(b.server || "").slice(0, 40), b.currency, Number(b.per_1k), String(b.sort || "").slice(0, 30), String(b.url || "").slice(0, 300), b.captured_at || new Date().toISOString());
+      const rate = Number(b.per_1k), src = String(b.source || "g2g.com").slice(0, 40);
+      if (!(rate > 0) || rate > 1e6) return send(req, res, 400, { error: "per_1k out of range" });
+      const at = Number.isFinite(Date.parse(b.captured_at)) ? new Date(b.captured_at).toISOString() : new Date().toISOString();
+      const last = db.prepare("SELECT per_1k FROM meso_prices WHERE source = ? AND currency = ? AND captured_at >= ? AND captured_at <= ? ORDER BY captured_at DESC LIMIT 1").get(src, b.currency, new Date(Date.parse(at) - 10 * 60000).toISOString(), at);
+      if (last && last.per_1k === rate) return send(req, res, 200, { ok: true, duplicate: true });
+      db.prepare("INSERT INTO meso_prices (source, server, currency, per_1k, sort, url, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(String(b.source || "g2g.com").slice(0, 40), String(b.server || "").slice(0, 40), b.currency, Number(b.per_1k), String(b.sort || "").slice(0, 30), String(b.url || "").slice(0, 300), at);
       return send(req, res, 200, { ok: true });
   } });

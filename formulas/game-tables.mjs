@@ -14,7 +14,7 @@ export function expToNext(level) {
 export const totalExp = (level) => { let t = 0; for (let l = 1; l <= level; l++) t += expToNext(l); return t; };
 /** EXP lost when you die; luk is base LUK (points you put in). A Safety Charm stops it. */
 export const deathExpLoss = (level, baseLuk) => Math.floor((expToNext(level) * (5 + 20 / baseLuk)) / 100);
-export const meso = { pile: (monsterLevel, roll = 100) => Math.floor((Math.floor(2.1 * monsterLevel) + 3) * roll / 100), range: (lv) => [meso.pile(lv, 90), meso.pile(lv, 110)] };
+export const meso = { pile: (monsterLevel, roll = 100) => Math.floor((Math.floor((21 * monsterLevel) / 10) + 3) * roll / 100), range: (lv) => [meso.pile(lv, 90), meso.pile(lv, 110)] };
 const roundHalfUp = (x) => Math.floor(x + 0.5);
 /** One member's EXP from a party kill. */
 export function partyExp({ mobExp, mobMaxHp, partyDamage, yourLevel, eligibleLevels, yourDamage, eligibleMembers, damagers }) {
@@ -46,7 +46,9 @@ export const storageDiscountPct = (grade) => 5 * grade;
 export const citizenPrice = (base, grade) => Math.round((base * (100 - (grade > 0 ? shopDiscountPct(grade) : 0))) / 100);
 export const dailyContribution = (grade) => 100 + (grade - 1) * 25;
 export const weeklyDonation = (grade) => 700 + (grade - 1) * 175;
-export const CRAFT_EXP = [null, 50, 166, 319, 521, 786, 1138, 1602, 2214, null];   // EXP to the next crafting level (cap 9)
+// Crafting EXP per level (cap 9): 50, then trunc(previous x 1.32) + 100. OSMS Data Explorer (https://osmsdataexplorer.com) CC BY 4.0, @ohmi; not confirmed in game.
+export const craftExp = (level) => { if (level < 1 || level > 9) return null; let e = 50; for (let l = 2; l <= level; l++) e = Math.trunc(e * 1.32) + 100; return e; };
+export const CRAFT_EXP = [null, ...Array.from({ length: 9 }, (_, i) => craftExp(i + 1))];
 export const craftCharLevel = (cl) => (cl <= 1 ? 10 : 5 * cl);
 
 // ---- Spawns ----

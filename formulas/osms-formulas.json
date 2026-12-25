@@ -1,0 +1,1448 @@
+{
+ "credit": "OSMS Data Explorer (https://osmsdataexplorer.com) CC BY 4.0, reverse engineered by @Slash and @ohmi",
+ "source": "https://osmsdataexplorer.com/#formulas",
+ "licence": "CC BY 4.0",
+ "read": "2026-12-25",
+ "clientBuild": "fc4e96e4 (game v3.1.0), as stated by the source",
+ "note": "status is the source's own confidence; confirmedInGame is ours. Each entry is computed by CALC[id] in osms.mjs; its example is checked by osms.test.mjs.",
+ "formulas": [
+  {
+   "id": "accuracy.base",
+   "section": "accuracy",
+   "name": "Base accuracy by class",
+   "expression": [
+    "Common = DEX x 1.2 + Level x 2 + LUK x 0.6",
+    "Beginner trunc(Common / 2.5 + 5)",
+    "Warrior trunc(Common / 2.5 + 10)",
+    "Magician trunc((INT x 1.2 + Level x 2 + LUK x 0.6) / 5.1 + 20)",
+    "Bowman trunc(Common / 4.8 + 20)",
+    "Thief trunc(Common / 4 + 15)"
+   ],
+   "variables": {
+    "job": "first job",
+    "dex": "total DEX",
+    "int": "total INT (magician only)",
+    "luk": "total LUK",
+    "level": "character level"
+   },
+   "constants": {},
+   "conditions": [
+    "adds nothing from skills or direct Accuracy"
+   ],
+   "example": {
+    "input": {
+     "job": "Bowman",
+     "dex": 100,
+     "int": 4,
+     "luk": 20,
+     "level": 40
+    },
+    "output": 64
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "accuracy.avoid",
+   "section": "accuracy",
+   "name": "Base avoidability",
+   "expression": [
+    "trunc(LUK / 3) + trunc(DEX / 6) + 5"
+   ],
+   "variables": {
+    "luk": "total LUK",
+    "dex": "total DEX"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "luk": 100,
+     "dex": 40
+    },
+    "output": 44
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "accuracy.hit-chance",
+   "section": "accuracy",
+   "name": "Chance your attack hits",
+   "expression": [
+    "gap = max(0, mobLevel - level)",
+    "base = accuracy x 100 / ((gap x 2 + 51) x 5)",
+    "spread = 0.15 + 0.2 / (1 + exp((base - avoid) / 12))",
+    "hit if rand(1 - spread, 1 + spread) x base >= avoid",
+    "chance = clamp(((1 + spread) - avoid / base) / (2 x spread), 0, 1)"
+   ],
+   "variables": {
+    "accuracy": "your Accuracy",
+    "level": "your level",
+    "mobLevel": "monster level",
+    "mobAvoid": "monster avoid"
+   },
+   "constants": {},
+   "conditions": [
+    "always hits when base - avoid >= 25 + gap x (level / 2 + 15)",
+    "Threaten and both Slow skills skip the test",
+    "a separate miss debuff is rolled after a hit"
+   ],
+   "example": {
+    "input": {
+     "accuracy": 60,
+     "level": 30,
+     "mobLevel": 35,
+     "mobAvoid": 20
+    },
+    "output": 0.46684781487920507
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "range.cone-half-height",
+   "section": "hit-detection",
+   "name": "Projectile cone half height",
+   "expression": [
+    "20 + trunc(x / 4), centred 28 px above the feet, from x = 65 to the range"
+   ],
+   "variables": {
+    "x": "pixels in front of the player"
+   },
+   "constants": {
+    "near": 65,
+    "referenceY": -28,
+    "baseHalfHeight": 20,
+    "heightDivisor": 4
+   },
+   "conditions": [],
+   "example": {
+    "input": {
+     "x": 205
+    },
+    "output": 71
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "range.ranged-reach",
+   "section": "hit-detection",
+   "name": "Weapon ranged reach",
+   "expression": [
+    "300 + Eye of Amazon (50 at level 1 to 120 at level 15)"
+   ],
+   "variables": {
+    "eyeLevel": "Eye of Amazon level, 0 without"
+   },
+   "constants": {
+    "weaponRange": 300,
+    "spellRange": 350
+   },
+   "conditions": [
+    "basic ranged attack: a 1 px line 28 px above the feet, from 65 px in front"
+   ],
+   "example": {
+    "input": {
+     "eyeLevel": 15
+    },
+    "output": 420
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "range.slash-blast",
+   "section": "hit-detection",
+   "name": "Slash Blast wide box",
+   "expression": [
+    "130 px at level 1-10, 150 px at level 11-20"
+   ],
+   "variables": {
+    "level": "skill level"
+   },
+   "constants": {},
+   "conditions": [
+    "only when the first swing found exactly one monster; the same idea applies to Coma and Charged Blow"
+   ],
+   "example": {
+    "input": {
+     "level": 12
+    },
+    "output": 150
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "range.overlap",
+   "section": "hit-detection",
+   "name": "Box eligibility",
+   "expression": [
+    "eligible when the attack box and the monster box overlap"
+   ],
+   "variables": {
+    "a": "box {left,right,top,bottom}",
+    "b": "box"
+   },
+   "constants": {
+    "maxTargets": 15
+   },
+   "conditions": [
+    "touching edges do not count",
+    "most skills take targets in internal monster order; cone skills and Band of Thieves take the closest first; Meso Explosion takes drop order",
+    "terrain blocks only basic ranged and projectile skills, without refilling the target"
+   ],
+   "example": {
+    "input": {
+     "a": {
+      "left": 0,
+      "right": 10,
+      "top": 0,
+      "bottom": 10
+     },
+     "b": {
+      "left": 10,
+      "right": 20,
+      "top": 0,
+      "bottom": 10
+     }
+    },
+    "output": false
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "damage.mastery",
+   "section": "damage",
+   "name": "Mastery factor",
+   "expression": [
+    "(0.1 + masteryLevel / 10) x 0.7"
+   ],
+   "variables": {
+    "masteryLevel": "weapon or spell mastery level 0-10"
+   },
+   "constants": {},
+   "conditions": [
+    "Lucky Seven uses its own 0.5"
+   ],
+   "example": {
+    "input": {
+     "masteryLevel": 10
+    },
+    "output": 0.77
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "damage.physical",
+   "section": "damage",
+   "name": "Physical damage before the monster",
+   "expression": [
+    "skillMult x (baseRoll + (statRoll x weaponMult + secondary) / statDiv + attackPower / atkDiv) x weaponAttack",
+    "statRoll = rand(primary x mastery, primary); baseRoll = rand(0.8, 1.0)"
+   ],
+   "variables": {
+    "weapon": "weapon type",
+    "stats": "total str, dex, int, luk",
+    "watk": "weapon attack of all gear and ammo (+5 bare handed)",
+    "attackPower": "attack power from buffs",
+    "masteryLevel": "0-10",
+    "action": "swing, stab or shoot",
+    "skillPct": "skill damage %"
+   },
+   "constants": {
+    "statDiv": 100,
+    "atkDiv": 50,
+    "statDivWeak": 300,
+    "atkDivWeak": 150,
+    "proneBaseRoll": [
+     0.2,
+     0.3
+    ],
+    "luckySevenMult": 3,
+    "weaponMultipliers": {
+     "columns": [
+      "swing",
+      "stab",
+      "shoot",
+      "other"
+     ],
+     "1h sword": [
+      2,
+      2,
+      null,
+      2
+     ],
+     "2h sword": [
+      2.5,
+      2.5,
+      null,
+      2.5
+     ],
+     "1h blunt": [
+      2.6,
+      1.4,
+      null,
+      2
+     ],
+     "1h axe": [
+      2.6,
+      1.4,
+      null,
+      2
+     ],
+     "2h blunt": [
+      3,
+      2,
+      null,
+      2.5
+     ],
+     "2h axe": [
+      3,
+      2,
+      null,
+      2.5
+     ],
+     "spear": [
+      1.5,
+      3.5,
+      null,
+      2.5
+     ],
+     "polearm": [
+      3.5,
+      1.5,
+      null,
+      2.5
+     ],
+     "bow": [
+      1,
+      1,
+      2.5,
+      1
+     ],
+     "crossbow": [
+      1,
+      1,
+      2.7,
+      1
+     ],
+     "claw": [
+      1,
+      1,
+      2.5,
+      1
+     ],
+     "dagger": [
+      1,
+      2,
+      null,
+      1.5
+     ],
+     "wand": [
+      2,
+      2,
+      null,
+      2
+     ],
+     "staff": [
+      2,
+      2,
+      null,
+      2
+     ],
+     "barehanded": [
+      1,
+      1,
+      1,
+      1
+     ]
+    },
+    "basicAttackSplit": {
+     "note": "swing / stab",
+     "1h, 2h, spear, polearm, dagger": [
+      60,
+      40
+     ],
+     "crossbow": [
+      50,
+      50
+     ],
+     "bow, wand, staff": [
+      100,
+      0
+     ],
+     "claw, barehanded": [
+      0,
+      100
+     ]
+    }
+   },
+   "conditions": [
+    "stat divisor 300 for a prone stab or a bow, crossbow or claw swing, stab or other; attack power divisor 150 for those except the stab",
+    "melee: STR primary, DEX secondary; bow and crossbow: DEX, STR; dagger and claw: LUK, STR + DEX",
+    "Double Stab and Savage Blow are stabs; Rush uses \"other\""
+   ],
+   "example": {
+    "input": {
+     "weapon": "1h sword",
+     "stats": {
+      "str": 120,
+      "dex": 40
+     },
+     "watk": 60,
+     "masteryLevel": 6,
+     "action": "swing",
+     "skillPct": 100
+    },
+    "output": {
+     "min": 142.55999999999997,
+     "max": 228
+    }
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi",
+    "@cptbattler"
+   ]
+  },
+  {
+   "id": "damage.magic",
+   "section": "damage",
+   "name": "Magic damage",
+   "expression": [
+    "magic = floor(INT / 2) + magicAttack",
+    "min = skill% x magic x (INT x mastery / 125 + 1)",
+    "max = skill% x magic x (INT / 125 + 1)"
+   ],
+   "variables": {
+    "int": "total INT",
+    "matk": "magic attack from gear and buffs",
+    "skillPct": "Basic Attack of the skill",
+    "masteryLevel": "spell mastery 0-10"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "int": 250,
+     "matk": 100,
+     "skillPct": 100,
+     "masteryLevel": 10
+    },
+    "output": {
+     "min": 571.5,
+     "max": 675
+    }
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "damage.meso-explosion",
+   "section": "damage",
+   "name": "Meso Explosion per pile",
+   "expression": [
+    "max = mastery% x 5 x (1 + mesos / (mesos + 10))",
+    "min = max / 2"
+   ],
+   "variables": {
+    "masteryPct": "skill mastery %",
+    "mesos": "mesos in the pile"
+   },
+   "constants": {},
+   "conditions": [
+    "mastery is 144 % at level 28 and 146 % at level 29",
+    "not tested in game by the source"
+   ],
+   "example": {
+    "input": {
+     "masteryPct": 146,
+     "mesos": 90
+    },
+    "output": {
+     "min": 693.5,
+     "max": 1387
+    }
+   },
+   "status": "unverified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "damage.heal",
+   "section": "damage",
+   "name": "Heal against undead",
+   "expression": [
+    "base = ((INT x roll + LUK) / 1000 + 2.5) x (floor(INT / 2) + magicAttack) x recovery / 100 x ((targets - 1) x 0.5 + 1)",
+    "damage = trunc(base) / targets / 1.5"
+   ],
+   "variables": {
+    "int": "total INT",
+    "luk": "total LUK",
+    "magicAttack": "gear and buffs",
+    "recoveryPct": "skill recovery rate",
+    "targets": "players and undead hit",
+    "roll": "rand(0.1, 1.2)"
+   },
+   "constants": {
+    "sharedTargets": 6
+   },
+   "conditions": [],
+   "example": {
+    "input": {
+     "int": 200,
+     "luk": 40,
+     "magicAttack": 80,
+     "recoveryPct": 300,
+     "targets": 3,
+     "roll": 1
+    },
+    "output": 657.5555555555555
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "damage.dot",
+   "section": "damage",
+   "name": "Damage over time",
+   "expression": [
+    "total = dot% / 100 x (floor(INT / 2) + magicAttack) x (INT / 125 + 1)",
+    "per tick = total / seconds"
+   ],
+   "variables": {
+    "dotPct": "listed Basic Attack over time",
+    "int": "total INT",
+    "magicAttack": "gear and buffs",
+    "seconds": "duration"
+   },
+   "constants": {},
+   "conditions": [
+    "ignores defence; level penalty applies; can crit",
+    "per tick value is an estimate"
+   ],
+   "example": {
+    "input": {
+     "dotPct": 200,
+     "int": 250,
+     "magicAttack": 100,
+     "seconds": 10
+    },
+    "output": {
+     "total": 1350,
+     "perTick": 135
+    }
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "damage.bleed",
+   "section": "damage",
+   "name": "Bleed",
+   "expression": [
+    "total = bleed% / 100 x ((2 x primary + secondary) / 100 + 1 + attackPower / 50) x weaponAttack"
+   ],
+   "variables": {
+    "bleedPct": "listed total damage %",
+    "primary": "primary stat",
+    "secondary": "secondary stat",
+    "attackPower": "from buffs",
+    "watk": "weapon attack",
+    "seconds": "duration"
+   },
+   "constants": {},
+   "conditions": [
+    "ignores defence; level penalty applies; can crit"
+   ],
+   "example": {
+    "input": {
+     "bleedPct": 100,
+     "primary": 150,
+     "secondary": 50,
+     "attackPower": 10,
+     "watk": 80,
+     "seconds": 3
+    },
+    "output": {
+     "total": 376,
+     "perTick": 125.33333333333333
+    }
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash",
+    "@kirbypickr",
+    "@sublimerealist",
+    "@jimmybald",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "modifier.combo",
+   "section": "modifiers",
+   "name": "Combo bonus %",
+   "expression": [
+    "Panic and Coma: 5 x orbs x (orbs - 1)",
+    "other skills: Combo Attack damage (5 % to 20 %)",
+    "skillMult x (bonus / 100 + 1)"
+   ],
+   "variables": {
+    "orbs": "1-5",
+    "comboPct": "Combo Attack figure",
+    "panicOrComa": "true for Panic and Coma"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "orbs": 4,
+     "panicOrComa": true
+    },
+    "output": 60
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.charge",
+   "section": "modifiers",
+   "name": "Elemental charge",
+   "expression": [
+    "skillMult x (chargeDamage / 100 + 1); 2 % at level 1 to 20 % at level 30"
+   ],
+   "variables": {
+    "skillMult": "skill multiplier",
+    "chargeLevel": "charge level"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "skillMult": 2,
+     "chargeLevel": 30
+    },
+    "output": 2.4
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.defense",
+   "section": "modifiers",
+   "name": "Monster defence",
+   "expression": [
+    "def = max(0, trunc(base x (percent / 100 + 1)) + flat)",
+    "damage x 100 / (def + 100)"
+   ],
+   "variables": {
+    "damage": "damage so far",
+    "defense": "monster W.DEF or M.DEF",
+    "percent": "e.g. Threaten -10",
+    "flat": "e.g. Disorder"
+   },
+   "constants": {},
+   "conditions": [
+    "Armor Crash sets W.DEF to 0",
+    "Blunt and Crossbow Mastery ignore defence rolls once per attack"
+   ],
+   "example": {
+    "input": {
+     "damage": 1000,
+     "defense": 100,
+     "percent": -10,
+     "flat": 0
+    },
+    "output": 526.3157894736842
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.element",
+   "section": "modifiers",
+   "name": "Element multiplier",
+   "expression": [
+    "one element: immune 0, resistant 0.75, neutral 1, weak 1.25",
+    "two elements: 0.25 x (r1 + r2) with immune 0, resistant 1, neutral 2, weak 3"
+   ],
+   "variables": {
+    "resistances": "one or two of immune, resistant, neutral, weak"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "resistances": [
+      "weak",
+      "weak"
+     ]
+    },
+    "output": 1.5
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.level-gap",
+   "section": "modifiers",
+   "name": "Level difference penalty",
+   "expression": [
+    "gap = mobLevel - level",
+    "gap <= 0: x1",
+    "gap < 10: / (gap^2 x 0.005 + 1)",
+    "gap >= 10: / (gap x 0.05 + 1)"
+   ],
+   "variables": {
+    "mobLevel": "monster level",
+    "level": "your level"
+   },
+   "constants": {},
+   "conditions": [
+    "direct hits, damage over time and bleed"
+   ],
+   "example": {
+    "input": {
+     "mobLevel": 40,
+     "level": 30
+    },
+    "output": 0.6666666666666666
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.critical",
+   "section": "modifiers",
+   "name": "Critical hit",
+   "expression": [
+    "crit if rand(0, 99) < critRate",
+    "damage x (100 + critDamage) / 100"
+   ],
+   "variables": {
+    "damage": "damage so far",
+    "critDamagePct": "Crit Damage %"
+   },
+   "constants": {},
+   "conditions": [
+    "Power Knockback always crits"
+   ],
+   "example": {
+    "input": {
+     "damage": 1000,
+     "critDamagePct": 20
+    },
+    "output": 1200
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.iron-arrow",
+   "section": "modifiers",
+   "name": "Iron Arrow falloff",
+   "expression": [
+    "0.8^i, i = 0 for the first monster, at most 6"
+   ],
+   "variables": {
+    "hit": "index of the monster"
+   },
+   "constants": {},
+   "conditions": [
+    "Iron Arrow: Crossbow only"
+   ],
+   "example": {
+    "input": {
+     "hit": 3
+    },
+    "output": 0.5120000000000001
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.shadow-partner",
+   "section": "modifiers",
+   "name": "Shadow Partner",
+   "expression": [
+    "partner% / 100 applied only to the second half of the hit list"
+   ],
+   "variables": {
+    "hits": "damage of each hit",
+    "partnerPct": "skill figure"
+   },
+   "constants": {},
+   "conditions": [
+    "third job, not released"
+   ],
+   "example": {
+    "input": {
+     "hits": [
+      100,
+      100,
+      100,
+      100
+     ],
+     "partnerPct": 40
+    },
+    "output": [
+     100,
+     100,
+     40,
+     40
+    ]
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.immunity",
+   "section": "modifiers",
+   "name": "Physical immunity",
+   "expression": [
+    "a physically immune monster takes 1 per physical hit"
+   ],
+   "variables": {
+    "damage": "damage so far",
+    "immune": "monster buff active"
+   },
+   "constants": {},
+   "conditions": [
+    "magic is unaffected; only Faust has the buff"
+   ],
+   "example": {
+    "input": {
+     "damage": 500,
+     "immune": true
+    },
+    "output": 1
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "modifier.clamp",
+   "section": "modifiers",
+   "name": "Final clamp",
+   "expression": [
+    "clamp(trunc(damage), 1, 99999)"
+   ],
+   "variables": {
+    "damage": "damage"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "damage": 123456.7
+    },
+    "output": 99999
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@Slash"
+   ]
+  },
+  {
+   "id": "taken.monster-hit",
+   "section": "damage-taken",
+   "name": "Chance a monster hits you",
+   "expression": [
+    "gap = max(0, playerLevel - mobLevel)",
+    "score = mobAcc x 100 / ((gap + 51) x 5)",
+    "avoid = A / (A / 80 + 1) / (gap / 40 + 1)",
+    "spread = 0.15 + 0.2 / (1 + exp((score - avoid) / 12))",
+    "hit if rand(1 - spread, 1 + spread) x score >= avoid; then a rescue of 2-3 % when out of reach, then an 8 % fallback"
+   ],
+   "variables": {
+    "playerLevel": "your level",
+    "mobLevel": "monster level",
+    "mobAcc": "monster accuracy",
+    "playerEva": "your Avoid"
+   },
+   "constants": {},
+   "conditions": [
+    "some first hits get an extra 50 % miss check (trigger unknown)"
+   ],
+   "example": {
+    "input": {
+     "playerLevel": 30,
+     "mobLevel": 30,
+     "mobAcc": 100,
+     "playerEva": 100
+    },
+    "output": 0.31405143899616533
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "taken.shield-guard",
+   "section": "damage-taken",
+   "name": "Shield guard",
+   "expression": [
+    "max(0.05, shieldDef / (shieldDef + 500)) with a shield"
+   ],
+   "variables": {
+    "shieldDefense": "W.DEF of the shield"
+   },
+   "constants": {},
+   "conditions": [
+    "regular attacks only; jump quest obstacles ignore guards"
+   ],
+   "example": {
+    "input": {
+     "shieldDefense": 100
+    },
+    "output": 0.16666666666666666
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "taken.claw-guard",
+   "section": "damage-taken",
+   "name": "Claw guard",
+   "expression": [
+    "3 % at level 1-6, 4 % at 7-13, 5 % at 14-20"
+   ],
+   "variables": {
+    "level": "skill level"
+   },
+   "constants": {},
+   "conditions": [
+    "only without a shield guard"
+   ],
+   "example": {
+    "input": {
+     "level": 14
+    },
+    "output": 0.05
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "taken.damage",
+   "section": "damage-taken",
+   "name": "Damage you take",
+   "expression": [
+    "incoming = mobAttack x (1.2 + 0.2 x u)",
+    "incoming x (1 - def / (def + 2 x incoming + 300)) - def / 25 - level / 10",
+    "x (1 - resist / 100), Invincible, truncate, clamp 1..50,000,000"
+   ],
+   "variables": {
+    "mobAttack": "monster attack",
+    "attackRatio": "attack % of a monster skill",
+    "def": "your W.DEF or M.DEF",
+    "playerLevel": "your level",
+    "u": "roll 0..1",
+    "resist": "element resist %",
+    "bless": "Invincible % (regular attacks)"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "mobAttack": 200,
+     "def": 150,
+     "playerLevel": 40,
+     "u": 0.5
+    },
+    "output": 209
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "equivalency.expected",
+   "section": "stat-equivalency",
+   "name": "Expected damage for comparing stats",
+   "expression": [
+    "physical: (0.9 + (primary x (1 + M) / 2 x weaponMult + secondary) / 100 + attackPower / 50) x weaponAttack x (1 + critRate x critDamage)",
+    "magic: (INT / 2 + magicAttack) x (1 + INT x (1 + M) / 250) x (1 + critRate x critDamage)"
+   ],
+   "variables": {
+    "mode": "physical or magic",
+    "stats": "see the example"
+   },
+   "constants": {
+    "weaponProfiles": "1H axe or blunt 2.12, spear 2.3, polearm 2.7, dagger 1.4 average; Lucky Seven 3.0 with mastery 0.5"
+   },
+   "conditions": [
+    "optionally multiplied by the hit chance"
+   ],
+   "example": {
+    "input": {
+     "mode": "physical",
+     "stats": {
+      "weapon": "claw",
+      "primary": 200,
+      "secondary": 60,
+      "watk": 60,
+      "attackPower": 0,
+      "masteryLevel": 10,
+      "critRate": 5,
+      "critDamage": 20
+     }
+    },
+    "output": 359.05500000000006
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "equivalency.amount",
+   "section": "stat-equivalency",
+   "name": "Equivalent amount of another stat",
+   "expression": [
+    "bisection on percentage damage gain (60 steps)"
+   ],
+   "variables": {
+    "mode": "physical or magic",
+    "stats": "current stats",
+    "from": "stat you gain",
+    "delta": "amount",
+    "to": "stat to compare"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "mode": "physical",
+     "stats": {
+      "weapon": "claw",
+      "primary": 200,
+      "secondary": 60,
+      "watk": 60,
+      "attackPower": 0,
+      "masteryLevel": 10,
+      "critRate": 5,
+      "critDamage": 20
+     },
+     "from": "watk",
+     "delta": 1,
+     "to": "primary"
+    },
+    "output": 4.463276836158215
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "table.exp-to-next",
+   "section": "tables",
+   "name": "EXP to the next level",
+   "expression": [
+    "levels 1-5: (floor(L^2 / 2) + 15) x L",
+    "levels 6-50: q = floor(L^2 / 3); (q + 19) x q",
+    "levels 51-89: trunc(previous x 1.0548)",
+    "levels 90-99: trunc(previous x 2.1)"
+   ],
+   "variables": {
+    "level": "1-99"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "level": 51
+    },
+    "output": 748608
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@wolffy",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "table.craft-exp",
+   "section": "tables",
+   "name": "Crafting EXP per level",
+   "expression": [
+    "level 1: 50",
+    "levels 2-9: trunc(previous x 1.32) + 100",
+    "character level needed for craft level n: 5 x n"
+   ],
+   "variables": {
+    "craftLevel": "1-9"
+   },
+   "constants": {},
+   "conditions": [
+    "crafting level 1 comes from a quest"
+   ],
+   "example": {
+    "input": {
+     "craftLevel": 5
+    },
+    "output": {
+     "exp": 787,
+     "characterLevel": 25
+    }
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "table.citizenship",
+   "section": "tables",
+   "name": "Citizenship grades",
+   "expression": [
+    "contribution per grade and character level needed"
+   ],
+   "variables": {
+    "grade": "1-10"
+   },
+   "constants": {
+    "contribution": [
+     0,
+     1500,
+     3500,
+     4000,
+     4500,
+     5000,
+     5500,
+     6000,
+     6500,
+     8500
+    ],
+    "level": [
+     12,
+     17,
+     22,
+     27,
+     32,
+     37,
+     42,
+     47,
+     52,
+     57
+    ]
+   },
+   "conditions": [],
+   "example": {
+    "input": {
+     "grade": 5
+    },
+    "output": {
+     "title": "Town Resident",
+     "level": 32,
+     "contribution": 4500
+    }
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "spawn.capacity",
+   "section": "mob-spawning",
+   "name": "Mob capacity",
+   "expression": [
+    "W = xmax - xmin - 40; H = ymax - ymin + 330",
+    "M = clamp(floor(max(W, 800) x max(H - 450, 600) x mobRate / 128000), 1, 40)",
+    "target = M + floor(0.75 x max(players - 5, 0)), limited by ready spawn points"
+   ],
+   "variables": {
+    "xmin": "platform bounds without walls",
+    "xmax": "",
+    "ymin": "",
+    "ymax": "",
+    "mobRate": "map spawn rate",
+    "players": "players in active combat",
+    "wavePoints": "spawn points without cooldown"
+   },
+   "constants": {
+    "refillSeconds": 7
+   },
+   "conditions": [
+    "a point without cooldown needs no monster within 100 px",
+    "a full map keeps the refill timer ready"
+   ],
+   "example": {
+    "input": {
+     "xmin": -350,
+     "xmax": 2420,
+     "ymin": -1518,
+     "ymax": 126,
+     "mobRate": 0.6,
+     "players": 1,
+     "wavePoints": 44
+    },
+    "output": 19
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "exp.monster",
+   "section": "exp",
+   "name": "Monster EXP",
+   "expression": [
+    "level <= 31: ceil(1.84 x L)",
+    "level >= 32: round(7.74 x 1.0536^L + 0.5 L + 3)",
+    "boss x4; event and party quest floor(x 1.75)"
+   ],
+   "variables": {
+    "level": "monster level",
+    "kind": "regular, boss or special"
+   },
+   "constants": {},
+   "conditions": [
+    "the curve above level 31 is an approximation",
+    "exceptions: Rotten Mushroom 183, King Slime 2400, Crimson Balrog 6000, Tutorial Jr. Sentinel 1"
+   ],
+   "example": {
+    "input": {
+     "level": 25,
+     "kind": "regular"
+    },
+    "output": 46
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "exp.party",
+   "section": "exp",
+   "name": "Party EXP",
+   "expression": [
+    "pool = mobExp x partyDamage / mobMaxHp",
+    "share = max(1, round(pool x (0.8 x level / eligibleLevels + 0.2 x yourDamage / partyDamage)))",
+    "bonus = min(0.3, 0.1 x (eligible - 1)) + 0.05 x (damagers - 1)"
+   ],
+   "variables": {
+    "mobExp": "",
+    "mobMaxHp": "",
+    "partyDamage": "",
+    "yourLevel": "",
+    "eligibleLevels": "sum of levels",
+    "yourDamage": "",
+    "eligibleMembers": "",
+    "damagers": ""
+   },
+   "constants": {},
+   "conditions": [
+    "eligible: on the map and active within 10 s"
+   ],
+   "example": {
+    "input": {
+     "mobExp": 100,
+     "mobMaxHp": 1000,
+     "partyDamage": 1000,
+     "yourLevel": 40,
+     "eligibleLevels": 80,
+     "yourDamage": 600,
+     "eligibleMembers": 2,
+     "damagers": 2
+    },
+    "output": {
+     "share": 52,
+     "bonusExp": 8,
+     "total": 60
+    }
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "meso.drop",
+   "section": "mesos",
+   "name": "Meso drop",
+   "expression": [
+    "base = floor(2.1 x L) + 3",
+    "amount = floor(base x rand(90, 110) / 100)"
+   ],
+   "variables": {
+    "level": "monster level",
+    "roll": "90-110"
+   },
+   "constants": {
+    "dropChance": 0.67
+   },
+   "conditions": [
+    "checked by the source on monsters of level 1-22 only"
+   ],
+   "example": {
+    "input": {
+     "level": 20,
+     "roll": 100
+    },
+    "output": {
+     "base": 45,
+     "amount": 45,
+     "min": 40,
+     "max": 49
+    }
+   },
+   "status": "partial",
+   "confirmedInGame": false,
+   "contributors": [
+    "azzy",
+    "@ohmi"
+   ]
+  },
+  {
+   "id": "meso.split",
+   "section": "mesos",
+   "name": "Party meso split",
+   "expression": [
+    "other = floor(0.8 x amount / members)",
+    "looter = amount - (members - 1) x other"
+   ],
+   "variables": {
+    "amount": "mesos in the drop",
+    "members": "party members on the map"
+   },
+   "constants": {},
+   "conditions": [],
+   "example": {
+    "input": {
+     "amount": 100,
+     "members": 3
+    },
+    "output": {
+     "other": 26,
+     "looter": 48
+    }
+   },
+   "status": "verified",
+   "confirmedInGame": false,
+   "contributors": [
+    "azzy",
+    "@ohmi"
+   ]
+  }
+ ]
+}

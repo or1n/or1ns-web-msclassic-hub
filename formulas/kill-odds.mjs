@@ -3,15 +3,20 @@
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 /**
- * Chance (0..1) that one of your attacks hits a monster. This is the widely used MapleStory accuracy rule, NOT a figure read from meowdb's Accuracy Sim:
- * you hit when ACC / ((1.84 + 0.07 x level gap) x monster avoid) - 1 is above zero, up to 100 %. A monster with no avoid is always hit; the gap only counts when the
- * monster is above your level. Treat it as an estimate until it is checked in the game.
+ * Chance (0..1) that one of your attacks (physical or magic) hits a monster.
+ * Formula: OSMS Data Explorer (https://osmsdataexplorer.com) CC BY 4.0, reverse engineered by @Slash and @ohmi. Not confirmed in game by us.
+ * Base = ACC x 100 / ((2 x gap + 51) x 5), gap counts only when the monster is above you; a random factor in [1 - spread, 1 + spread] is applied
+ * and the hit lands when the result reaches the monster's avoid. A large enough lead over the avoid always hits.
  * @param {{ accuracy: number, level: number, mobLevel: number, mobAvoid: number }} o
  */
 export function playerHitChance({ accuracy, level, mobLevel, mobAvoid }) {
   if (!(mobAvoid > 0)) return 1;
   const gap = Math.max(0, (mobLevel || 0) - (level || 0));
-  return clamp(Number(accuracy || 0) / ((1.84 + 0.07 * gap) * mobAvoid) - 1, 0, 1);
+  const base = (Number(accuracy || 0) * 100) / ((gap * 2 + 51) * 5);
+  if (!(base > 0)) return 0;
+  if (base - mobAvoid >= 25 + gap * ((level || 0) / 2 + 15)) return 1;
+  const spread = 0.15 + 0.2 / (1 + Math.exp((base - mobAvoid) / 12));
+  return clamp((1 + spread - mobAvoid / base) / (2 * spread), 0, 1);
 }
 
 /** A small, repeatable random generator (mulberry32): the same inputs always give the same odds. */

@@ -1,4 +1,5 @@
 import { withImmediateTx } from "./lib/sql.mjs";
+import { markCleared } from "./lib/rate-limits.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { freshPace, nextPace } from "./lib/pace.mjs";
 import { getState, recordPoll, validSource } from "./lib/source-state.mjs";
@@ -17,12 +18,14 @@ import { marketRoutes, marketWriteRoutes } from "./routes-market-core.mjs";
 import { marketGetRoutes } from "./routes-market-read.mjs";
 import { marketPostRoutes } from "./routes-market-write.mjs";
 import { jobRoutes } from "./routes-jobs.mjs";
+import { priceRoutes } from "./routes-price.mjs";
 export * from "./routes-market-lib.mjs";
 export { marketRoutes, marketWriteRoutes, marketGetRoutes, marketPostRoutes };
 
 export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
   const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
   if (await jobRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await priceRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketWriteRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   if (await marketGetRoutes.dispatch(req, res, p, { db, DATA, send, url }) || await marketPostRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
@@ -157,7 +160,8 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (req.method === "POST") {
       const b = await json(); if (!b || typeof b.host !== "string" || !["ok", "limit", "error"].includes(b.kind)) return send(req, res, 400, { error: "host and kind (ok, limit, error) required" });
       const all = await paces(), h = b.host.slice(0, 80);
-      all[h] = nextPace(freshPace(all[h], Date.now(), 3, h), b.kind, b.status ?? null, Date.now(), Number(b.wait_ms) || 0, { parallel: b.parallel, ms: b.ms }); savePaces();
+      all[h] = nextPace(freshPace(all[h], Date.now(), 3, h), b.kind, b.status ?? null, Date.now(), Math.min(864e5, Number(b.wait_ms) || 0), { parallel: b.parallel, ms: b.ms }); savePaces();
+      if (b.kind === "ok") { try { markCleared(db, h); } catch (e) { console.warn("[rate-limits]", e.message); } }
       return send(req, res, 200, { host: h, pace: all[h] });
     }
   }
