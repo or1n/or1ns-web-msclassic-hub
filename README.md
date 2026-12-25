@@ -127,6 +127,14 @@ Algorithms: the maths the apps call, listed by name.
 
 </details>
 
+<details>
+<summary><b>Game data</b></summary>
+<br>
+
+`tools/wz` writes the client's items, mobs, NPCs, quests, skills and maps to `data/game/*.json`; `lib/game-import.mjs` imports them. The separate, independently-releasable `msclassic/apps/wz-lab` can add what `tools/wz` does not produce (footholds, full monster attack geometry, reactors, mounts, morphs, sounds, crafting/shop/string tables) with `node cli.mjs hub --out <this hub>/data/game`: it writes its own file names only (never `items.json`/`mobs.json`/etc, which stay `tools/wz`'s), and `game-import.mjs` reads them as optional extras — merged additively into `game_mobs` for attacks, upserted per id into new tables for the rest, so a partial wz-lab run can only add rows, never drop ones an earlier run wrote. The hub never runs or imports wz-lab's code, only reads the JSON it leaves on disk.
+
+</details>
+
 ## Run
 
 Needs **Node 26** and the [web apps checkout](https://github.com/or1n/or1ns-web-apps) with its submodules.

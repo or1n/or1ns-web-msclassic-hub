@@ -76,6 +76,8 @@ function detailExtras(db, kind, dto) {
     dto.npcs = namesOf(db, "game_npcs", "id", dto.npcs);
     const to = new Map(namesOf(db, "game_maps", "id", dto.portals.map((x) => x.to_map)).map((x) => [x.id, x.name]));
     dto.portals = dto.portals.map((x) => ({ ...x, to_name: to.get(Number(x.to_map)) ?? null }));
+    // from wz-lab's footholds.json (optional; empty before that extract has been run)
+    try { dto.footholds = db.prepare("SELECT fh_id AS id, x1, y1, x2, y2 FROM game_footholds WHERE map_id = ? ORDER BY fh_id").all(dto.id); } catch { dto.footholds = []; }
   } else if (kind === "scrolls") {
     dto.hub_id = hubIdOf(db, dto.game_id);
   }

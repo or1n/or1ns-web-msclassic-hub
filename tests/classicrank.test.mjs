@@ -34,3 +34,8 @@ test("a fashion page from the extension is filed per world and window, one row p
   assert.equal(saveFashionPage(db, { url: "https://classicrank.com/fashion?w=9y", html }).saved, 0, "an unknown window is refused");
   assert.equal(saveFashionPage(db, { url: "https://classicrank.com/fashion", html: "<p>nothing</p>" }).saved, 0);
 });
+
+test("a row the site wrapped in extra elements is still read", () => {
+  const rows = parseFashion('<ul><li class="x"><span class="fpos">4</span><span class="gicon"><img src="/items/mcw/1002357.png" alt=""></span><span class="fname"><b>Angel Halo</b><small class="muted">Hat</small></span><span class="fbar"><i></i></span><span class="fn" title="12,633 characters">12,633</span></li></ul>');
+  assert.deepEqual([rows[0].game_id, rows[0].rank, rows[0].slot, rows[0].wearers], [1002357, 4, "Hat", 12633]);
+});

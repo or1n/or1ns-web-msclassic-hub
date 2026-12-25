@@ -156,11 +156,11 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   // the new pace back. Kept in memory and saved to data/pace.json, so what it learned stays.
   if (p === "/api/pace") {
     const host = String((req.method === "GET" ? url.searchParams.get("host") : null) || "").slice(0, 80);
-    if (req.method === "GET") { const all = await paces(); return send(req, res, 200, host ? { host, pace: freshPace(all[host], Date.now(), 3, host) } : all); }
+    if (req.method === "GET") { const all = await paces(); return send(req, res, 200, host ? { host, pace: freshPace(all[host], Date.now(), host) } : all); }
     if (req.method === "POST") {
       const b = await json(); if (!b || typeof b.host !== "string" || !["ok", "limit", "error"].includes(b.kind)) return send(req, res, 400, { error: "host and kind (ok, limit, error) required" });
       const all = await paces(), h = b.host.slice(0, 80);
-      all[h] = nextPace(freshPace(all[h], Date.now(), 3, h), b.kind, b.status ?? null, Date.now(), Math.min(864e5, Number(b.wait_ms) || 0), { parallel: b.parallel, ms: b.ms }); savePaces();
+      all[h] = nextPace(freshPace(all[h], Date.now(), h), b.kind, b.status ?? null, Date.now(), Math.min(864e5, Number(b.wait_ms) || 0), { parallel: b.parallel, ms: b.ms }); savePaces();
       if (b.kind === "ok") { try { markCleared(db, h); } catch (e) { console.warn("[rate-limits]", e.message); } }
       return send(req, res, 200, { host: h, pace: all[h] });
     }
