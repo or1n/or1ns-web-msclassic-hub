@@ -123,3 +123,25 @@ export function safeName(s) {
   const t = String(s).replace(/[^A-Za-z0-9_.-]/g, '_') || '_';
   return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])([.]|$)/i.test(t) ? '_' + t : t;
 }
+
+// The folders under data/sprites that extract-sprites writes. Everything else there (hud, keycaps, countdown, ui-atlas,
+// hand-made sources) belongs to other tools and must survive a run.
+export const OWNED_DIRS = ['ui', 'effect', 'character', 'items', 'mobs', 'npcs', 'skills', 'map'];
+const phaseOf = (file) => { const d = file.split('/')[0]; return d === 'effect' ? 'ui' : d; };
+
+// A --only run keeps what the previous manifest holds for the phases it did not run.
+export function mergeManifest(prev, next, only) {
+  if (!only || !prev?.entries) return next;
+  const entries = [...prev.entries.filter((e) => !only.has(phaseOf(e.file))), ...next.entries];
+  const byCategory = {};
+  for (const e of entries) { const c = (byCategory[e.category] ??= { files: 0, bytes: 0 }); c.files++; c.bytes += e.bytes; }
+  const keep = (phase, key) => (only.has(phase) ? next[key] : prev[key]);
+  return {
+    ...next,
+    entries,
+    byCategory,
+    totals: { files: entries.length, bytes: entries.reduce((s, e) => s + e.bytes, 0) },
+    character: keep('character', 'character'), mobLinks: keep('mobs', 'mobLinks'), npcLinks: keep('npcs', 'npcLinks'), mapReport: keep('map', 'mapReport'),
+    method: { ...next.method, filesRead: [...new Set([...(prev.method?.filesRead || []), ...(next.method?.filesRead || [])])].sort() },
+  };
+}

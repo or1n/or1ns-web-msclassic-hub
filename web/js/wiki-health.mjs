@@ -7,17 +7,20 @@ import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { getNewData } from "/shared/js/hub.mjs";
 import { readSteps } from "/shared/js/read-steps.mjs";
-import { $, HUB, empty, get, getStatic, icon, named, redrawView } from "./wiki-items.mjs";
+import { createSeq } from "./web-logic.mjs";
+import { $, HUB, empty,get, getStatic, icon, named, redrawView } from "./wiki-items.mjs";
 import { scanPanel } from "./wiki-lists.mjs";
 
 // ---------- data health ----------
 const HEALTH_COLS = [{ key: "name", label: "Category" }, { key: "count", label: "Items", num: true }, { key: "fix", label: "Fix", cell: (r) => html`<button class="btn btn--sm" data-fix-prices=${r.name} type="button">Prices</button>` }];
 // Items that are in the game files but cannot be got: the apps hide them, the database and this Wiki keep them. You can overrule the rule per item.
 const UN = { category: "", sub: "", q: "", only: "" };
+const unSeq = createSeq();
 export async function renderUnavailable({ progress } = /** @type {any} */ ({})) {
-  const host = $("#view-unavailable");
+  const host = $("#view-unavailable"), mine = unSeq.next();
   const qs = new URLSearchParams({ limit: "2000" }); for (const [k, v] of Object.entries(UN)) if (v) qs.set(k, v);
-  let d; try { [d] = await readSteps([{ label: "unavailable items", run: () => get("/api/unavailable?" + qs) }], progress); } catch (e) { fresh(empty("The hub did not answer: " + e.message), host); return; }
+  let d; try { [d] = await readSteps([{ label: "unavailable items", run: () => get("/api/unavailable?" + qs) }], progress); } catch (e) { if (unSeq.current(mine)) fresh(empty("The hub did not answer: " + e.message), host); return; }
+  if (!unSeq.current(mine)) return;   // a newer search or filter is on its way
   const cats = [...new Set(d.summary.map((x) => x.category))], total = d.summary.reduce((a, x) => a + x.count, 0), hidden = d.summary.reduce((a, x) => a + x.hidden, 0);
   const subs = d.summary.filter((x) => x.category === UN.category && x.sub);
   const chip = (label, on, kind, v) => html`<button type="button" class="chip-toggle btn--sm" aria-pressed=${String(on)} data-un-kind=${kind} data-un-v=${v}>${label}</button>`;
@@ -43,7 +46,7 @@ document.addEventListener("click", async (e) => {
   else if (b.dataset.unKind === "only") UN.only = UN.only === b.dataset.unV ? "" : b.dataset.unV;
   await keepPosition(document.body, () => renderUnavailable(), { key: b.dataset.unAvail });
 });
-document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.matches?.("[data-un-q]")) { clearTimeout(/** @type {any} */ (window).__unT); /** @type {any} */ (window).__unT = setTimeout(() => { UN.q = t.value; renderUnavailable(); }, 250); } });
+document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.matches?.("[data-un-q]")) { UN.q = t.value; unSeq.next(); clearTimeout(/** @type {any} */ (window).__unT); /** @type {any} */ (window).__unT = setTimeout(() => renderUnavailable(), 250); } });
 
 // Backup: one file with a manifest (schema version, row counts, sha256) made from a consistent snapshot; secrets are left out. Verify re-checks the last file.
 const BK = { status: null, msg: "", busy: false };
@@ -52,6 +55,13 @@ async function drawBackup(host) {
   let box = host.querySelector("#h-backup");
   if (!box) { box = document.createElement("div"); box.id = "h-backup"; host.append(box); }
   try { BK.status = await get("/api/export/status"); } catch { BK.status = null; BK.msg = "The hub did not answer."; }
+  const download = () => { BK.msg = "Making the backup… the download starts when it is ready."; setTimeout(() => drawBackup(host), 6000); paint(); };
+  const verify = async () => {
+    BK.busy = true; BK.msg = "Checking hash, integrity and row counts…"; paint();
+    try { const r = await fetch("/api/export/verify", { method: "POST" }).then((x) => x.json()); BK.msg = r.ok ? `Verified in ${r.ms} ms: hash, integrity and counts match.` : "Verify failed: " + (r.error || Object.entries(r.checks || {}).filter(([, ok]) => !ok).map(([k]) => k).join(", ")); }
+    catch (e) { BK.msg = "Verify failed: " + e.message; }
+    BK.busy = false; await drawBackup(host);
+  };
   const paint = () => {
     const l = BK.status?.last, v = BK.status?.verify;
     draw(tile("Backup", html`
@@ -62,14 +72,7 @@ async function drawBackup(host) {
         <div class="kpi"><b>${l ? fmt(l.row_total) : "—"}</b><small>rows</small></div>
         <div class="kpi"><b>${v ? (v.ok ? "passed" : "FAILED") : "not checked"}</b><small>${v ? "verified " + ago(v.at) : "verify result"}</small></div>
       </div>
-      <div class="cluster"><a class="btn btn--primary btn--sm" id="bk-dl" href="/api/export" download>Download backup</a><button class="btn btn--sm" id="bk-verify" type="button" ?disabled=${!l || BK.busy}>Verify last backup</button><span class="small muted" id="bk-msg" role="status">${BK.msg}</span></div>`, { sub: l ? l.file : "Press Download to make the first one." }), box);
-    box.querySelector("#bk-dl")?.addEventListener("click", () => { BK.msg = "Making the backup… the download starts when it is ready."; setTimeout(() => drawBackup(host), 6000); paint(); });
-    box.querySelector("#bk-verify")?.addEventListener("click", async () => {
-      BK.busy = true; BK.msg = "Checking hash, integrity and row counts…"; paint();
-      try { const r = await fetch("/api/export/verify", { method: "POST" }).then((x) => x.json()); BK.msg = r.ok ? `Verified in ${r.ms} ms: hash, integrity and counts match.` : "Verify failed: " + (r.error || Object.entries(r.checks || {}).filter(([, ok]) => !ok).map(([k]) => k).join(", ")); }
-      catch (e) { BK.msg = "Verify failed: " + e.message; }
-      BK.busy = false; await drawBackup(host);
-    });
+      <div class="cluster"><a class="btn btn--primary btn--sm" href="/api/export" download @click=${download}>Download backup</a><button class="btn btn--sm" type="button" ?disabled=${!l || BK.busy} @click=${verify}>Verify last backup</button><span class="small muted" id="bk-msg" role="status">${BK.msg}</span></div>`, { sub: l ? l.file : "Press Download to make the first one." }), box);
   };
   paint();
 }
@@ -86,11 +89,18 @@ export async function renderHealth({ progress } = /** @type {any} */ ({})) {
     <h3 class="small">Per category</h3>${tableView({ columns: HEALTH_COLS, rows })}`, { sub: "What the Wiki holds and what is still missing, with a button to fix each part." }), host);
   drawBackup(host);
   const msg = (t) => { $("#h-msg").textContent = t; };
-  const scan = async (top) => { const j = await get(`/api/hub/items?top=${encodeURIComponent(top || "")}&limit=60&only=noprice`); const ids = j.items.map((x) => x.id); if (!ids.length) return msg("Nothing to fetch there."); msg(`The extension reads ${ids.length} items…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the prices are in the hub."); } catch (e) { msg(e.message); } };
-  $("#h-ext").addEventListener("click", () => scan(""));
-  $("#h-ing").addEventListener("click", async () => { const d = await get("/api/crafting/ingredients"), ids = d.ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id); if (!ids.length) return msg(`${d.priced} of ${d.total} ingredients have a price already.`); msg(`The extension reads ${ids.length} ingredients…`); try { await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the ingredient prices are in the hub."); } catch (e) { msg(e.message); } });
+  const scan = async (top) => { msg("Reading the items without a price…"); const j =await get(`/api/hub/items?top=${encodeURIComponent(top || "")}&limit=60&only=noprice`); const ids = j.items.map((x) => x.id); if (!ids.length) return msg("Nothing to fetch there."); msg(`The extension reads ${ids.length} items…`); await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the prices are in the hub."); };
+  $("#h-ext").addEventListener("click", (e) => busyWhile(e.currentTarget, () => scan("")));
+  $("#h-ing").addEventListener("click", (e) => busyWhile(e.currentTarget, async () => { msg("Reading the crafting ingredients…"); const d = await get("/api/crafting/ingredients"), ids = d.ingredients.filter((x) => x.id && x.usual == null).map((x) => x.id); if (!ids.length) return msg(`${d.priced} of ${d.total} ingredients have a price already.`); msg(`The extension reads ${ids.length} ingredients…`); await getNewData({ kind: "items-scan", params: { ids } }, { onProgress: msg }); msg("Done: the ingredient prices are in the hub."); }));
+  // the per-category buttons: the latest draw's scan is kept on the host, the listener is set once
+  /** @type {any} */ (host)._scan = scan;
   if (host.dataset.bound) return; host.dataset.bound = "1";   // the view is drawn again each time it opens: one listener
-  host.addEventListener("click", async (e) => { const p = /** @type {any} */ (e.target).closest("[data-fix-prices]"); if (p) scan(p.dataset.fixPrices); });
+  host.addEventListener("click", (e) => { const p = /** @type {any} */ (e.target).closest("[data-fix-prices]"); if (p) busyWhile(p, () => /** @type {any} */ (host)._scan(p.dataset.fixPrices)); });
+}
+/** One run at a time per button: disabled while it works, any failure shown next to it. */
+async function busyWhile(button, work) {
+  const msg = $("#h-msg"); button.disabled = true;
+  try { await work(); } catch (e) { msg.textContent = e.message; } finally { button.disabled = false; }
 }
 
 // ---------- the full skill catalog (every skill of the Classic world, from meowdb) ----------

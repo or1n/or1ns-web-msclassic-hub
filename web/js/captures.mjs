@@ -7,6 +7,7 @@ import { fmt } from "/shared/js/bento.mjs";
 import { html, draw as paint } from "/shared/js/view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { startLoad } from "/shared/js/loader.mjs";
+import { createSeq } from "./web-logic.mjs";
 import { skeletonTable, emptyState, errorBanner, freshnessBadge } from "/shared/js/data-states.mjs";
 
 /** @param {string} s @returns {any} */
@@ -18,10 +19,14 @@ async function loadList() {
   try { S.list = (await hub("/api/captures?limit=100", { ttl: 0 })).captures; } catch (e) { S.err = e; }
   draw();
 }
+const opened = createSeq();
 async function openOne(name) {
+  const mine = opened.next();
   S.open = name; S.busy = "one"; S.one = null; draw();
-  try { S.one = await hub("/api/captures/" + encodeURIComponent(name), { ttl: 0 }); S.err = null; } catch (e) { S.err = e; }
-  S.busy = ""; draw();
+  let one = null, err = null;
+  try { one = await hub("/api/captures/" + encodeURIComponent(name), { ttl: 0 }); } catch (e) { err = e; }
+  if (!opened.current(mine)) return;   // another capture was picked meanwhile
+  S.one = one; S.err = err; S.busy = ""; draw();
 }
 function listView() {
   if (S.err && !S.list) return errorBanner({ message: "The captures did not load", error: S.err, onRetry: loadList });

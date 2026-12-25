@@ -29,7 +29,7 @@ export const marketRoutes = createRouteTable()
     const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     c.send(req, res, 200, { last24h: c.db.prepare("SELECT host, COUNT(*) n, MAX(at) last_at FROM rate_limits WHERE at > ? GROUP BY host").all(since), recent: c.db.prepare("SELECT host, path, wait_ms, at FROM rate_limits ORDER BY id DESC LIMIT 20").all() });
   } })
-  .add({ method: "GET", path: "/api/external-ids", summary: "Ids other sites use per source: ?source=, ?q=, ?limit= (up to 5000).", handler: (req, res, c) => { const q = c.url.searchParams; c.send(req, res, 200, { rows: externalIds(c.db, { source: q.get("source") || undefined, q: q.get("q") || undefined, limit: Math.min(5000, Number(q.get("limit")) || 500) }) }); } })
+  .add({ method: "GET", path: "/api/external-ids", summary: "Ids other sites use per source: ?source=, ?q=, ?limit= (up to 5000).", handler: (req, res, c) => { const q = c.url.searchParams; c.send(req, res, 200, { rows: externalIds(c.db, { source: q.get("source") || undefined, q: q.get("q") || undefined, limit: Math.max(1, Math.min(5000, Number(q.get("limit")) || 500)) }) }); } })
   .add({ method: "GET", path: "/api/overview", summary: "Overview counts.", handler: (req, res, c) => { const e = memo.get("overview", { ttl: 20000 }, () => overview(c.db)); c.send(req, res, 200, e.text, JSON_UTF8, e.pre); } });
 
 /** Write routes on the route table: each has a size limit and a body check, so the handler gets a body of the right shape. */
@@ -38,7 +38,7 @@ export const marketWriteRoutes = createRouteTable()
     body: (/** @type {any} */ v) => (isObj(v) && Number.isInteger(Number(v.item_id)) && v.sig ? { ok: true, value: v } : { ok: false, error: "item_id and sig required" }),
     handler: (req, res, c) => {
       const b = /** @type {any} */ (c.body);
-      if (b.restore) restoreListing(c.db, Number(b.item_id), String(b.sig));
+      if (b.restore) restoreListing(c.db, knownItemId(c.db, b.item_id) ?? Number(b.item_id), String(b.sig));
       else if (knownItemId(c.db, b.item_id) == null) { skipUnknown("listing-flags"); return c.send(req, res, 200, { ok: true, skipped: "unknown item" }); }
       else flagListing(c.db, { item_id: knownItemId(c.db, b.item_id), sig: String(b.sig), price: b.price, reason: b.reason, detail: b.detail });
       c.send(req, res, 200, { ok: true });

@@ -20,18 +20,20 @@ import { importMeowdbApiFolder } from "./lib/meowdb-market.mjs";
 import { relinkToCozyIds } from "./lib/item-index.mjs";
 import { rebuildCrates } from "./lib/crate-index.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
+import { dataServable } from "./lib/data-served.mjs";
 import { routePrefs } from "./routes-prefs.mjs";
 import { routeExport } from "./routes-export.mjs";
 import { pruneCatalog } from "./routes-catalog.mjs";
 import { routeData, referenceEntry } from "./routes-data.mjs";
 import { routeApi, refreshGameVersion } from "./routes-api.mjs";
 import { routeMarket, warmMarket } from "./routes-market.mjs";
-import { snapshot, snapshotDue, autoSnapshots, recordRestoreCheck, restoreProof } from "./lib/backup.mjs";
+import { snapshot } from "./lib/backup.mjs";
+import { backupInWorker } from "./lib/backup-job.mjs";
 import { openDb, strayDatabases } from "./lib/db.mjs";
 import { createBuildToken } from "../../../shared/node/build-token.mjs";
-import { makeSend, cachedFile, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
+import { makeSend, cachedFile, sendStatic, servable, readBody as readBodyShared, writeRefusal } from "../../../shared/node/http.mjs";
 import { queryTimer } from "./lib/query-timing.mjs";
-import { createSuite } from "../../../shared/node/suite-server.mjs";
+import { createSuite, loadApp } from "../../../shared/node/suite-server.mjs";
 import { linkedHtml, fileCacheControl } from "../../../shared/node/asset-links.mjs";
 import { routeIssueReport } from "../../../shared/node/issue-report.mjs";
 import { REPOS } from "../../../shared/js/report-bug.mjs";
@@ -39,7 +41,7 @@ import { suiteHost, suitePort, suiteOrigins } from "../../../shared/node/suites.
 import { fixGameIds } from "./lib/game-ids.mjs";
 import { bootJobDue, bootJobDone } from "./lib/boot-jobs.mjs";
 import { snapshotToday } from "./lib/nx-ledger.mjs";
-import { cleanupJunkItems, linkNamePairs, linkAltItems, removeNonGameItems } from "./lib/item-cleanup.mjs";
+import { cleanupJunkItems, linkNamePairs, linkAltItems, tidyNeeded, removeNonGameItems } from "./lib/item-cleanup.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
 import { createGameWatch, useRefusedFile } from "./lib/game-watch.mjs";
 import { createTokenStore, extTokenRefusal } from "./lib/ext-token.mjs";
@@ -50,7 +52,7 @@ import { importGameIfNewer } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
 import { routeGame } from "./routes-game.mjs";
-import { checkBody, hasShape } from "./lib/ingest-shapes.mjs";
+import { checkBody, hasShape, bodyLimit } from "./lib/ingest-shapes.mjs";
 import { createCoreRoutes } from "./routes-core.mjs";
 import { createIngest } from "./lib/ingest-scan.mjs";
 import { createLatestScans } from "./lib/latest-scans.mjs";
@@ -73,11 +75,11 @@ const EXT_DIR = join(APPS, "chrome-extensions", "msclassic-market");
 }
 const db = openDb(join(DATA, "msclassic.db"));
 queryTimer.instrument(db);   // B10: every query is timed; the slow ones are logged by shape and the worst few show on /ready
-{ // B5: a full snapshot once a day (2 minutes after start, then daily); the newest 7 are kept in data/backups
+{ // B5: a full snapshot once a day (2 minutes after start, then daily); the newest 3 are kept in data/backups
   const BACKUPS = join(DATA, "backups");
   const PROOF = join(DATA, "logs", "restore-check.json");
-  const prove = () => { try { const s = autoSnapshots(BACKUPS)[0]; if (s) { const r = recordRestoreCheck(s.file, PROOF); console.log(`[db] restore check ${r.ok ? "ok" : "FAILED"} (${s.file.split(/[\\/]/).pop()})`); } } catch (e) { console.error("[db] restore check failed:", e.message); } };
-  const take = () => { try { if (snapshotDue(BACKUPS)) { console.log(`[db] snapshot ${snapshot(db, BACKUPS)}`); prove(); } else if (!restoreProof(PROOF).ok) prove(); } catch (e) { console.error("[db] snapshot failed:", e.message); } };
+  // in a worker thread: the copy, its integrity check and the restore proof would stop the hub answering for seconds
+  const take = () => backupInWorker({ live: join(DATA, "msclassic.db"), dir: BACKUPS, proof: PROOF }).then((lines) => lines.forEach((l) => console.log(l)), (e) => console.error("[db] snapshot failed:", e.message));
   setTimeout(take, 120e3).unref();
   setInterval(take, 3600e3).unref();   // checks hourly, snapshots when the newest is a day old
 }
@@ -168,7 +170,7 @@ async function serveFile(req, res, root, rel) {
       res.setHeader("Cache-Control", fileCacheControl(file, new URL(req.url, "http://x").searchParams.get("v"), e));
       return send(req, res, 200, e.body, TYPES[ext], e);
     }
-    return send(req, res, 200, await readFile(file), TYPES[ext] || "application/octet-stream");
+    return await sendStatic(req, res, file, s.size, send);
   } catch {
     return send(req, res, 404, { error: "not found" });
   }
@@ -180,7 +182,7 @@ function rootFor(/** @type {string} */ dir, /** @type {string} */ rel) {
   return file && existsSync(file) ? own : join(HERE, dir);
 }
 
-const readBody = (req) => (req.bodyPromise ??= readBodyShared(req, MAX_BODY));   // read once per request: the shape check and the route share it
+const readBody = (req, limit = MAX_BODY) => (req.bodyPromise ??= readBodyShared(req, limit));   // read once per request: the shape check and the route share it
 const DEV_ONLY = new Set(["/__build", "/api/coverage", "/api/coverage-of", "/api/scan-plan"]);
 
 const { ingest } = createIngest({ send, readBody, db, DATA, MSCLASSIC });
@@ -214,7 +216,7 @@ if (bootJobDue(BOOT_FILE, "legacy-capture-import", { version: "final", gapMs: In
 const tidyItems = () => {
   try {
     const junk = db.prepare("SELECT COUNT(*) AS n FROM items").get();   // (cheap touch: the job only runs when the hub version changed)
-    const before = Number(junk.n); const copy = snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 }); console.log(`[cleanup] backup ${copy}`);
+    const before = Number(junk.n); if (tidyNeeded(db)) console.log(`[cleanup] backup ${snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 })}`);   // a copy only when something will change
     const l = linkNamePairs(db), c = cleanupJunkItems(db), a = linkAltItems(db, relinkItem);
     const gone = removeNonGameItems(db, (all) => { const dir = join(DATA, "archive"); mkdirSync(dir, { recursive: true }); const f = join(dir, `removed-non-game-items-${new Date().toISOString().slice(0, 10)}.json`); writeFileSync(f, JSON.stringify(all)); console.log(`[cleanup] archive of what is removed: ${f}`); });
     console.log(`[cleanup] not in the game files: ${gone.removed} items removed with ${gone.rows} rows`);
@@ -238,7 +240,7 @@ useRefusedFile(join(DATA, "game", "refused-items.json"));
   setTimeout(stepStats, 20000).unref?.();
 }
 const EXT_TOKENS = createTokenStore(join(DATA, "ext-tokens.json"));
-const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string} */ m) => console.log(m), afterExtract: () => { importAndLink(true); tidyItems(); } });
+const gameWatch = createGameWatch({ DATA, hubDir: HERE, log: (/** @type {string} */ m) => console.log(m), afterExtract: () => { importAndLink(true); tidyItems(); refreshGameVersion(DATA); } });
 
 // the hub's own routes; the shared suite server (shared/node/suite-server.mjs) runs the guard, shared files, logs and mounted apps first
 const hubHandler = async (req, res) => {
@@ -260,7 +262,7 @@ const hubHandler = async (req, res) => {
     // what the extension posts is shape-checked before any route sees it (the route still reads the original body)
     if (req.method === "POST" && hasShape(p)) {
       let parsed;
-      try { const raw = await readBody(req); parsed = parseJsonSafe(raw && raw.trim() ? raw : "{}"); }
+      try { const raw = await readBody(req, bodyLimit(p)); parsed = parseJsonSafe(raw && raw.trim() ? raw : "{}"); }
       catch (e) { return send(req, res, /** @type {any} */ (e)?.status === 413 ? 413 : 400, { error: /** @type {any} */ (e)?.status === 413 ? "body too large" : "bad JSON" }); }
       const shape = checkBody(p, parsed);
       if (shape.ok !== true) {
@@ -275,7 +277,7 @@ const hubHandler = async (req, res) => {
     if (api !== null) return;
     const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (game !== null) return;
-    const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
+    const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a), readBody });
     if (hubdb !== null) return;
     if (p.startsWith("/api/storage") && await storageRoutes(req, res, p, USERSTORE, { send: (r, st, b) => send(req, r, st, b), readJson: async (rq) => JSON.parse(await readBody(rq)) })) return;
     const prefsDoc = await routePrefs(req, res, p, url, { send: (...a) => send(...a), readBody });
@@ -297,12 +299,13 @@ const hubHandler = async (req, res) => {
     if (p.startsWith("/scroll-lab/")) return await serveFile(req, res, LAB, p.slice("/scroll-lab/".length) || "index.html");
     if (p === "/compass") { res.writeHead(302, { Location: "/compass/" }); return res.end(); }
     if (p.startsWith("/compass/")) return await serveFile(req, res, COMPASS, p.slice("/compass/".length) || "index.html");
+    if (p === "/favicon.ico") { res.writeHead(204); return res.end(); }
     if (p === "/hub") { res.writeHead(302, { Location: "/hub/" }); return res.end(); }
     if (p.startsWith("/hub/")) { const rel = p.slice("/hub/".length) || "index.html"; return await serveFile(req, res, rootFor("web", rel), rel); }
     // only the per-frame video modules are sent to the browser (lib/formulas-served.mjs); the rest of formulas/ is maths that stays on the hub (B9)
     if (p.startsWith("/formulas/")) { const rel = p.slice("/formulas/".length); if (!formulasServable(rel)) { res.writeHead(404, { "Content-Type": "text/plain" }); return res.end("not found"); } return await serveFile(req, res, rootFor("formulas", rel), rel); }
-    if (p.startsWith("/shared/")) return await serveFile(req, res, SHARED, p.slice("/shared/".length));
     if (p.startsWith("/data/")) {
+      if (!dataServable(p.slice("/data/".length))) return send(req, res, 404, { error: "not found" });
       // an old saved picture address (a page may have kept one) is answered with the game extract's copy when there is one
       const own = ownIconFor(p);
       if (own && own !== p) return await serveFile(req, res, DATA, own.slice("/data/".length));
@@ -318,10 +321,10 @@ const hubHandler = async (req, res) => {
 startMirror(USERSTORE);
 // One server for every MSClassic app: the hub's pages and API, NX Portfolio under /nx-portfolio/ (no ports of their own).
 process.env.SUITE_PORT = String(PORT);   // the mounted apps check the Host against this port
-const { handler: cashHandler } = await import("../nx-portfolio/server.mjs");
+const nxPortfolio = await loadApp("nx-portfolio", () => import("../nx-portfolio/server.mjs"));
 const suite = createSuite({
   name: "msclassic", port: PORT, host: HOST, logDir: join(DATA, "logs"), allowOrigin: allowedOrigin,
-  apps: [{ prefix: "nx-portfolio", handler: cashHandler }],
+  apps: [nxPortfolio],
   fallback: withProfileScope(hubHandler),   // T13: MSC_PROFILE_MODE=cookie gives every browser its own random profile id; off (named) by default
 });
 queryTimer.onSlow = (shape, ms) => suite.log.warn(`slow query ${Math.round(ms)} ms`, { src: "sql", shape, duration_ms: Math.round(ms) });

@@ -3,8 +3,10 @@
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb } from "../lib/db.mjs";
+import { guardLiveDb } from "./live-db-guard.mjs";
 
 const DATA = resolve(dirname(fileURLToPath(import.meta.url)), "..", "data");
+await guardLiveDb(DATA);
 const db = openDb(join(DATA, "msclassic.db"));
 const now = new Date().toISOString();
 const SOURCES = [

@@ -6,8 +6,9 @@ import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
 import { normalize as normalizeLayout, arrange as arrangeLayout } from "../maple-watch/formulas/vitals-layout.mjs";
-import { readFile, writeFile, mkdir, readdir, rename, rm } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { writeAtomic } from "../../../shared/node/files.mjs";
 import { parseItemCard } from "./lib/item-card.mjs";
 import { evaluateRules, dataGaps } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
@@ -19,9 +20,7 @@ export async function json(file, fallback) {
   try { return JSON.parse(await readFile(file, "utf8")); } catch { return fallback; }
 }
 export async function writeJson(file, value) {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file + ".tmp", JSON.stringify(value, null, 1) + "\n", "utf8");
-  await rename(file + ".tmp", file);
+  await writeAtomic(file, JSON.stringify(value, null, 1) + "\n");
 }
 
 export async function loadScans(dataRoot) {
@@ -52,6 +51,13 @@ export async function loadCards(dataRoot) {
 // crate names that meowdb lists under another name
 export const NAME_ALIAS = { "White Bandage": "White Bandage (Alt)" };
 
+/** Changes when a scan is filed or the rules, catalogue or cards are written: the version of answers built from those files. */
+export function filesVersion(db, DATA) {
+  const at = (...p) => { try { return statSync(join(DATA, ...p)).mtimeMs; } catch { return 0; } };
+  let scans = 0; try { scans = db?.prepare("SELECT MAX(id) AS m FROM scans").get()?.m ?? 0; } catch { /* no table */ }
+  return [scans, at("rules", "rules.json"), at("catalog", "items.json"), at("reference", "meowdb")].join("|");
+}
+
 /** What a meowdb item card says about an item (category, type, level, class) fills what the hub has empty or marked "Other": the accurate place comes from meowdb. */
 import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
 import { releasedSkills } from "./lib/released.mjs";
@@ -64,8 +70,9 @@ export function applyCard(db, card) {
   db.prepare(`UPDATE items SET
       site_category = CASE WHEN COALESCE(site_category, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_category END,
       site_sub = CASE WHEN COALESCE(site_sub, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_sub END,
-      level = COALESCE(level, ?), job = COALESCE(job, ?), meowdb_id = COALESCE(meowdb_id, ?)
-    WHERE meowdb_id = ? OR LOWER(name) = LOWER(?)`).run(card.category || null, card.category || null, card.subtype || null, card.subtype || null, lvl, job, card.item_id, card.item_id, card.name || "");
+      level = COALESCE(level, ?), job = COALESCE(job, ?),
+      meowdb_id = COALESCE(meowdb_id, CASE WHEN (SELECT COUNT(*) FROM items WHERE LOWER(name) = LOWER(?)) <= 1 THEN ? END)
+    WHERE meowdb_id = ? OR LOWER(name) = LOWER(?)`).run(card.category || null, card.category || null, card.subtype || null, card.subtype || null, lvl, job, card.name || "", card.item_id, card.item_id, card.name || "");
 }
 
 /** The list of saved reference pages: read once, rebuilt when a page folder changes (or after 5 min). */

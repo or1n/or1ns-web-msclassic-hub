@@ -11,7 +11,8 @@ import { loadInto } from "/shared/js/lazy-section.mjs";
 import { dataCache } from "/shared/js/data-cache.mjs";
 import { patchHistory, patchHistoryView } from "./patch-history.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
-import { $, HUB, advice, drawTable, empty, get, icon, loadItems, pill, switchView } from "./wiki-items.mjs";
+import { createSeq, failedCount } from "./web-logic.mjs";
+import { $, HUB, advice,drawTable, empty, get, icon, loadItems, pill, switchView } from "./wiki-items.mjs";
 
 // ---------- per (sub)category: get icons, prices, price history and parameters for exactly what is on screen ----------
 // One bar of buttons for any table. `scope` is { top, sub } for a category, or { ids } / { names } for exactly the rows shown.
@@ -22,10 +23,17 @@ export function gapBar(scope) {
       <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
       <span class="small muted" data-gap-msg role="status"></span></div>`;
 }
-export async function fillGapButtons() {
+/** Fills the bars inside `root`, or else those of the open tab. A bar already filled for its scope is left alone unless `force` (the data changed). */
+export async function fillGapButtons(root = null, force = false) {
   const label = { price: "Get price", history: "Get price history", card: "Get parameters" };
-  for (const bar of document.querySelectorAll("[data-gaps]")) {
-    try { /** @type {any} */ (bar)._gaps = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: /** @type {any} */ (bar).dataset.scope }).then((x) => x.json()); } catch { continue; }
+  for (const bar of (root || document).querySelectorAll("[data-gaps]")) {
+    const view = bar.closest(".view"), scope = /** @type {any} */ (bar).dataset.scope;
+    if ((view && !view.classList.contains("is-active")) || (!force && /** @type {any} */ (bar)._scope === scope)) continue;
+    /** @type {any} */ (bar)._scope = scope;
+    let got; try { const r = await fetch(HUB + "/api/hub/gaps", { method: "POST", headers: { "Content-Type": "application/json" }, body: scope }); if (!r.ok) throw new Error("HTTP " + r.status); got = await r.json(); }
+    catch { /** @type {any} */ (bar)._scope = null; continue; }
+    if (/** @type {any} */ (bar).dataset.scope !== scope) continue;   // the bar shows another scope now
+    /** @type {any} */ (bar)._gaps = got;
     // parameter chips of the same panel: the real count of items that have it, of the items that can have it
     bar.closest(".scan-panel")?.querySelectorAll("[data-field]").forEach((c) => {
       const f = /** @type {any} */ (bar)._gaps.fields?.[/** @type {any} */ (c).dataset.field]; if (!f) return;
@@ -53,14 +61,15 @@ async function runGap(kind, say, GAPS) {
     const job = { price: ["items-scan", "ids"], history: ["history-scan", "meowdb_ids"], card: ["card-scan", "meowdb_ids"] }[kind];
     const r = await getNewData({ kind: job[0], params: { [job[1]]: g.ids } }, { onProgress: (t) => say(t) });
     const res = r?.result || r || {};
-    summary = `Done: ${fmt(res.count ?? 0)} of ${fmt(g.ids.length)} saved${res.failed?.length || res.skipped?.length ? `, ${fmt((res.failed || res.skipped).length)} failed (try again later)` : ""}.`;
+    const failed = failedCount(res);
+    summary = `Done: ${fmt(res.count ?? 0)} of ${fmt(g.ids.length)} saved${failed ? `, ${fmt(failed)} failed (try again later)` : ""}.`;
   }
   say(summary + " Updating…");
   await dataCache().clear();   // the saved copies of the static lists are out of date now
-  await fillGapButtons();
+  await fillGapButtons(null, true);
   say(summary);
   const v = document.querySelector(".view.is-active")?.id?.replace("view-", "");
-  if (v === "items") { await loadItems(); drawTable(); } else if (v) switchView(v);
+  if (v === "items") { if (await loadItems()) drawTable(); } else if (v) switchView(v);
 }
 document.addEventListener("click", async (e) => {
   const b = /** @type {any} */ (e.target).closest("[data-gap]"); if (!b) return;
@@ -90,10 +99,13 @@ function gameView(r) {
     </dl></div>${g.description ? html`<p class="small">${g.description}</p>` : nothing}
     ${ranges.length ? html`<p class="small muted">Stat range of a clean copy: base ± (floor(base / 10) + 1), never below 0.</p>${tableView({ columns: RANGE_COLS, rows: ranges, filters: false })}` : nothing}`;
 }
+const opened = createSeq();
+let loader = null;
 export function openItem(id) {
   const box = $("#item-detail"); box.scrollIntoView({ behavior: "smooth", block: "start" });
+  opened.next(); loader?.destroy();   // a slower earlier item must not replace this one
   // progress line (what, percent, time left) while the item is read; a failure shows the error with Try again
-  return loadInto(box, { label: "Reading the item", load: async ({ progress }) => { progress(0.1, "Reading the item from the hub"); const d = await get("/api/hub/item/" + id); progress(0.9, "Drawing the item"); return d; }, render: (d, el) => drawItem(id, d, el) });
+  return loader = loadInto(box, { label: "Reading the item", load: async ({ progress }) => { progress(0.1, "Reading the item from the hub"); const d = await get("/api/hub/item/" + id); progress(0.9, "Drawing the item"); return d; }, render: (d, el) => drawItem(id, d, el) });
 }
 function drawItem(id, d, box) {
   const it = d.item, card = d.card;
@@ -123,14 +135,14 @@ function drawItem(id, d, box) {
       ${it.top === "Equip" ? html`<h3 class="small">Clean variants: buy, scroll, flip</h3><div id="d-variants"></div>` : nothing}
     </div>`, { sub: `${it.top} · ${it.sub || ""}` }), box);
   enhanceInputs(box);
-  itemExtras(it).then((t) => { const x = $(".d-extras", box); if (t && x) draw(t, x); });
+  const mine = opened.next();
+  itemExtras(it).then((t) => { const x = $(".d-extras", box); if (t && x && opened.current(mine)) draw(t, x); });
   if (it.top === "Equip") { const sl = String(it.sub || "").toLowerCase().replace(/s$/, ""); mountVariantPanel($("#d-variants"), { itemId: id, slot: { glove: "gloves", shoe: "shoes", earring: "earring" }[sl] || sl || null }); }
-  $("#d-data")?.addEventListener("click", async () => { $("#d-msg").textContent = "The extension opens the page and reads it…"; try { await getNewData({ kind: "items-scan", params: { ids: [id] } }, { onProgress: (t) => { $("#d-msg").textContent = t; } }); openItem(id); } catch (e) { $("#d-msg").textContent = e.message; } });
+  $("#d-data")?.addEventListener("click", async () => { $("#d-msg").textContent = "The extension opens the page and reads it…"; try { await getNewData({ kind: "items-scan", params: { ids: [id] } }, { onProgress: (t) => { if (opened.current(mine)) $("#d-msg").textContent = t; } }); if (opened.current(mine)) openItem(id); } catch (e) { if (opened.current(mine)) $("#d-msg").textContent = e.message; } });
 }
 
 // What the market pages know of one item: Cash Shop insight (worn, sold ever, NX rate, forecast, advice), or the scrolls seen used on it.
-let _ci = null, _su = null;
-async function itemExtras(it) {
+async function itemExtras(it) {   // nothing is kept between items: these hold prices
   const [mgr, mhr] = await Promise.all([get("/api/megaphone?name=" + encodeURIComponent(it.name)).catch(() => null), get("/api/megaphone/history?days=14&item_id=" + encodeURIComponent(it.id)).catch(() => null)]);
   const mg = mgr?.item, days = mhr?.history || [];
   // its own list next to the free market: what players ask and offer in megaphones (kerning.gg), per day
@@ -142,18 +154,18 @@ async function itemExtras(it) {
 async function itemExtras2(it) {
   const k = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (it.top === "Cash" || it.category === "Cash") {
-    _ci ||= await get("/api/cash-insights").catch(() => null);
-    const r = _ci?.items.find((x) => x.cozy_id === it.id || k(x.name) === k(it.name)); if (!r) return nothing;
+    const ci = await get("/api/cash-insights").catch(() => null);
+    const r = ci?.items.find((x) => x.cozy_id === it.id || k(x.name) === k(it.name)); if (!r) return nothing;
     const v = (x) => (x == null ? "—" : fmt(x));
     return html`<h3 class="small">Cash Shop insight</h3><dl class="kv"><dt>Worn</dt><dd>${v(r.worn)} all time · ${v(r.worn_7d)} in 7 days${r.worn_rank ? " · rank " + r.worn_rank : ""}</dd>
       <dt>Sold ever</dt><dd>${v(r.sold_total)} (meso.watch ${v(r.sold_sources.meso_watch)}, cozy ${v(r.sold_sources.cozy)}) · listed ever ${v(r.listed_now)}</dd>
       <dt>Volume</dt><dd>${r.volume ? meso(r.volume) : "—"}</dd>
-      ${r.nx_rate ? html`<dt>NX rate</dt><dd>${nxPer1k(r.nx_rate)} (${r.nx_deal || ""}; the market is ${nxPer1k(_ci.nx_rate)})</dd>` : nothing}
+      ${r.nx_rate ? html`<dt>NX rate</dt><dd>${nxPer1k(r.nx_rate)} (${r.nx_deal || ""}; the market is ${nxPer1k(ci.nx_rate)})</dd>` : nothing}
       <dt>In 30 days</dt><dd>${r.predict_30d ? meso(r.predict_30d) + ` (${r.predict_pct > 0 ? "+" : ""}${r.predict_pct}%)` : "—"}</dd>
       <dt>Advice</dt><dd>${advice(r)} score ${r.score}/100${r.held ? ` · you hold ${r.held.qty}` : ""}</dd></dl>`;
   }
-  _su ||= await get("/api/scroll-usage").catch(() => null);
-  const u = _su?.items.find((x) => x.item_id === it.id); if (!u) return nothing;
+  const su = await get("/api/scroll-usage").catch(() => null);
+  const u = su?.items.find((x) => x.item_id === it.id); if (!u) return nothing;
   const sc = Object.entries(u.scrolls).sort((a, b) => b[1] - a[1]).map(([n, c]) => `${n} ×${c}`).join(", ");
   return html`<h3 class="small">Scrolls seen used</h3><p class="small">${u.sales} sold copies: ${u.avg_used} of ${u.base_slots} slots used on average, ${Math.round(u.clean_share * 100)}% clean.${sc ? " Likely scrolls: " + sc + "." : ""}</p>`;
 }

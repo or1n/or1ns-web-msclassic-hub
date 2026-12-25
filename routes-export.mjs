@@ -1,5 +1,6 @@
 // Backup export: GET /api/export (download), GET /api/export/status, POST /api/export/verify. This PC only, same origin only.
 import { createReadStream, statSync, existsSync } from "node:fs";
+import { pipeline } from "node:stream";
 import { join, basename } from "node:path";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { buildExport, verifyExport, exportStatus, recordVerify, exportDir } from "./lib/export.mjs";
@@ -30,7 +31,7 @@ export async function routeExport(req, res, p, url, { db, DATA, send, allowedOri
     finally { busy = false; }
     if (!existsSync(made.file)) return send(req, res, 500, { error: "export file missing" });
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": statSync(made.file).size, "Content-Disposition": `attachment; filename="${basename(made.file)}"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Export-Sha256": made.manifest.sha256 });
-    createReadStream(made.file).pipe(res);
+    pipeline(createReadStream(made.file), res, (err) => { if (err) req.suite?.log.warn("export download ended early", { err }); });   // closes the file when the client goes away
     return true;
   }
   return send(req, res, 405, { error: "method not allowed" });

@@ -158,6 +158,7 @@ apiRoutes
 apiRoutes
   .add({ method: "GET", path: "/api/need", summary: "What the hub still needs from one site: ?site=cozy.markets|meso.watch|meowdb.com|kerning.gg|g2g|classicrank|nexon, optional &since=<stamp> (answers { same: true } when nothing changed), &ds=<dataset>&after=<item id> to page, &hours=1..168 (price freshness; static datasets only: market datasets are never listed fresh), &marks=1&ds=prices|sales|listings|snapshots|history|meso|megaphone for per-item watermarks [item id, newest time, newest signature]. Short arrays, at most 2000 per dataset, ETag and 304.", handler: (req, res, c) => {
     const q = c.url.searchParams, site = q.get("site") || "";
+    if (!/^\d{0,15}$/.test(q.get("after") || "") || !/^\d{0,3}$/.test(q.get("hours") || "") || !/^[a-z0-9_-]{0,40}$/i.test(q.get("ds") || "")) return c.send(req, res, 400, { error: "after and hours must be whole numbers, ds a dataset name" });
     if (!SITES.includes(site)) return c.send(req, res, 400, { error: "site must be one of " + SITES.join(", ") });
     if (q.get("marks")) {
       const mk = needMemo.get(["marks", site, q.get("ds") || "", q.get("after") || ""].join("|"), { ttl: 10000, version: () => needVersion(c.db), volatile: ["t"] }, () => buildMarks(c.db, site, q.get("ds") || "", q.get("after")));

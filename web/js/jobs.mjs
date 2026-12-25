@@ -13,7 +13,7 @@ const $ = (s) => document.querySelector(s);
 const SUBS = ["Claw", "Gloves", "Cape", "Earring", "Hat", "Top", "Bottom", "Overall", "Shoes", "Shield", "Weapon"];
 const CLASSES = ["Any", "Thief", "Warrior", "Magician", "Bowman", "Pirate"];
 const KIND_TEXT = { "equip-db": "Equip database", "nx-snapshot": "NX snapshot", "nx-history": "NX history", "scroll-data": "Scroll data", "items-scan": "Item scan", "list-prices": "List prices", "cozy-history": "Sales history", "mesowatch-scan": "meso.watch scan", "card-scan": "meowdb cards", "history-scan": "meowdb history", "chart-data": "Item charts" };
-const S = { jobs: null, err: null, note: "", busy: "" };
+const S = { jobs: null, err: null, actionError: null, note: "", busy: "" };   // err: the queue read; actionError: a failed Queue, Stop or Retry
 const say = (t) => { $("#status").textContent = t; };
 let timer = null;
 
@@ -30,9 +30,9 @@ function schedule() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 
 async function act(id, what) {
-  S.busy = id + what; draw();
+  S.busy = id + what; S.actionError = null; S.note = ""; draw();
   try { const r = await hubPost(`/api/jobs/${id}/${what}`, {}); S.note = what === "stop" ? "Stop asked: a running job stops with its next report and keeps what it read." : "Back in the queue."; if (what === "retry" && r.job?.open_url) window.open(r.job.open_url, "_blank", "noopener"); }
-  catch (e) { S.err = e; }
+  catch (e) { S.actionError = e; }
   S.busy = ""; await refresh();
 }
 
@@ -47,9 +47,9 @@ function launcher() {
       params.resume = f.get("resume") === "on"; params.only_missing = f.get("missing") === "on";
       params.url = "https://cozy.markets/items?cat=Equip";
     } else if (kind === "scroll-data") { params.scan = f.get("scan") === "on"; params.max_items = Number(f.get("maxitems")) || 40; params.url = "https://cozy.markets/items?cat=Use&sub=Scroll"; }
-    S.busy = "launch"; draw();
-    try { await queueJob(kind, params); S.note = `${KIND_TEXT[kind] || kind} queued: the site opened in a new tab, the extension runs it there.`; S.err = null; }
-    catch (err) { S.err = err; }
+    S.busy = "launch"; S.actionError = null; S.note = ""; draw();
+    try { await queueJob(kind, params); S.note = `${KIND_TEXT[kind] || kind} queued: the site opened in a new tab, the extension runs it there.`; }
+    catch (err) { S.actionError = err; }
     S.busy = ""; await refresh();
   };
   const chk = (name, v, on) => html`<label><input type="checkbox" name=${name} value=${v} ?checked=${on}> ${v}</label>`;
@@ -77,7 +77,7 @@ function queueTable() {
     ${S.jobs.map((j) => html`<tr>
       <td><span class="strong">${KIND_TEXT[j.kind] || j.kind}</span><br><span class="muted small">${j.id}${j.items ? ` · ${j.items} items` : ""}</span></td>
       <td><span class=${"jb-st jb-st--" + j.status}>${j.status}</span>${j.stop_requested && j.status === "running" ? html` <span class="muted small">stopping…</span>` : ""}</td>
-      <td>${j.pct != null ? html`<progress class="jb-bar" max="100" value=${j.pct} aria-label=${`${j.pct}% of ${j.kind}`}></progress> <span class="small">${j.pct}%</span>` : ""}<br><span class="muted small">${j.progress || ""}</span>${j.error && j.status !== "done" ? html`<br><span class="small neg">${j.error}</span>` : ""}</td>
+      <td>${j.pct != null ? html`<progress class="jb-bar" max="100" value=${j.pct} aria-label=${`${j.pct}% of ${j.kind}`}></progress> <span class="small">${j.pct}%</span>` : ""}<br><span class="muted small">${j.progress || ""}</span>${j.error && j.status !== "done" ? html`<br><span class="small is-down">${j.error}</span>` : ""}</td>
       <td>${j.status === "running" ? fmtEta(j.eta_s) || html`<span class="muted">measuring…</span>` : j.status === "pending" && j.retry_in_s ? html`<span class="muted small">retry in ${fmtEta(j.retry_in_s)}</span>` : ""}</td>
       <td>${j.attempts} of ${j.max_attempts}</td>
       <td class="small">${j.started_at ? j.started_at.replace("T", " ").slice(0, 16) : j.created_at ? "queued " + j.created_at.replace("T", " ").slice(0, 16) : ""}</td>
@@ -90,7 +90,7 @@ function queueTable() {
 
 function draw() {
   paint(html`${tile("1 · Queue a job", launcher(), { sub: "The hub stores the job and opens the site; the extension in that tab runs it, reports progress here and can be stopped from here." })}
-    ${tile("2 · Queue", html`${S.note ? html`<p class="small muted" role="status">${S.note}</p>` : ""}${queueTable()}`, { sub: "Failed jobs retry by themselves (30 s, 2 min, 10 min, three tries) while their tab is open. Stop keeps the data already read." })}`, $("#page"));
+    ${tile("2 · Queue", html`${S.actionError ? errorBanner({ message: "That did not work", error: S.actionError }) : ""}${S.note ? html`<p class="small muted" role="status">${S.note}</p>` : ""}${queueTable()}`, { sub: "Failed jobs retry by themselves (30 s, 2 min, 10 min, three tries) while their tab is open. Stop keeps the data already read." })}`, $("#page"));
   const live = (S.jobs || []).filter((j) => j.status === "running").length, wait = (S.jobs || []).filter((j) => j.status === "pending").length;
   say(S.jobs ? `${live} running, ${wait} waiting, ${S.jobs.length} shown` : "");
 }

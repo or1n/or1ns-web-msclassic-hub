@@ -24,6 +24,7 @@ const gap = (r, field) => { const bar = cov(r[field], r.items); return r[field] 
 const aged = (bar, iso) => html`${bar}<br><span class="muted small">${ageText(iso)}</span>`;
 const FILL = new Map();   // the "Get missing" button of each kind of item while it works: { label, busy }
 const sort = { key: "items", dir: -1 };
+const JOB_WAIT_MS = 6 * 3600e3;   // one job holds every id, so it may run for hours
 let DATA = null;
 
 function draw() { return keepPosition(document.body, drawNow); }
@@ -75,12 +76,12 @@ async function main() {
     try {
       const g = await hub(`/api/gap-ids?grp=${encodeURIComponent(grp)}&field=${field}`, { ttl: 0 });
       if (!g.total) { say("nothing missing."); return; }
-      const parts = (list, n) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
-      const run = async (kind, list, size, key) => { let asked = 0; for (const part of parts(list, size)) { await getNewData({ kind, params: { [key]: part } }, { onProgress: (t) => say(`${t} (${asked + part.length} of ${list.length})`) }); asked += part.length; } };
-      if (["has_card", "has_level", "has_job", "has_type", "has_game_id"].includes(field)) { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, 200, "meowdb_ids"); await hubPost("/api/fix-categories", {}); }
-      else if (field === "history") { if (!g.meowdb_ids.length) { say("no meowdb page known for these items yet."); return; } await run("history-scan", g.meowdb_ids, 300, "meowdb_ids"); }
-      else if (field === "listings" || field === "cozy_price" || field === "sales") await run("items-scan", g.ids, 40, "ids");
-      else if (field === "meso_price") { if (!g.game_ids.length) { say("no game id known for these items yet: get their meowdb cards first."); return; } await run("mesowatch-scan", g.game_ids, 150, "game_ids"); }
+      // one job with every id: a second tab opened without a click is popup-blocked, so the ids are never split
+      const run = (kind, list, key) => getNewData({ kind, params: { [key]: list } }, { timeoutMs: JOB_WAIT_MS, onProgress: (t) => say(`${t} (${list.length} asked)`) });
+      if (["has_card", "has_level", "has_job", "has_type", "has_game_id"].includes(field)) { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, "meowdb_ids"); await hubPost("/api/fix-categories", {}); }
+      else if (field === "history") { if (!g.meowdb_ids.length) { say("no meowdb page known for these items yet."); return; } await run("history-scan", g.meowdb_ids, "meowdb_ids"); }
+      else if (field === "listings" || field === "cozy_price" || field === "sales") await run("items-scan", g.ids, "ids");
+      else if (field === "meso_price") { if (!g.game_ids.length) { say("no game id known for these items yet: get their meowdb cards first."); return; } await run("mesowatch-scan", g.game_ids, "game_ids"); }
       else if (field === "meowdb_page") { say("the meowdb page of an item is found from the meowdb item list: open meowdb.com/msclassic/item-db/all with the extension."); return; }
       DATA = await hub("/api/coverage", { ttl: 0 }); draw(); say("done.");
     } catch (err) { say(err.message); } finally { c.disabled = false; }
@@ -92,16 +93,18 @@ async function main() {
     try {
       const plan = await hub("/api/scan-plan?grp=" + encodeURIComponent(grp), { ttl: 0 });
       if (!plan.total) { st.textContent = grp + ": nothing missing that meowdb can fill."; label("Complete", false); return; }
-      for (let i = 0; i < plan.meowdb_ids.length; i += 200) {
-        const part = plan.meowdb_ids.slice(i, i + 200);
-        await getNewData({ kind: "card-scan", params: { meowdb_ids: part } }, { onProgress: (t) => { st.textContent = grp + ": " + t + " (" + Math.min(i + part.length, plan.total) + " of " + plan.total + " asked)"; label(t.replace(/^.*?(\d+ of \d+).*$/, "$1")); } });
-      }
+      await getNewData({ kind: "card-scan", params: { meowdb_ids: plan.meowdb_ids } }, { timeoutMs: JOB_WAIT_MS, onProgress: (t) => { st.textContent = grp + ": " + t + " (" + plan.total + " asked)"; label(t.replace(/^.*?(\d+ of \d+).*$/, "$1")); } });
       await hubPost("/api/fix-categories", {});
       FILL.delete(grp); DATA = await hub("/api/coverage", { ttl: 0 }); draw(); st.textContent = grp + ": done.";
     } catch (err) { st.textContent = err.message; FILL.delete(grp); draw(); }
   });
   const fixBtn = document.createElement("button"); fixBtn.className = "btn btn--sm"; fixBtn.type = "button"; fixBtn.textContent = "Fix categories from saved cards";
-  fixBtn.addEventListener("click", async () => { const r = await hubPost("/api/fix-categories", {}); DATA = await hub("/api/coverage", { ttl: 0 }); draw(); $("#status").textContent = r.cards + " cards applied; " + r.uncategorised + " items still without a real type."; });
+  fixBtn.addEventListener("click", async () => {
+    fixBtn.disabled = true; fixBtn.textContent = "Fixing categories…"; $("#status").textContent = "The hub is applying the saved cards…";
+    try { const r = await hubPost("/api/fix-categories", {}); DATA = await hub("/api/coverage", { ttl: 0 }); draw(); $("#status").textContent = r.cards + " cards applied; " + r.uncategorised + " items still without a real type."; }
+    catch (err) { $("#status").textContent = "Fix categories failed: " + err.message; }
+    finally { fixBtn.disabled = false; fixBtn.textContent = "Fix categories from saved cards"; }
+  });
   $("#coverage").before(fixBtn);
   mountScanBuilder($("#scan"));
   mountDatasets($("#datasets")); enableCollapse();

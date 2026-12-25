@@ -3,7 +3,7 @@ import { marketOf } from "./lib/meowdb-market.mjs";
 import { mesowatchOf } from "./lib/mesowatch-market.mjs";
 import { cols } from "./lib/fields.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
-import { readBody } from "../../../shared/node/http.mjs";
+import { matchesSub } from "./web/js/web-logic.mjs";
 import { paged } from "../../../shared/node/paging.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 
@@ -43,7 +43,7 @@ const toRow = (r, stats = {}) => {
   return { id: r.id, name: r.name, top: p.top, group: p.group, sub: p.sub, level: r.level ?? stats.req_level ?? null, job: r.job ?? null, game_id: r.game_id ?? null, meowdb_id: r.meowdb_id ?? null, icon_url: r.icon_url ?? null, usual: r.usual ?? null, lowest: r.lowest ?? null, listings: r.listings ?? null, last_scanned: r.last_scanned ?? null, npc_price: stats.npc_price ?? stats.npc_sell_back_per_unit ?? null, nx_price: stats.nx_price ?? null };
 };
 
-export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
+export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody }) {
   if (!p.startsWith("/api/hub/")) return null;
   if (req.method !== "GET" && !(req.method === "POST" && p === "/api/hub/gaps")) return null;
 
@@ -68,8 +68,8 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     }).value.slice();   // a copy: the sort below must not reorder the shared list
     if (top) rows = rows.filter((r) => r.top === top);
-    if (sub) rows = rows.filter((r) => r.sub === sub);
-    if (text) rows = rows.filter((r) => r.name.toLowerCase().includes(text));
+    if (sub) rows = rows.filter((r) => matchesSub(r, sub));
+    if (text)rows = rows.filter((r) => r.name.toLowerCase().includes(text));
     if (job) rows = rows.filter((r) => r.job === job);
     if (minLv) rows = rows.filter((r) => r.level != null && r.level >= minLv);
     if (maxLv) rows = rows.filter((r) => r.level != null && r.level <= maxLv);
@@ -88,7 +88,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
   if (p === "/api/hub/gaps") {
     const q = url.searchParams;
     let body = {};
-    if (req.method === "POST") { try { body = JSON.parse((await readBody(req, 1024 * 1024)) || "{}"); } catch { body = {}; } }
+    if (req.method === "POST") { try { body = JSON.parse((await readBody(req)) || "{}"); } catch { body = {}; } }
     const top = body.top ?? q.get("top"), sub = body.sub ?? q.get("sub");
     const ids = Array.isArray(body.ids) ? new Set(body.ids.map(Number)) : null;
     const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
@@ -96,7 +96,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA }) {
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
     let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     if (top) rows = rows.filter((r) => r.top === top);
-    if (sub) rows = rows.filter((r) => r.sub === sub);
+    if (sub) rows = rows.filter((r) => matchesSub(r, sub));
     if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));
     // every parameter of the scope: how many items hold it at all (a potion has no level or class) and how many of those have it
     const npc = new Set(db.prepare("SELECT DISTINCT name_key FROM item_stats WHERE stat IN ('npc_price','npc_sell_back_per_unit') AND value IS NOT NULL").all().map((s) => s.name_key));

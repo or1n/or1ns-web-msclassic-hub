@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { isHost, clientAddress, deniedSummary } from "../../../shared/node/guard.mjs";
 import { loopLag } from "../../../shared/node/loop-lag.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
-import { pageParams, pageOf } from "../../../shared/node/paging.mjs";
+import { pageParams, pageOf, cursorAt } from "../../../shared/node/paging.mjs";
 import { extensionBuild } from "./routes-extension.mjs";
 import { savePost, listPosts, getPost, parseDyeable } from "./lib/nexon-post.mjs";
 import { itemIdForName } from "./lib/megaphone.mjs";
-import { buildNameIndex, allChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
+import { buildNameIndex, allChanges, filterChanges, PATCH_FIELDS } from "./lib/patch-changes.mjs";
 import { readCatalog, mergeCatalog } from "./routes-catalog.mjs";
-import { canonicalId, upsertItems, itemsSummary, latestScans as dbLatest } from "./lib/db.mjs";
+import { canonicalId, upsertItems, itemsSummary, latestScans as dbLatest, countLatestScans } from "./lib/db.mjs";
 import { queryTimer } from "./lib/query-timing.mjs";
 import { checkBody } from "./lib/ingest-shapes.mjs";
 
@@ -45,8 +45,8 @@ export function createCoreRoutes({ db, DATA = "", EXT_DIR = "", buildToken, refr
       const q = c.url.searchParams;
       const sk = jf("reference/skills-catalog.json")?.skills || [];
       const index = buildNameIndex({ items: db.prepare("SELECT id, name FROM items WHERE game_id IS NOT NULL").all(), skills: sk.map((/** @type {any} */ x, /** @type {number} */ i) => ({ id: i, name: x.name })), npcs: jf("game/npcs.json") || [], quests: jf("game/quests.json") || [], maps: jf("game/maps.json") || [], mobs: jf("game/mobs.json") || [], jobs: [...new Set(sk.map((/** @type {any} */ x) => x.job))] });
-      const want = (/** @type {string} */ k) => q.get(k) || null, text = (want("q") || "").toLowerCase(), limit = Math.min(Math.max(Number(q.get("limit")) || 200, 1), 1000), skip = Math.max(Number(q.get("offset")) || 0, 0);
-      const all = allChanges(DATA, index).filter((r) => (!want("type") || r.type === want("type")) && (!want("kind") || r.entity_kind === want("kind")) && (!want("domain") || r.domain === want("domain")) && (!want("since") || r.date >= /** @type {string} */ (want("since"))) && (!want("entity_id") || String(r.entity_id) === want("entity_id")) && (!text || r.text.toLowerCase().includes(text) || (r.entity || "").toLowerCase().includes(text) || (r.subject || "").toLowerCase().includes(text)));
+      const limit = Math.min(Math.max(Number(q.get("limit")) || 200, 1), 1000), skip = Math.max(Number(q.get("offset")) || 0, 0);
+      const all = filterChanges(allChanges(DATA, index), (/** @type {string} */ k) => q.get(k) || null);
       const counts = {}; for (const r of all) counts[r.type] = (counts[r.type] || 0) + 1;
       return c.send(req, res, 200, { total: all.length, counts, rows: all.slice(skip, skip + limit).map((r) => Object.fromEntries(PATCH_FIELDS.map((k) => [k, /** @type {any} */ (r)[k] ?? null]))) });
     } })
@@ -57,7 +57,11 @@ export function createCoreRoutes({ db, DATA = "", EXT_DIR = "", buildToken, refr
     } })
     .add({ method: "GET", path: "/api/nexon/post/:kind(news|general-post)/:id(\\d+)", summary: "One saved Nexon post.", handler: (req, res, c) => { const j = getPost(DATA, c.params.kind, c.params.id); return c.send(req, res, j ? 200 : 404, j || { error: "no such post" }); } })
     .add({ method: "GET", path: "/api/db/summary", summary: "Counts of items by kind.", handler: (req, res, c) => c.send(req, res, 200, itemsSummary(db)) })
-    .add({ method: "GET", path: "/api/db/latest", summary: "The latest scan per item (paged).", handler: (req, res, c) => { const rows = dbLatest(db), loopback = isHost(clientAddress(req)), pg = pageOf(rows, pageParams(c.url, { loopback, defaultLimit: 100, maxLoopback: 1000 }), { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 }); return c.send(req, res, 200, { scans: pg.items, total: pg.total, next_cursor: pg.next_cursor }); } })
+    .add({ method: "GET", path: "/api/db/latest", summary: "The latest scan per item (paged).", handler: (req, res, c) => {
+      const loopback = isHost(clientAddress(req)), p = pageParams(c.url, { loopback, defaultLimit: 100, maxLoopback: 1000 }), total = countLatestScans(db);
+      const pg = pageOf(dbLatest(db, p), { limit: p.limit, offset: 0 }, { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 }), next = p.offset + pg.items.length;
+      return c.send(req, res, 200, { scans: pg.items, total, next_cursor: next < total ? cursorAt(next) : null });
+    } })
     .add({ method: "GET", path: "/api/catalog", summary: "The item catalogue (paged: 5000 default, 20000 at most on this PC, 100 from elsewhere).", handler: async (req, res, c) => {
       const cat = await readCatalog(DATA), loopback = isHost(clientAddress(req)), pg = pageOf(cat.items, pageParams(c.url, { loopback, defaultLimit: 5000, maxLoopback: 20000 }), { budgetBytes: loopback ? 8 * 1024 * 1024 : 256 * 1024 });
       return c.send(req, res, 200, { format: cat.format, items: pg.items, total: pg.total, next_cursor: pg.next_cursor });

@@ -5,6 +5,7 @@
 <script src="/shared/js/early-ui.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="MSClassic Hub wiki back end: formulas, classes, skills, NPC shops and crafting as searchable data pages.">
+<link rel="icon" href="/shared/assets/app-icons/wiki.png" type="image/png">
 <title>MSClassic Hub: Wiki data</title>
 <script src="/shared/js/boot-prefs.js" data-lang="en" data-langs="en" data-theme="dark"></script>
 <link rel="stylesheet" href="/shared/design/ui.css?v=1">
@@ -18,7 +19,7 @@
     <div class="topbar__actions"><a class="btn btn--ghost btn--sm" href="/hub/">← Wiki</a></div>
   </header>
   <div class="infobar" role="status" aria-live="polite"><span id="status" class="muted small"></span></div>
-  <main><section id="page" class="stack-lg"></section></main>
+  <main><nav class="tabs hub-tabs" role="tablist" aria-label="Sections"></nav><section id="page" class="stack-lg"></section></main>
   <div id="site-footer"></div>
 </div>
 <script type="module" src="js/wiki-data-page.mjs?v=1"></script>

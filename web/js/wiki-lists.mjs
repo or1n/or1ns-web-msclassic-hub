@@ -4,6 +4,8 @@ import { html, nothing, draw, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
 import { readSteps } from "/shared/js/read-steps.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
+import { createSeq } from "./web-logic.mjs";
 import { $, advice, empty, failed, get, getStatic, icon, named, redrawView } from "./wiki-items.mjs";
 import { fillGapButtons, gapBar } from "./wiki-item.mjs";
 
@@ -53,16 +55,17 @@ export async function renderMarket({ progress } = /** @type {any} */ ({})) {
   const [t, ci, su] = await readSteps([{ label: "market by type", run: () => get("/api/market-by-type"), optional: true }, { label: "cash shop insights", run: () => get("/api/cash-insights"), optional: true }, { label: "scroll usage", run: () => get("/api/scroll-usage"), optional: true }], progress);
   progress?.(0.95, "Drawing the market tables");
   const pctc = (v) => (v == null ? "—" : `${v > 0 ? "+" : ""}${v}%`);
-  fresh(html`${tile("By item type", html`<div id="mk-types"></div>`, { sub: "Every listing and sale cozy.markets has seen, per type. Volume = sold × usual price; sell-through = sold ÷ listed." })}
+  const lost = [[t, "the market by item type"], [ci, "the Cash Shop insights"], [su, "the scroll usage"]].filter(([d]) => !d).map(([, what]) => errorBanner({ message: "Could not read " + what, onRetry: () => redrawView("market") }));
+  fresh(html`${lost}${tile("By item type", html`<div id="mk-types"></div>`,{ sub: "Every listing and sale cozy.markets has seen, per type. Volume = sold × usual price; sell-through = sold ÷ listed." })}
     ${ci ? tile("Crates", html`<div id="mk-crates"></div>`, { cls: "ui-defer", sub: `What one crate is worth on average (drop rate × price now) against its NX price at ${nxPer1k(ci.nx_rate)}, the median of the items sold for NX.` }) : nothing}
     ${ci ? tile("Cash Shop items", html`<div id="mk-cash"></div>`, { cls: "ui-defer", sub: `Worn = characters wearing it (ClassicRank; a worn copy can never be traded). Sold ever = the highest of cozy.markets and meso.watch. Forecast = 30 days, its own trend pulled half way to the Cash Shop average (${pctc(Math.round(ci.avg_growth_d * 1000) / 10)} a day). Advice compares it with the average item.` }) : nothing}
     ${su ? tile("Scrolls used on sold equips", html`<div id="mk-scrolls"></div>`, { cls: "ui-defer", sub: `From ${fmt(su.sales_read)} sales with stats: slots used, and the stat the base item never has split into the most likely scroll tiers.` }) : nothing}`, host);
   const st = { key: "volume", dir: -1 }, sc = { key: "ev_ratio", dir: -1 }, si = { key: "score", dir: -1 }, ss = { key: "used", dir: -1 };
   const typeCols = [{ key: "type", label: "Type" }, { key: "items", label: "Items", num: true }, { key: "listed", label: "Listed ever", num: true, cell: (r) => fmt(r.listed) }, { key: "sold", label: "Sold ever", num: true, cell: (r) => fmt(r.sold) }, { key: "sell_through", label: "Sell-through", num: true, cell: (r) => (r.sell_through == null ? "—" : r.sell_through + "%") }, { key: "volume", label: "Volume", num: true, cell: (r) => meso(r.volume) }, { key: "volume_share", label: "Share", num: true, cell: (r) => r.volume_share + "%" }];
-  const crateCols = [{ key: "name", label: "Crate", cell: (r) => r.name + (r.label ? ` (${r.label})` : "") }, { key: "price_nx", label: "NX", num: true, cell: (r) => fmt(r.price_nx) }, { key: "ev_meso", label: "Worth of one", num: true, cell: (r) => meso(r.ev_meso) }, { key: "cost_meso", label: "NX in meso", num: true, cell: (r) => (r.cost_meso ? meso(r.cost_meso) : "—") }, { key: "ev_ratio", label: "Worth ÷ cost", num: true, cell: (r) => (r.ev_ratio == null ? "—" : html`<span class=${r.ev_ratio >= 1 ? "up" : "down"}>${r.ev_ratio}×</span>`) }];
+  const crateCols = [{ key: "name", label: "Crate", cell: (r) => r.name + (r.label ? ` (${r.label})` : "") }, { key: "price_nx", label: "NX", num: true, cell: (r) => fmt(r.price_nx) }, { key: "ev_meso", label: "Worth of one", num: true, cell: (r) => meso(r.ev_meso) }, { key: "cost_meso", label: "NX in meso", num: true, cell: (r) => (r.cost_meso ? meso(r.cost_meso) : "—") }, { key: "ev_ratio", label: "Worth ÷ cost", num: true, cell: (r) => (r.ev_ratio == null ? "—" : html`<span class=${r.ev_ratio >= 1 ? "is-up" : "is-down"}>${r.ev_ratio}×</span>`) }];
   const cashCols = [{ key: "name", label: "Item", cell: (r) => html`${r.name}${r.held ? html` <span class="pill pill--ok" title="In your NX Portfolio">×${r.held.qty}</span>` : nothing}` }, { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "worn", label: "Worn", num: true, cell: (r) => fmt(r.worn ?? "—") }, { key: "worn_7d", label: "Worn 7d", num: true, cell: (r) => fmt(r.worn_7d ?? "—") }, { key: "sold_total", label: "Sold ever", num: true, cell: (r) => fmt(r.sold_total ?? "—") }, { key: "listed_now", label: "Listed ever", num: true, cell: (r) => fmt(r.listed_now ?? "—") }, { key: "volume", label: "Volume", num: true, cell: (r) => (r.volume ? meso(r.volume) : "—") }, { key: "nx_rate", label: "🪙 per 1K NX", num: true, value: (r) => r.nx_rate || null, cell: (r) => (r.nx_rate ? html`${nxPer1k(r.nx_rate)}${r.nx_deal && r.nx_deal !== "fair" ? html` <span class="small">${r.nx_deal}</span>` : nothing}` : "—") }, { key: "predict_pct", label: "30 days", num: true, cell: (r) => pctc(r.predict_pct) }, { key: "score", label: "Advice", num: true, cell: (r) => advice(r) }];
   const scrollCols = [{ key: "scroll", label: "Scroll" }, { key: "used", label: "Seen used", num: true }, { key: "on_items", label: "On items", num: true }];
-  const dT = () => draw(tableView({ sort: st, rows: t?.types || [], columns: typeCols }), $("#mk-types"));
+  const dT = () => draw(t ? tableView({ sort: st, rows: t.types || [], columns: typeCols }) : empty("Not read: press Retry above."), $("#mk-types"));
   const dC = () => { if (ci) draw(tableView({ sort: sc, rows: ci.crates, columns: crateCols }), $("#mk-crates")); };
   const dI = () => { if (ci) draw(tableView({ sort: si, rows: ci.items.filter((x) => x.price), columns: cashCols }), $("#mk-cash")); };
   const dS = () => { if (su) draw(su.scrolls.length ? tableView({ sort: ss, rows: su.scrolls, columns: scrollCols }) : empty("No sold equips with stats yet: the cozy.markets history job adds them."), $("#mk-scrolls")); };
@@ -139,5 +142,16 @@ export async function renderReference({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-reference");
   fresh(html`${tile("Reference pages", tableView({ columns: REF_COLS, rows: pages }), { sub: "Pages captured from other sites with the Chrome extension: readable text, headings, and every script and stylesheet." })}<div id="ref-view"></div>`, host);
   if (host.dataset.bound) return; host.dataset.bound = "1";   // the view is drawn again each time it opens: one listener
-  host.addEventListener("click", async (e) => { const a = /** @type {any} */ (e.target).closest("[data-ref]"); if (!a) return; e.preventDefault(); const [site, slug] = a.dataset.ref.split("/"); const j = await get(`/api/reference/${site}/${slug}`); draw(tile(j.title || slug, html`<p class="small"><a href=${j.url} target="_blank" rel="noopener">${j.url}</a> · captured ${ago(j.captured_at)} · ${j.sources.length} scripts / styles saved in <code>${j.capture_dir}</code></p><pre class="ref-text">${j.text}</pre>`), $("#ref-view")); $("#ref-view").scrollIntoView({ behavior: "smooth" }); });
+  host.addEventListener("click", (e) => { const a = /** @type {any} */ (e.target).closest("[data-ref]"); if (!a) return; e.preventDefault(); openReference(a.dataset.ref); });
+}
+const refSeq = createSeq();
+async function openReference(ref) {
+  const mine = refSeq.next(), [site, slug] = ref.split("/");
+  draw(html`<p class="muted small" role="status">Reading ${slug}…</p>`, $("#ref-view"));
+  try {
+    const j = await get(`/api/reference/${site}/${slug}`);
+    if (!refSeq.current(mine)) return;
+    draw(tile(j.title || slug, html`<p class="small"><a href=${j.url} target="_blank" rel="noopener">${j.url}</a> · captured ${ago(j.captured_at)} · ${j.sources.length} scripts / styles saved in <code>${j.capture_dir}</code></p><pre class="ref-text">${j.text}</pre>`), $("#ref-view"));
+    $("#ref-view").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { if (refSeq.current(mine)) draw(errorBanner({ message: "Could not read the page", error: e, onRetry: () => openReference(ref) }), $("#ref-view")); }
 }

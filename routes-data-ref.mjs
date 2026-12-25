@@ -11,7 +11,7 @@ import { findItem } from "./lib/aliases.mjs";
 import { ownIcons } from "./lib/own-icons.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
-import { json, loadScans, loadCards, referenceEntry } from "./routes-data-lib.mjs";
+import { json, loadScans, loadCards, referenceEntry, filesVersion } from "./routes-data-lib.mjs";
 import { statSync } from "node:fs";
 const mtimeOf = (f) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
 const JSON_TYPE = "application/json; charset=utf-8";
@@ -19,12 +19,13 @@ const JSON_TYPE = "application/json; charset=utf-8";
 /** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
 export const dataGetRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/data-gaps", summary: "Items with missing data, paged: ?limit= (500 default, up to 20000 on this PC, 200 elsewhere), ?cursor=; the answer has gaps, total, next_cursor, cards.", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const scans = await loadScans(DATA);
-      const cat = await readCatalog(DATA);
-      const cards = await loadCards(DATA);
-      const pg = paged(dataGaps(cat.items, scans, cards), new URL(req.url, "http://hub"), { loopback: isHost(clientAddress(req)), declared: ["item_id", "name", "missing"], key: "item_id", defaultLimit: 500, maxLoopback: 20000, maxRemote: 200 });
-      return send(req, res, 200, { gaps: pg.items, total: pg.total, next_cursor: pg.next_cursor, cards: cards.size });
+    const { send, DATA, db } = c;
+      const { value: all } = await hubMemo.getAsync("data-gaps|" + DATA, { ttl: 60000, version: () => filesVersion(db, DATA) }, async () => {
+        const cards = await loadCards(DATA);
+        return { gaps: dataGaps((await readCatalog(DATA)).items, await loadScans(DATA), cards), cards: cards.size };
+      });
+      const pg = paged(all.gaps, new URL(req.url, "http://hub"), { loopback: isHost(clientAddress(req)), declared: ["item_id", "name", "missing"], key: "item_id", defaultLimit: 500, maxLoopback: 20000, maxRemote: 200 });
+      return send(req, res, 200, { gaps: pg.items, total: pg.total, next_cursor: pg.next_cursor, cards: all.cards });
   } })
   .add({ method: "GET", path: "/api/reference", summary: "Reference pages saved from other sites (formulas, classes, guides): the readable text of each page, its headings, and its scripts and styles.", handler: async (req, res, c) => {
     const { send, DATA } = c;

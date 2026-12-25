@@ -1,5 +1,7 @@
 import { BODY } from "./lib/body-shapes.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
+import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
+import { MESO_SOURCE } from "./lib/meso-source.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList, fileMesoWatchRecent, putLiveListings } from "./lib/mesowatch-market.mjs";
@@ -16,7 +18,8 @@ import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases
 import { releasedSkills } from "./lib/released.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
 import { isPng } from "./routes-market-lib.mjs";
-import { json, writeJson, loadScans, NAME_ALIAS, applyCard, STATIC_GET, jsonObj, SKILL_LIMIT } from "./routes-data-lib.mjs";
+import { json, writeJson, loadScans, NAME_ALIAS, applyCard, STATIC_GET, jsonObj, SKILL_LIMIT, filesVersion } from "./routes-data-lib.mjs";
+import { memo as hubMemo } from "./lib/memo.mjs";
 import { dataGetRoutes } from "./routes-data-ref.mjs";
 import { liveRoutes, routeLive } from "../maple-watch/routes-live.mjs";
 export * from "./routes-data-lib.mjs";
@@ -67,7 +70,7 @@ export const dataPostRoutes = createRouteTable()
       const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;
       if (!item) return send(req, res, 200, { ok: true, matched: false });
       const at = new Date().toISOString(); let days = 0, listings = 0;
-      if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, 'meso.watch', ?, ?, ?, ?, ?)"); for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } }
+      if (Array.isArray(b.history)) { const put = db.prepare("INSERT OR REPLACE INTO daily_prices (item_id, day, source, median, low, high, n, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"); txBegin(db); try { for (const h of b.history) { if (h.date && h.median > 0) { put.run(item.id, String(h.date).slice(0, 10), MESO_SOURCE, h.median, h.low ?? null, h.high ?? null, h.sold ?? null, at); days++; } } txCommit(db); } catch (e) { txRollback(db); throw e; } }
       if (Array.isArray(b.rows) && b.rows.length) { listings = putLiveListings(db, item.id, "meso.watch live", b.rows.filter((x) => x && x.price > 0).map((x) => ({ price: Math.round(x.price), qty: x.qty, channel: x.channel, room: x.room, seller: typeof x.seller === "string" ? x.seller.slice(0, 40) : null, map: typeof x.map === "string" ? x.map.slice(0, 80) : null, seen: typeof x.seen === "string" ? x.seen.slice(0, 40) : null })), at, true); }
       return send(req, res, 200, { ok: true, matched: true, item_id: item.id, days, listings });
   } })
@@ -95,8 +98,12 @@ export const dataPostRoutes = createRouteTable()
         for (const [k, v] of Object.entries(card.requirements || {})) if (v !== null && v !== undefined) stats[`req_${k}`] = typeof v === "number" ? v : { value: null, raw: String(v) };
         for (const [k, v] of Object.entries(card.stats || {})) stats[k] = { value: v.value, raw: v.raw };
         if (card.category) stats.category_meowdb = { value: null, raw: [card.category, card.subtype].filter(Boolean).join(" / ") };
-        { const own = db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?)").all(card.item_id, card.name || ""); const pick = own.length === 1 ? own[0].id : (db.prepare("SELECT id FROM items WHERE meowdb_id = ? AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(site_sub, '')) = LOWER(?)").get(card.item_id, card.name || "", card.subtype || "")?.id ?? null); if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats, itemId: pick }); }
-        if (card.name) db.prepare("UPDATE items SET meowdb_id = ?, icon_source = COALESCE(icon_source, ?) WHERE LOWER(name) = LOWER(?)").run(card.item_id, card.icon_url, card.name);
+        // one item gets the card: the only one of that name, else the one already linked to it, else the one of the card's sub category. An id already set is kept.
+        const same = db.prepare("SELECT id, meowdb_id, site_sub FROM items WHERE LOWER(name) = LOWER(?)").all(card.name || "");
+        const only = (list) => (list.length === 1 ? list[0].id : null);
+        const pick = only(same) ?? only(same.filter((x) => x.meowdb_id === card.item_id)) ?? only(same.filter((x) => String(x.site_sub ?? "").toLowerCase() === String(card.subtype || "").toLowerCase()));
+        if (card.name) upsertItemStats(db, { name: card.name, source: "meowdb.com", status: card.permission_status, capturedAt: card.captured_at, stats, itemId: pick });
+        if (card.name && pick != null) db.prepare("UPDATE items SET meowdb_id = COALESCE(meowdb_id, ?), icon_source = COALESCE(icon_source, ?) WHERE id = ?").run(card.item_id, card.icon_url ?? null, pick);
         applyCard(db, card);
       }
       return send(req, res, 200, { ok: true, item_id: card.item_id, name: card.name, missing: card.missing });
@@ -112,10 +119,9 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   const live = await routeLive(req, res, p, { DATA, send, readBody });   // Maple Watch's live routes (maple-watch/routes-live.mjs)
   if (live !== null) return live;
   if (req.method === "GET" && p === "/api/alerts") {
-    const rules = await json(rulesFile, { rules: [] });
-    const scans = await loadScans(DATA);
-    const cat = await readCatalog(DATA);
-    return send(req, res, 200, evaluateRules(rules.rules, scans, cat.items));
+    // the rules look at the age of a scan in minutes, so the answer may be 30 s old
+    const e = await hubMemo.getAsync("alerts|" + DATA, { ttl: 30000, version: () => filesVersion(db, DATA) }, async () => evaluateRules((await json(rulesFile, { rules: [] })).rules, await loadScans(DATA), (await readCatalog(DATA)).items));
+    return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
   }
   const refM = p.match(/^[/]api[/]reference[/]([a-z0-9.-]+)[/]([a-z0-9-]+)$/i);
   if (req.method === "GET" && refM) {

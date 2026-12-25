@@ -23,6 +23,44 @@ export function planInWorker(input, { timeoutMs = TIMEOUT_MS } = {}) {
   });
 }
 
+// State requests with heavy parts (200 ms per monster, up to 3000 swap deltas) go to one long-lived worker; plain ones stay inline.
+const STATE_WORKER = new URL("./lib/sin-state-worker.mjs", import.meta.url);
+const MAX_WAITING = 16;
+/** @type {Worker | null} */ let stateWorker = null;
+let seq = 0;
+const waiting = new Map();   // id -> { resolve, reject, timer }
+
+function dropStateWorker(err) {
+  const w = stateWorker; stateWorker = null;
+  w?.terminate();
+  for (const p of waiting.values()) { clearTimeout(p.timer); p.reject(err); }
+  waiting.clear();
+}
+function startStateWorker() {
+  const w = new Worker(STATE_WORKER);
+  w.on("message", (m) => {
+    const p = waiting.get(m.id); if (!p) return;
+    waiting.delete(m.id); clearTimeout(p.timer);
+    if (!waiting.size) w.unref();
+    m.ok ? p.resolve(m.result) : p.reject(Object.assign(new Error(m.error), { status: 400 }));
+  });
+  w.on("error", (e) => { if (stateWorker === w) dropStateWorker(e); });
+  w.on("exit", () => { if (stateWorker === w) dropStateWorker(new Error("the calculation stopped")); });
+  return w;
+}
+/** @param {any} input @returns {Promise<any>} */
+export function stateInWorker(input, { timeoutMs = TIMEOUT_MS } = {}) {
+  if (waiting.size >= MAX_WAITING) return Promise.reject(Object.assign(new Error("too many calculations are waiting; try again in a moment"), { status: 429 }));
+  return new Promise((resolve, reject) => {
+    const w = (stateWorker ??= startStateWorker()), id = ++seq;
+    const timer = setTimeout(() => dropStateWorker(Object.assign(new Error("the calculation took too long"), { status: 504 })), timeoutMs);
+    waiting.set(id, { resolve, reject, timer });
+    w.ref();
+    w.postMessage({ id, input });
+  });
+}
+const isHeavy = (want) => !!(want.mobs?.length || want.deltas?.length || want.waysPick || want.ways);
+
 const obj = (what) => (v) => (v && typeof v === "object" && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: `${what}: must be an object` });
 const list = (what, max) => (v) => (Array.isArray(v) && v.length <= max ? { ok: true, value: v } : { ok: false, error: `${what}: a list of at most ${max}` });
 const kbRule = (v) => {
@@ -114,12 +152,16 @@ export const sinRoutes = createRouteTable()
   .add({
     method: "POST", path: "/api/sin/state", limit: 8 * 1024 * 1024, body: STATE_BODY,
     summary: "Sin Builder numbers for one build: { kbHash, kb?, state, char, gender, pieceJob, resaleShare, skillLevels, buffs, want } -> { build, skillFx, stats, tiles, slots, mobs?, deltas?, points?, waysPick?, ways? } (declared fields; want asks for mobs, deltas, points, waysPick, ways). 409 { need: 'kb' } when the hub has no base under that hash.",
-    handler: (req, res, c) => {
+    handler: async (req, res, c) => {
       const input = STATE_BODY(c.body).value, k = resolveKb(input);
       if (k.error) return c.send(req, res, 400, { error: k.error });
       if (k.miss) return c.send(req, res, 409, { need: "kb" });
       const t0 = Date.now();
-      try { return c.send(req, res, 200, { ...runSinState({ ...input, kb: k.kb }), took_ms: Date.now() - t0 }); } catch (e) { return fail(c, req, res, Object.assign(e, { status: 400 })); }
+      try {
+        const job = { ...input, kb: k.kb };
+        const out = isHeavy(input.want) ? await stateInWorker(job) : runSinState(job);
+        return c.send(req, res, 200, { ...out, took_ms: Date.now() - t0 });
+      } catch (e) { return fail(c, req, res, Object.assign(/** @type {any} */ (e), { status: /** @type {any} */ (e)?.status || 400 })); }
     },
   })
   .add({

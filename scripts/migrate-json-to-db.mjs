@@ -5,9 +5,11 @@ import { readFile, readdir } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb, upsertItems, insertScan, itemsSummary } from "../lib/db.mjs";
+import { guardLiveDb } from "./live-db-guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DATA = resolve(HERE, "..", "data");
+await guardLiveDb(DATA);
 const db = openDb(join(DATA, "msclassic.db"));
 let scans = 0, skipped = 0;
 

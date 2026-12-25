@@ -13,7 +13,7 @@ import { parseRules } from "./lib/hunt-stats.mjs";
 import { placeOf } from "./routes-hubdb.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { readFile } from "node:fs/promises";
-import { latestPriceList, listJobs, itemStatsFor, itemStatsForRows } from "./lib/db.mjs";
+import { latestPriceList, knownItemId, listJobs, itemStatsFor, itemStatsForRows } from "./lib/db.mjs";
 import { getPrefs } from "./lib/prefs-file.mjs";
 import { ownIconFor } from "./lib/own-icons.mjs";
 import { infEntry, infBest, calEntry, PREF_KEYS } from "./routes-market-lib.mjs";
@@ -41,7 +41,7 @@ export const marketGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/jobs", summary: "Read /api/jobs", handler: async (req, res, c) => {
     const { send, db, url } = c;
-      return send(req, res, 200, { jobs: listJobs(db, { status: url.searchParams.get("status"), limit: Math.min(Number(url.searchParams.get("limit")) || 30, 200) }) });
+      return send(req, res, 200, { jobs: listJobs(db, { status: url.searchParams.get("status"), limit: Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 30, 200)) }) });
   } })
   .add({ method: "GET", path: "/api/icons/meowdb-needed", summary: "game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)", handler: async (req, res, c) => {
     const { send, db } = c;
@@ -65,12 +65,12 @@ export const marketGetRoutes = createRouteTable()
       for (const local of [typeof own === "string" && own, sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
         try { await access(new URL("." + local, import.meta.url)); res.writeHead(302, { Location: local, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not saved */ }
       }
-      if (src.startsWith("/") && !src.startsWith("//")) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
+      if (/^\/(data|shared)\//.test(src) && !src.includes(String.fromCharCode(92))) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
       return send(req, res, 404, { error: "no picture" });
   } })
   .add({ method: "GET", path: "/api/icons/missing", summary: "Read /api/icons/missing", handler: async (req, res, c) => {
     const { send, db, url } = c;
-      const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.min(Number(url.searchParams.get("limit")) || 100, 1000));
+      const rows = db.prepare("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT ?").all(Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 100, 1000)));
       return send(req, res, 200, { ids: rows.map((r) => r.id) });
   } })
   .add({ method: "GET", path: "/api/item-stats", summary: "Item stats by name", handler: async (req, res, c) => {
@@ -111,7 +111,7 @@ export const marketGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/price-by-stat", summary: "Price tiers of one item by a stat (for example Steel Slain by W.ATT), from its newest scan: rows of { value, slots, count, min, p25, median } where slots is the upgrade slots left.", handler: async (req, res, c) => {
     const { send, db, url } = c;
-      const id = Number(url.searchParams.get("item_id")), stat = url.searchParams.get("stat");
+      const asked = Number(url.searchParams.get("item_id")), id = knownItemId(db, asked) ?? asked, stat = url.searchParams.get("stat");
       if (!id || !stat) return send(req, res, 400, { error: "item_id and stat required" });
       const scan = db.prepare("SELECT id, captured_at, window_label FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
       if (!scan) return send(req, res, 200, { item_id: id, stat, scan: null, rows: [] });
@@ -129,7 +129,7 @@ export const marketGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/listings", summary: "Newest scan's listings of one item, with stats: what Scroll Lab prices states from.", handler: async (req, res, c) => {
     const { send, db, url } = c;
-      const id = Number(url.searchParams.get("item_id"));
+      const asked = Number(url.searchParams.get("item_id")), id = knownItemId(db, asked) ?? asked;
       if (!id) return send(req, res, 400, { error: "item_id required" });
       const scan = db.prepare("SELECT id, captured_at, window_label, window_seconds FROM scans WHERE item_id = ? ORDER BY captured_at DESC, id DESC LIMIT 1").get(id);
       const item = db.prepare("SELECT id, name, level, usual, icon_url, site_sub, game_id FROM items WHERE id = ?").get(id);
@@ -146,9 +146,9 @@ export const marketGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/history", summary: "The history of one item: market snapshots over time and the sales seen.", handler: async (req, res, c) => {
     const { send, db, url } = c;
-      const id = Number(url.searchParams.get("item_id"));
+      const asked = Number(url.searchParams.get("item_id")), id = knownItemId(db, asked) ?? asked;
       if (!Number.isInteger(id)) return send(req, res, 400, { error: "item_id required" });
-      const limit = Math.min(Number(url.searchParams.get("limit")) || 500, 5000);
+      const limit = Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 500, 5000));
       const snaps = db.prepare(`SELECT ${cols("market_snapshots")} FROM market_snapshots WHERE item_id = ? ORDER BY captured_at DESC LIMIT ?`).all(id, limit).reverse();
       const sales = db.prepare("SELECT sold_at, price, qty, shop, shop_title, channel, room, map_name, stats_json FROM sales WHERE item_id = ? ORDER BY sold_at DESC LIMIT ?").all(id, limit).map((x) => ({ ...x, stats: x.stats_json ? JSON.parse(x.stats_json) : {} }));
       return send(req, res, 200, { item_id: id, snapshots: snaps, sales });
@@ -201,11 +201,16 @@ export const marketGetRoutes = createRouteTable()
       const WHERE = "(i.site_category = 'Equip' OR i.site_sub IS NOT NULL)";
       const total = db.prepare(`SELECT COUNT(*) n FROM items i WHERE ${oneOf(WHERE, [WHERE])} AND EXISTS (SELECT 1 FROM scans WHERE item_id = i.id)`).get().n;
       const rows = db.prepare(`SELECT i.id, i.name, i.level, i.job, i.site_sub, i.icon_url, i.usual, s.captured_at, s.listing_count
-        FROM items i JOIN scans s ON s.id = (SELECT MAX(id) FROM scans WHERE item_id = i.id) WHERE ${oneOf(WHERE, [WHERE])} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
+        FROM items i JOIN scans s ON s.id = (SELECT id FROM scans WHERE item_id = i.id ORDER BY captured_at DESC, id DESC LIMIT 1) WHERE ${oneOf(WHERE, [WHERE])} ORDER BY i.name, i.id LIMIT ? OFFSET ?`).all(limit, offset);
       return send(req, res, 200, { items: rows, total, next_cursor: offset + rows.length < total ? cursorAt(offset + rows.length) : null });
   } })
   .add({ method: "GET", path: "/api/meso-prices", summary: "Read /api/meso-prices", handler: async (req, res, c) => {
-    const { send, db } = c;
-      return send(req, res, 200, { latest: db.prepare(`SELECT ${cols("meso_prices", "m")} FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency`).all(), history: db.prepare("SELECT currency, per_1k, captured_at FROM meso_prices ORDER BY id DESC LIMIT 200").all() });
+    const { send, db, url } = c;
+      // history: one row per day and currency (the last read of that day), newest first, so many reads a day never push older days out
+      const loopback = isHost(clientAddress(req)), p = pageParams(url, { loopback, defaultLimit: 1000, maxLoopback: 5000 });
+      const total = db.prepare("SELECT COUNT(*) AS n FROM (SELECT 1 FROM meso_prices GROUP BY substr(captured_at, 1, 10), currency)").get().n;
+      const rows = db.prepare(`SELECT currency, per_1k, captured_at FROM (SELECT currency, per_1k, captured_at, id, ROW_NUMBER() OVER (PARTITION BY substr(captured_at, 1, 10), currency ORDER BY captured_at DESC, id DESC) AS n FROM meso_prices)
+        WHERE n = 1 ORDER BY captured_at DESC, id DESC LIMIT ? OFFSET ?`).all(p.limit, p.offset), pg = pageOf(rows, { limit: p.limit, offset: 0 }, { budgetBytes: loopback ? 4 * 1024 * 1024 : 256 * 1024 }), next = p.offset + pg.items.length;
+      return send(req, res, 200, { latest: db.prepare(`SELECT ${cols("meso_prices", "m")} FROM meso_prices m WHERE m.id IN (SELECT MAX(id) FROM meso_prices GROUP BY currency, server) ORDER BY currency`).all(), history: pg.items, total, next_cursor: next < total ? cursorAt(next) : null });
   } });
 /** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */

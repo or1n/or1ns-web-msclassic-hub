@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { GameFiles, resolveUol, walkCanvases, frames, hairColour, hairBase, faceColour, faceBase, skinColour, safeName } from './sprites-lib.mjs';
+import { GameFiles, resolveUol, walkCanvases, frames, hairColour, hairBase, faceColour, faceBase, skinColour, safeName, OWNED_DIRS, mergeManifest } from './sprites-lib.mjs';
 import { decodeCanvas, buildStrip } from './image.mjs';
 
 test('colour rules from the id', () => {
@@ -62,4 +62,21 @@ test('hair 30000 resolves default hair, names and colours from String', game, ()
   assert.ok(/"30000":[{]"name":"[^"]+"/.test(eqp), 'hair 30000 has a name');
   const skin = gf.parse('Character', '00002000.img');
   assert.ok(gf.resolve(skin, skin.tree.stand1['0'].body));
+});
+
+test('a full sprite run only clears its own folders, never hud, keycaps or the hand-made sources', () => {
+  assert.deepEqual([...OWNED_DIRS].sort(), ['character', 'effect', 'items', 'map', 'mobs', 'npcs', 'skills', 'ui']);
+});
+
+test('a partial sprite run keeps the manifest entries of the phases it did not run', () => {
+  const e = (file, category) => ({ file, category, bytes: 10 });
+  const prev = { entries: [e('ui/a.png', 'ui/other'), e('effect/b.png', 'effect/basic'), e('mobs/1/icon.png', 'mob/icon')], character: { skins: [1] }, mobLinks: { 1: 2 }, npcLinks: { 3: 4 }, mapReport: { m: 1 }, method: { filesRead: ['old.wz'] } };
+  const next = { entries: [e('ui/c.png', 'ui/other')], character: {}, mobLinks: {}, npcLinks: {}, mapReport: {}, method: { filesRead: ['new.wz'] }, totals: {}, byCategory: {} };
+  const m = mergeManifest(prev, next, new Set(['ui']));
+  assert.deepEqual(m.entries.map((x) => x.file).sort(), ['mobs/1/icon.png', 'ui/c.png']);
+  assert.deepEqual(m.totals, { files: 2, bytes: 20 });
+  assert.deepEqual(m.byCategory['mob/icon'], { files: 1, bytes: 10 });
+  assert.deepEqual([m.character, m.mobLinks, m.npcLinks, m.mapReport], [{ skins: [1] }, { 1: 2 }, { 3: 4 }, { m: 1 }]);
+  assert.deepEqual(m.method.filesRead, ['new.wz', 'old.wz']);
+  assert.equal(mergeManifest(prev, next, null), next);
 });

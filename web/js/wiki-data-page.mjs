@@ -8,7 +8,9 @@ import { errorBanner } from "/shared/js/data-states.mjs";
 import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { itemLink } from "/shared/js/item-link.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
-import { html, fresh, nothing } from "/shared/js/view.mjs";
+import { html, draw as paint, live, nothing } from "/shared/js/view.mjs";
+import { createSeq } from "./web-logic.mjs";
+import { drawWikiNav } from "./wiki-nav.mjs";
 
 /** @param {string} s @returns {any} */
 const $ = (s) => document.querySelector(s);
@@ -27,13 +29,18 @@ const PAGES = {
 const S = { page: "formulas", q: "", sort: null, dir: "asc", offset: 0, data: null, err: null, busy: false, t0: 0 };
 /** @type {any} */ let timer = 0;
 
+const seq = createSeq();
 async function load() {
+  const mine = seq.next(), page = S.page;
   S.busy = true; S.t0 = Date.now(); draw();
   const tick = setInterval(() => { if (S.busy) paintProgress(); }, 250);   // the time left keeps moving while the hub answers
   const qs = new URLSearchParams({ limit: String(LIMIT), offset: String(S.offset), dir: S.dir }); if (S.q) qs.set("q", S.q); if (S.sort) qs.set("sort", S.sort);
-  try { S.data = await hub(`/api/wiki/${S.page}?${qs}`, { ttl: 0 }); S.err = null; $("#status").textContent = `${PAGES[S.page].label}: ${S.data.total} rows, sorted by ${S.data.sort} (${S.data.dir})`; }
-  catch (e) { S.err = e; }
-  clearInterval(tick); S.busy = false; draw();
+  let data = null, err = null;
+  try { data = await hub(`/api/wiki/${page}?${qs}`, { ttl: 0 }); } catch (e) { err = e; }
+  clearInterval(tick);
+  if (!seq.current(mine)) return;   // another page, search or sort was asked for meanwhile
+  if (data) { S.data = data; $("#status").textContent = `${PAGES[page].label}: ${data.total} rows, sorted by ${data.sort} (${data.dir})`; }
+  S.err = err; S.busy = false; draw();
 }
 function paintProgress() { const el = document.getElementById("wprog"); if (el) drawProgress(el, { status: "loading", fraction: 0.15, label: "Reading " + PAGES[S.page].label + " from the hub", startedAt: S.t0, error: "" }, Date.now(), load); }
 function head([key, label, , sortable = true]) {
@@ -43,13 +50,13 @@ function head([key, label, , sortable = true]) {
 }
 function draw() {
   const P = PAGES[S.page], d = S.data;
-  fresh(html`
+  paint(html`
     <div class="seg" role="group" aria-label="Which page">${Object.entries(PAGES).map(([id, p]) => html`<button type="button" class="seg__btn" data-page=${id} aria-pressed=${String(id === S.page)}>${p.label}</button>`)}</div>
     ${tileView(P.label, html`
       <p class="small muted">${P.hint}</p>
-      <label class="field"><span class="field__label">Search</span><input type="search" id="wq" value=${S.q} placeholder="Type to search" aria-label=${"Search " + P.label}></label>
+      <label class="field"><span class="field__label">Search</span><input type="search" id="wq" .value=${live(S.q)}placeholder="Type to search" aria-label=${"Search " + P.label}></label>
       <div id="wprog" class="ui-lazy-status" ?hidden=${!S.busy}></div>${S.err ? errorBanner({ message: "Could not load this page", error: S.err, onRetry: load }) : !d ? nothing : d.rows.length ? html`
-        <div class="table-wrap"><table class="tbl"><thead><tr>${P.cols.map(head)}</tr></thead><tbody>${d.rows.map((r) => html`<tr>${P.cols.map((c) => html`<td>${c[2] ? c[2](r) : r[c[0]] ?? "—"}</td>`)}</tr>`)}</tbody></table></div>
+        <div class="table-wrap"><table class="table"><thead><tr>${P.cols.map(head)}</tr></thead><tbody>${d.rows.map((r) => html`<tr>${P.cols.map((c) => html`<td>${c[2] ? c[2](r) : r[c[0]] ?? "—"}</td>`)}</tr>`)}</tbody></table></div>
         <p class="small">${S.offset + 1}–${S.offset + d.rows.length} of ${num(d.total)}
           <button type="button" class="btn btn--sm" data-step="-1" ?disabled=${S.offset === 0 || S.busy}>Previous</button>
           <button type="button" class="btn btn--sm" data-step="1" ?disabled=${S.offset + LIMIT >= d.total || S.busy}>Next</button></p>`
@@ -63,10 +70,11 @@ document.addEventListener("click", (e) => {
   else if (so) { S.dir = S.sort === so.dataset.sort && S.dir === "asc" ? "desc" : "asc"; S.sort = so.dataset.sort; S.offset = 0; load(); }
   else if (st) { S.offset = Math.max(0, S.offset + Number(st.dataset.step) * LIMIT); load(); }
 });
-document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.id !== "wq") return; clearTimeout(timer); timer = setTimeout(() => { S.q = t.value; S.offset = 0; load().then(() => $("#wq")?.focus()); }, 250); });
+document.addEventListener("input", (e) => { const t = /** @type {any} */ (e.target); if (t.id !== "wq") return; S.q = t.value; S.offset = 0; clearTimeout(timer); timer = setTimeout(load, 250); });
 
 async function main() {
   await initShell({ appId: "wiki", defaultNav: "left", defaultShape: "soft", footer: { about: "Wiki back end: documented formulas, jobs, skills, NPC shops and crafting, served by the hub.", sources: [{ name: "MapleStory Classic client (Nexon), meowdb", url: "/hub/game.html#credit", used: "Game data; the art is by Nexon." }] } });
+  drawWikiNav(document.querySelector(".hub-tabs"), "wikidata");
   const h = location.hash.slice(1); if (PAGES[h]) S.page = h;
   const l = startLoad({ label: "Loading the wiki data" }); l.step("Reading the first page", 0, 1);
   try { await load(); l.done(); } catch (e) { l.fail(e); }

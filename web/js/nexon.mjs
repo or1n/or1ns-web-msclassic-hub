@@ -7,6 +7,7 @@ import { html, draw as paint, sty } from "/shared/js/view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { tileView as tile } from "/shared/js/parts.mjs";
+import { createSeq } from "./web-logic.mjs";
 
 /** @param {string} s @returns {any} */
 const $ = (s) => document.querySelector(s);
@@ -19,34 +20,50 @@ const say = (t) => { $("#status").textContent = t; };
 const qs = (o) => Object.entries(o).filter(([, v]) => v !== "" && v != null).map(([k, v]) => k + "=" + encodeURIComponent(v)).join("&");
 const stateLine = (t) => html`<p class="muted small" role="status">${t}</p>`;
 
+const seqs = { changes: createSeq(), posts: createSeq(), dyeable: createSeq(), post: createSeq() };   // one per kind: only the newest answer of each is kept
+const SLOT = { changes: "changes", posts: "posts", dyeable: "dye" };
 async function load(what) {
+  const mine = seqs[what].next();
   S.busy = what; S.err = ""; S.t0 = Date.now(); draw();
   const tick = setInterval(() => { if (S.busy) draw(); }, 500);   // the time left keeps moving while the hub answers
+  let got = null, err = "";
   try {
-    if (what === "changes") S.changes = await hub("/api/nexon/changes?" + qs({ type: S.type, kind: S.kind, q: S.q, since: S.since, limit: 500 }), { ttl: 0 });
-    else if (what === "posts") S.posts = await hub("/api/nexon/posts?" + qs({ kind: S.postKind, q: S.postQ, limit: 200 }), { ttl: 0 });
-    else if (what === "dyeable") S.dye = await hub("/api/nexon/dyeable", { ttl: 0 });
-  } catch (e) { S.err = /404/.test(e.message) ? "The hub does not have the Nexon routes yet: restart the hub. (" + e.message + ")" : e.message; }
-  clearInterval(tick); S.busy = ""; draw();
+    if (what === "changes") got = await hub("/api/nexon/changes?" + qs({ type: S.type, kind: S.kind, q: S.q, since: S.since, until: S.until, limit: 500 }), { ttl: 0 });
+    else if (what === "posts") got = await hub("/api/nexon/posts?" + qs({ kind: S.postKind, q: S.postQ, limit: 200 }), { ttl: 0 });
+    else if (what === "dyeable") got = await hub("/api/nexon/dyeable", { ttl: 0 });
+  } catch (e) { err = /404/.test(e.message) ? "The hub does not have the Nexon routes yet: restart the hub. (" + e.message + ")" : e.message; }
+  clearInterval(tick);
+  if (!seqs[what].current(mine)) return;
+  if (got) S[SLOT[what]] = got;
+  if (S.busy === what) { S.busy = ""; S.err = err; }
+  draw();
 }
 async function openPost(kind, id) {
+  const mine = seqs.post.next();
   S.busy = "post"; S.err = ""; draw();
-  try { S.post = { kind, id, ...(await hub(`/api/nexon/post/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, { ttl: 0 })) }; } catch (e) { S.err = e.message; }
-  S.busy = ""; draw();
+  let post = null, err = "";
+  try { post = { kind, id, ...(await hub(`/api/nexon/post/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`, { ttl: 0 })) }; } catch (e) { err = e.message; }
+  if (!seqs.post.current(mine)) return;
+  if (post) S.post = post;
+  if (S.busy === "post") { S.busy = ""; S.err = err; }
+  draw();
 }
+/** Leaves the open post; a post still on its way is dropped. */
+const closePost = () => { seqs.post.next(); S.post = null; if (S.busy === "post") S.busy = ""; };
 const ent = (r) => (r.entity_id && LINKS[r.entity_kind] ? html`<a href=${LINKS[r.entity_kind]} title=${`Open ${r.entity_kind} list in the wiki`}>${r.entity || r.entity_kind + " " + r.entity_id}</a>` : html`${r.entity || r.subject || ""}`);
 
 function changesView() {
   const c = S.changes, counts = c?.counts || {};
   const chip = (t) => html`<button type="button" class="nx-chip" data-type=${t} aria-pressed=${String(S.type === t)}>${t || "all"}${t ? html` <span class="muted small">${fmt(counts[t] || 0)}</span>` : html` <span class="muted small">${fmt(c?.total || 0)}</span>`}</button>`;
   const days = new Map();
-  for (const r of c?.rows || []) { const d = (r.date || "").slice(0, 10) || "undated"; if (S.until && d > S.until) continue; (days.get(d) || days.set(d, []).get(d)).push(r); }
+  for (const r of c?.rows || []) { const d = (r.date || "").slice(0, 10) || "undated"; (days.get(d) || days.set(d, []).get(d)).push(r); }
   return html`<form class="nx-bar" id="nx-filters" role="search" aria-label="Filter patch note changes">
     ${["", ...TYPES].map(chip)}
     <select id="nx-kind" aria-label="Kind of thing"><option value="">any kind</option>${KINDS.map((k) => html`<option value=${k} ?selected=${S.kind === k}>${k}</option>`)}</select>
     <input id="nx-q" type="search" placeholder="Search name or text" aria-label="Search changes" .value=${S.q}>
     <label class="small">from <input id="nx-since" type="date" .value=${S.since}></label><label class="small">to <input id="nx-until" type="date" .value=${S.until}></label>
     <button class="btn btn--sm" type="submit" ?disabled=${S.busy === "changes"}>${S.busy === "changes" ? "Loading…" : "Apply"}</button></form>
+    ${c && c.total > c.rows.length ? stateLine(`The newest ${fmt(c.rows.length)} of ${fmt(c.total)} matching changes are shown: narrow the dates or filters to see the rest.`) : ""}
     ${!c ? stateLine(S.busy ? "Loading changes…" : EMPTY) : !c.rows.length ? stateLine("No change matches these filters. " + (c.total ? "" : EMPTY)) :
       [...days].map(([d, rows]) => html`<h3 class="nx-day">${d} <span class="muted small">${rows.length} changes</span></h3>${rows.map((r) => html`<div class="nx-row">
         <span><span class=${"nx-t nx-t--" + r.type}>${r.type}</span></span>
@@ -67,9 +84,9 @@ function postsView() {
 function dyeView() {
   const d = S.dye, q = S.dyeQ.toLowerCase(), items = (d?.items || []).filter((i) => !q || i.name.toLowerCase().includes(q));
   return html`<div class="nx-bar"><input id="nx-dq" type="search" placeholder="Search dyeable items" aria-label="Search dyeable items" .value=${S.dyeQ}>
-    ${d ? html`<span class="muted small">${fmt(items.length)} shown of ${fmt(d.count ?? d.items.length)} · ${fmt(d.matched ?? 0)} matched to hub items${d.updated ? " · saved " + String(d.updated).slice(0, 10) : ""}${d.url ? "" : ""}</span>${d.url ? html` <a href=${d.url} target="_blank" rel="noopener noreferrer">Original post</a>` : ""}` : ""}</div>
+    ${d ? html`<span class="muted small">${fmt(items.length)} shown of ${fmt(d.count ?? d.items.length)} · ${fmt(d.matched ?? 0)} matched to hub items${d.updated ? " · saved " + String(d.updated).slice(0, 10) : ""}</span>${d.url ? html` <a href=${d.url} target="_blank" rel="noopener noreferrer">Original post</a>` : ""}` : ""}</div>
     ${!d ? stateLine(S.busy ? "Loading dyeable list…" : EMPTY) : !items.length ? stateLine(d.items?.length ? "No dyeable item matches your search." : EMPTY)
-    : html`<ul class="nx-list">${items.slice(0, 1000).map((i) => html`<li class="nx-row" ${sty("grid-template-columns:1fr")}>${i.item_id ? html`<span><a href="/hub/#items" title=${"Hub item " + i.item_id}>${i.name}</a><span class="nx-badge">in hub</span></span>` : html`<span>${i.name}</span>`}</li>`)}</ul>`}`;
+    : html`<ul class="nx-list">${items.slice(0, 1000).map((i) => html`<li class="nx-row" ${sty("grid-template-columns:1fr")}>${i.item_id ? html`<span><a href=${"/hub/item.html?id=" + i.item_id} title=${"Hub item " + i.item_id}>${i.name}</a><span class="nx-badge">in hub</span></span>` : html`<span>${i.name}</span>`}</li>`)}</ul>`}`;
 }
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "unknown");
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString([], { dateStyle: "medium" }) : "?");
@@ -99,15 +116,15 @@ function bind() {
   const root = $("#page");
   root.addEventListener("click", (e) => {
     const t = /** @type {any} */ (e.target);
-    const tab = t.closest("[data-tab]"); if (tab) { S.tab = tab.dataset.tab; S.post = null; draw(); if (!S[S.tab === "dyeable" ? "dye" : S.tab]) load(S.tab); return; }
+    const tab = t.closest("[data-tab]"); if (tab) { S.tab = tab.dataset.tab; closePost(); draw(); if (!S[S.tab === "dyeable" ? "dye" : S.tab]) load(S.tab); return; }
     const ch = t.closest("[data-type]"); if (ch) { S.type = ch.dataset.type; load("changes"); return; }
     const it = t.closest("[data-id]"); if (it) { openPost(it.dataset.kind, it.dataset.id); return; }
-    if (t.closest("#nx-back")) { S.post = null; draw(); }
+    if (t.closest("#nx-back")) { closePost(); draw(); }
   });
   root.addEventListener("submit", (e) => {
     e.preventDefault(); const f = /** @type {any} */ (e.target).id;
     if (f === "nx-filters") { S.kind = $("#nx-kind").value; S.q = $("#nx-q").value; S.since = $("#nx-since").value; S.until = $("#nx-until").value; load("changes"); }
-    else { S.postKind = $("#nx-pk").value; S.postQ = $("#nx-pq").value; S.post = null; load("posts"); }
+    else { S.postKind = $("#nx-pk").value; S.postQ = $("#nx-pq").value; closePost(); load("posts"); }
   });
   root.addEventListener("input", (e) => { if (/** @type {any} */ (e.target).id === "nx-dq") { S.dyeQ = /** @type {any} */ (e.target).value; draw(); $("#nx-dq").focus(); } });
 }

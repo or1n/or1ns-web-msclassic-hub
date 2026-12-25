@@ -1,13 +1,13 @@
 // Extract sprites and visual assets from MapleStory Classic game files (read-only) into
 // hub/data/sprites/ with a manifest in hub/data/game/sprites.json.
 // Usage: node extract-sprites.mjs [gameDataDir] [--only=ui,character,items,mobs,npcs,skills,map]
-import { mkdirSync, writeFileSync, appendFileSync, existsSync, readdirSync, statSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync, readdirSync, statSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseImgBuffer } from './wz-reader.mjs';
 import { MsFile } from './ms-file.mjs';
 import { decodeCanvas, encodePng, buildStrip } from './image.mjs';
-import { GameFiles, walkCanvases, frames, resolveUol, safeName, hairColour, hairBase, faceColour, faceBase, skinColour } from './sprites-lib.mjs';
+import { GameFiles, walkCanvases, frames, resolveUol, safeName, hairColour, hairBase, faceColour, faceBase, skinColour, OWNED_DIRS, mergeManifest } from './sprites-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -96,7 +96,9 @@ function emitAnim(category, relDir, source, src, tree, node, path) {
 const relPath = parts => parts.map(safeName).join('/');
 const idOf = p => Number(p.replace(/[.]img$/, ''));
 log(`start, data dir ${DATA}, output ${OUT}`, true);
-if (!ONLY) rmSync(OUT, { recursive: true, force: true });
+// nothing is deleted unless the game files are really there
+if (!gf.dataFiles('UI').length) throw new Error(`no game data in ${DATA}`);
+if (!ONLY) for (const d of OWNED_DIRS) rmSync(join(OUT, d), { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 // ---------- 1. UI ----------
@@ -392,7 +394,11 @@ const head = {
   mapReport,
   problems,
 };
+// A --only run keeps the previous manifest's entries for the other phases.
+let previous = null;
+try { previous = JSON.parse(readFileSync(MANIFEST, 'utf8')); } catch { /* first run */ }
+const { entries: allEntries, ...top } = mergeManifest(previous, { ...head, entries }, ONLY);
 // Entries one per line keeps the file diffable and small.
-const json = JSON.stringify(head, null, 1).replace(/\n}$/, ',\n "entries": [\n' + entries.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n ]\n}');
+const json = JSON.stringify(top, null, 1).replace(/\n}$/, ',\n "entries": [\n' + allEntries.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n ]\n}');
 writeFileSync(MANIFEST, json);
 log(`done: ${entries.length} files, ${(totalBytes / 1048576).toFixed(1)} MB, problems ${problems.length}`, true);

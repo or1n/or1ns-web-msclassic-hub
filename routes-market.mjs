@@ -1,3 +1,4 @@
+import { withImmediateTx } from "./lib/sql.mjs";
 import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { freshPace, nextPace } from "./lib/pace.mjs";
 import { getState, recordPoll, validSource } from "./lib/source-state.mjs";
@@ -53,7 +54,7 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
       category: categoryFor({ siteCategory: ctx.category, siteSub: ctx.sub, name: x.name }),
       usual: x.usual ?? null, icon_source: x.icon ?? null, source: body.source, crate: x.crate ?? ctx.crate ?? null,
     })));
-    if (ctx.job && ctx.category === "Equip") { const setJob = db.prepare("UPDATE items SET job = ? WHERE id = ?"); for (const x of body.points) if (Number.isInteger(Number(x.id))) setJob.run(String(ctx.job), Number(x.id)); }
+    if (ctx.job && ctx.category === "Equip") { const setJob = db.prepare("UPDATE items SET job = ? WHERE id = ?"); withImmediateTx(db, () => { for (const x of body.points) if (Number.isInteger(Number(x.id))) setJob.run(String(ctx.job), Number(x.id)); }); }
     const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
     return send(req, res, 200, { ok: true, saved: n });
   }
@@ -129,9 +130,10 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (req.method === "GET") { const app = url.searchParams.get("app"); if (!app) return send(req, res, 400, { error: "app required" }); return send(req, res, 200, { app, state: readState(app) }); }
     if (req.method === "POST") {
       const b = await json(); if (!b?.app || typeof b.key !== "string") return send(req, res, 400, { error: "expected { app, key, value }" });
+      if (b.value != null && String(b.value).length > 5e6) return send(req, res, 413, { error: "value too large" });   // never cut: a cut value is broken JSON
       // one write at a time per app, so two keys saved at once cannot overwrite each other
       const f = file(b.app), prev = STATE_LOCKS.get(f) || Promise.resolve();
-      const next = prev.then(async () => { const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value).slice(0, 5e6); await writeVersioned(f, st, 1); });
+      const next = prev.then(async () => { const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value); await writeVersioned(f, st, 1); });
       STATE_LOCKS.set(f, next.catch(() => {})); await next;
       return send(req, res, 200, { ok: true });
     }

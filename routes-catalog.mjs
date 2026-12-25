@@ -2,8 +2,9 @@
 // Every app and the extension read it (GET /api/catalog or /data/catalog/items.json) and write to it through POST.
 // Merging rules: an entry is keyed by item id; a placeholder name ("Item 123", "MeowDB", "Cozy Market") never
 // replaces a real name; the newer scan time wins; facts are kept per item.
-import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
-import { join, dirname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { writeAtomic } from "../../../shared/node/files.mjs";
 
 const PLACEHOLDER = /^(item \d+|meowdb|cozy market.*|)$/i;
 
@@ -35,7 +36,17 @@ function mergeOne(old, inc) {
   };
 }
 
-export async function mergeCatalog(dataRoot, incoming) {
+// one change at a time per file: two posts at once must not both start from the same old list
+const queues = new Map();
+function inTurn(file, job) {
+  const next = (queues.get(file) ?? Promise.resolve()).then(job);
+  queues.set(file, next.catch(() => {}));
+  return next;
+}
+const catalogFile = (dataRoot) => join(dataRoot, "catalog", "items.json");
+
+export const mergeCatalog = (dataRoot, incoming) => inTurn(catalogFile(dataRoot), () => mergeNow(dataRoot, incoming));
+async function mergeNow(dataRoot, incoming) {
   const cur = await readCatalog(dataRoot);
   const byId = new Map(cur.items.map((x) => [Number(x.id), x]));
   for (const inc of incoming) {
@@ -44,21 +55,17 @@ export async function mergeCatalog(dataRoot, incoming) {
     byId.set(id, byId.has(id) ? mergeOne(byId.get(id), { ...inc, id }) : { id, name: inc.name || `Item ${id}`, category: inc.category || "Other", favorite: !!inc.favorite, source: inc.source || null, crate: inc.crate || null, usual: inc.usual ?? null, facts: inc.facts || null, last_scanned: inc.last_scanned || null, lowest: inc.lowest ?? null, listings: inc.listings ?? null });
   }
   const out = { format: "msclassic-catalog-v1", updated_at: new Date().toISOString(), items: [...byId.values()].sort((a, b) => a.id - b.id) };
-  const file = join(dataRoot, "catalog", "items.json");
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file + ".tmp", JSON.stringify(out, null, 1) + "\n", "utf8");
-  await rename(file + ".tmp", file);
+  await writeAtomic(catalogFile(dataRoot), JSON.stringify(out, null, 1) + "\n");
   return out;
 }
 
 /** Drops the catalogue entries whose item the hub does not have (removed as not in the game files, or merged into another). Returns how many went. */
-export async function pruneCatalog(dataRoot, keepIds) {
+export const pruneCatalog = (dataRoot, keepIds) => inTurn(catalogFile(dataRoot), () => pruneNow(dataRoot, keepIds));
+async function pruneNow(dataRoot, keepIds) {
   const cur = await readCatalog(dataRoot);
   const kept = cur.items.filter((x) => keepIds.has(Number(x.id)));
   const gone = cur.items.length - kept.length;
   if (!gone) return 0;
-  const file = join(dataRoot, "catalog", "items.json");
-  await writeFile(file + ".tmp", JSON.stringify({ format: "msclassic-catalog-v1", updated_at: new Date().toISOString(), items: kept }, null, 1) + "\n", "utf8");
-  await rename(file + ".tmp", file);
+  await writeAtomic(catalogFile(dataRoot), JSON.stringify({ format: "msclassic-catalog-v1", updated_at: new Date().toISOString(), items: kept }, null, 1) + "\n");
   return gone;
 }

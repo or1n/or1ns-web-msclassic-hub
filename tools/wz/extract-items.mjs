@@ -1,4 +1,5 @@
-// Extract item data from MapleStory Classic WZ files (read-only) into data/game/items.json.
+// Quick items-only extract from MapleStory Classic WZ files (read-only) into data/game/items-basic.json.
+// The hub reads items.json and summary.json from extract-all.mjs; this script must not overwrite them with its smaller format.
 // Usage: node extract-items.mjs [gameDataDir]
 import { mkdirSync, writeFileSync, appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -126,7 +127,7 @@ for (const [folder, kind] of BUNDLES) {
 
 items.sort((a, b) => a.id - b.id);
 mkdirSync(OUT, { recursive: true });
-writeFileSync(join(OUT, 'items.json'), JSON.stringify(items, null, 1));
+writeFileSync(join(OUT, 'items-basic.json'), JSON.stringify(items, null, 1));
 
 const counts = {};
 for (const it of items) counts[it.kind] = (counts[it.kind] || 0) + 1;
@@ -139,6 +140,6 @@ const summary = {
   filesRead, verification,
   sample: items.filter((_, i) => i % Math.max(1, Math.floor(items.length / 10)) === 0).slice(0, 10),
 };
-writeFileSync(join(OUT, 'summary.json'), JSON.stringify(summary, null, 1));
+writeFileSync(join(OUT, 'summary-basic.json'), JSON.stringify(summary, null, 1));
 log(`done: ${items.length} items ${JSON.stringify(counts)}`);
 for (const v of verification) log(`verify ${v.id}: expect ${v.expect}, found ${v.found}, gender ${v.gender}`);

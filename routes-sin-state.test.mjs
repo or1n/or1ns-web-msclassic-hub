@@ -190,3 +190,15 @@ test("the state call stays fast enough for a slider", async () => {
   console.log(`state call: ${per.toFixed(1)} ms each (handler only, no network)`);
   assert.ok(per < 100, `a state call took ${per} ms`);
 });
+
+test("heavy state wants (mobs, deltas, ways) do not stall the main thread", async () => {
+  await post("/api/sin/state", { ...base, kb });
+  const mobs = Array.from({ length: 8 }, (_, i) => ({ id: 100 + i, level: 60, defense: 40, avoid: 10, hp: 80_000 + i }));
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 10);
+  const r = await post("/api/sin/state", { ...base, want: { mobs } });
+  clearInterval(timer);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.mobs.length, mobs.length);
+  assert.ok(ticks >= 3, `the main thread was blocked (${ticks} timer ticks during the request)`);
+});

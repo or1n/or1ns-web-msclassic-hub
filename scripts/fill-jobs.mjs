@@ -5,6 +5,7 @@ import { applyPragmas } from "../lib/db.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { guardLiveDb } from "./live-db-guard.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = join(ROOT, "data", "reference", "meowdb");
@@ -13,6 +14,7 @@ const jobOf = new Map();
 for (const f of readdirSync(DIR).filter((x) => /^item-\d+\.json$/.test(x))) {
   try { const c = JSON.parse(readFileSync(join(DIR, f), "utf8")); const j = c.requirements?.job; if (c.name && j) jobOf.set(key(c.name), /common|all|any|beginner/i.test(j) ? "Any" : j.split(/[\s,/]+/)[0]); } catch { /* skip */ }
 }
+await guardLiveDb(join(ROOT, "data"));
 const db = applyPragmas(new Database(join(ROOT, "data", "msclassic.db")));
 const rows = db.prepare("SELECT id, name FROM items WHERE job IS NULL").all();
 const up = db.prepare("UPDATE items SET job = ? WHERE id = ?");

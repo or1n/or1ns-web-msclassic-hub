@@ -3,6 +3,8 @@ import { applyPragmas } from "../lib/db.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ingestMesoWatch } from "../lib/ingest-mesowatch.mjs";
+import { guardLiveDb } from "./live-db-guard.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "data");
+await guardLiveDb(ROOT);
 const db = applyPragmas(new Database(join(ROOT, "msclassic.db")));
 console.log(ingestMesoWatch(db, ROOT));
