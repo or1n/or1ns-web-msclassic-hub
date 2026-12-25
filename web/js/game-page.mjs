@@ -10,7 +10,7 @@ import { itemIcon } from "/shared/js/item-icon.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { mountPatchHistory } from "./patch-history.mjs";
-import { html, render, fresh, nothing } from "/shared/js/view.mjs";
+import { html, svg, render, fresh, nothing } from "/shared/js/view.mjs";
 import { drawProgress } from "/shared/js/lazy-section.mjs";
 import { cached } from "/shared/js/data-cache.mjs";
 
@@ -25,13 +25,16 @@ const JOBS = { 0: "Beginner", 100: "Warrior", 110: "Fighter", 120: "Page", 130: 
 /** Every table: its title, the hub route, the columns, and a line under the title. Skills stop at 2nd job: the client holds no more. */
 const PARTS = {
   monsters: { title: "Monsters", api: "mobs", sub: "Every monster in the client with its level, HP, MP and EXP. Drops are not in the client: see the item pages (player-gathered).", cols: [
+    { key: "icon", label: "", value: () => 0, cell: (r) => (r.icon ? icon(r) : "") },
     { key: "name", label: "Monster" }, { key: "level", label: "Level", num: true }, { key: "hp", label: "HP", num: true, cell: (r) => num(r.hp) }, { key: "mp", label: "MP", num: true, cell: (r) => num(r.mp) },
     { key: "exp", label: "EXP", num: true, cell: (r) => num(r.exp) }, { key: "boss", label: "Boss", cell: (r) => yes(r.boss) }, { key: "undead", label: "Undead", cell: (r) => yes(r.undead) }, { key: "maps", label: "Maps", num: true }] },
   npcs: { title: "NPCs", api: "npcs", sub: "Every NPC in the client and how many maps it stands on.", cols: [
+    { key: "icon", label: "", value: () => 0, cell: (r) => (r.icon ? icon(r) : "") },
     { key: "name", label: "NPC" }, { key: "func", label: "Role" }, { key: "maps", label: "Maps", num: true }, { key: "id", label: "Id", num: true }] },
   quests: { title: "Quests", api: "quests", sub: "Every quest in the client with its start and end NPC and the lowest level.", cols: [
     { key: "name", label: "Quest" }, { key: "parent", label: "Group" }, { key: "min_level", label: "Min level", num: true }, { key: "start_npc", label: "Start NPC" }, { key: "end_npc", label: "End NPC" }, { key: "id", label: "Id", num: true }] },
   "game-skills": { title: "Skills", api: "skills", sub: "Every skill the client has, by job, up to 2nd job.", cols: [
+    { key: "icon", label: "", value: () => 0, cell: (r) => (r.icon ? icon(r) : "") },
     { key: "name", label: "Skill" }, { key: "job", label: "Job", value: (r) => r.job, cell: (r) => JOBS[r.job] ?? r.job }, { key: "job_book", label: "Book" }, { key: "max_level", label: "Max level", num: true }, { key: "id", label: "Id", num: true }] },
   maps: { title: "Maps", api: "maps", sub: "Every map in the client with its street, region and how many monsters and NPCs it holds.", cols: [
     { key: "name", label: "Map" }, { key: "street", label: "Street" }, { key: "region", label: "Region" }, { key: "town", label: "Town", cell: (r) => yes(r.town) },
@@ -42,15 +45,46 @@ const PARTS = {
     { key: "price", label: "NPC price", num: true, cell: (r) => num(r.price) }] },
 };
 
+const secs = (ms) => (ms == null ? "" : (ms / 1000).toFixed(2) + " s");
+const reach = (r) => (!r ? "" : r.shape === "circle" ? `circle, ${r.radius} px` : r.lt && r.rb ? `${Math.abs(r.rb.x - r.lt.x)} x ${Math.abs(r.rb.y - r.lt.y)} px` : r.shape || "");
+/** A monster's attacks as the client times them. */
+function attackTable(list) {
+  if (!list?.length) return nothing;
+  return html`<h3>Attacks</h3><div class="table-wrap"><table class="sort-table"><thead><tr><th>#</th><th>Type</th><th class="num">Damage %</th><th class="num">MP</th><th class="num">Hits after</th><th class="num">Lasts</th><th class="num">Pause after</th><th>Reach</th></tr></thead>
+    <tbody>${list.map((a) => html`<tr><td>${a.index}</td><td>${a.magic ? "magic" : "physical"}${a.projectile ? ", projectile" : ""}${a.jump ? ", jump" : ""}</td><td class="num">${a.ratio ?? ""}</td><td class="num">${a.mpCost ?? ""}</td><td class="num">${secs(a.attackAfterMs)}</td><td class="num">${secs(a.durationMs)}</td><td class="num">${secs(a.afterDelayMs)}</td><td>${reach(a.range)}</td></tr>`)}</tbody></table></div>`;
+}
+/** The ground and platforms of a map, drawn from its footholds (game coordinates, y downward). */
+function mapPlan(lines) {
+  if (!lines?.length) return nothing;
+  const xs = lines.flatMap((l) => [l.x1, l.x2]), ys = lines.flatMap((l) => [l.y1, l.y2]);
+  const x = Math.min(...xs) - 40, y = Math.min(...ys) - 40, w = Math.max(...xs) - x + 40, h = Math.max(...ys) - y + 40;
+  return html`<h3>Ground and platforms</h3><svg viewBox=${`${x} ${y} ${w} ${h}`} width="100%" height="320" role="img" aria-label="Plan of the map's ground and platforms">
+    ${lines.map((l) => svg`<line x1=${l.x1} y1=${l.y1} x2=${l.x2} y2=${l.y2} stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"></line>`)}</svg>`;
+}
+
+const itemLink = (id, label) => (id ? html`<a href=${"/wiki/item.html?id=" + id}>${label}</a>` : label);
+/** One entry of a list: its name (a link when the hub has the item), how many, and where a portal leads. */
+const entry = (x) => {
+  const label = x.name ?? x.item ?? x.to_name ?? x.id ?? JSON.stringify(x);
+  const to = x.to_name && x.to_name !== label ? ` → ${x.to_name}` : "";
+  return html`${itemLink(x.hub_id, label)}${x.count ? ` × ${x.count}` : ""}${to}${x.role ? ` (${x.role})` : ""}`;
+};
+/** What players saw a monster drop: the client itself has no drop tables. */
+function dropTable(drops) {
+  if (!drops?.items?.length) return nothing;
+  return html`<h3>Drops</h3><p class="small muted">${drops.note}</p><div class="table-wrap"><table class="sort-table"><thead><tr><th>Item</th><th>Seen in Classic</th></tr></thead>
+    <tbody>${drops.items.map((x) => html`<tr><td>${itemLink(x.hub_id, x.item)}</td><td>${x.seen_in_classic ? "yes" : x.note || "not yet"}</td></tr>`)}</tbody></table></div>`;
+}
+
 /** One record as a list: plain values as text, lists of { id, name } as short lists, objects as key: value. */
 function detailView(d) {
   const val = (v) => {
     if (v == null || v === "") return "—";
-    if (Array.isArray(v)) return v.length ? html`<ul class="small">${v.slice(0, 80).map((x) => html`<li>${x && typeof x === "object" ? (x.name ?? x.id ?? JSON.stringify(x)) + (x.name && x.id != null ? ` (${x.id})` : "") : String(x)}</li>`)}</ul>${v.length > 80 ? html`<p class="small muted">and ${v.length - 80} more</p>` : nothing}` : "—";
-    if (typeof v === "object") return Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : x}`).join(", ");
+    if (Array.isArray(v)) return v.length ? html`<ul class="small">${v.slice(0, 80).map((x) => html`<li>${x && typeof x === "object" ? entry(x) : String(x)}</li>`)}</ul>${v.length > 80 ? html`<p class="small muted">and ${v.length - 80} more</p>` : nothing}` : "—";
+    if (typeof v === "object") return Object.keys(v).length ? Object.entries(v).map(([k, x]) => html`<div><small class="muted">${k.replace(/_/g, " ")}</small> ${val(x)}</div>`) : "—";
     return typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
   };
-  return html`${d.icon ? itemIcon({ icon: d.icon, name: d.name }, { size: 32 }) : nothing}<div class="kpis">${Object.entries(d).filter(([k]) => k !== "icon").map(([k, v]) => html`<div class="kpi"><small>${k.replace(/_/g, " ")}</small><div>${val(v)}</div></div>`)}</div>`;
+  return html`${d.icon ? itemIcon({ icon: d.icon, name: d.name }, { size: 32 }) : nothing}<div class="kpis">${Object.entries(d).filter(([k]) => k !== "icon" && k !== "attacks" && k !== "footholds" && k !== "drops_player_gathered").map(([k, v]) => html`<div class="kpi"><small>${k.replace(/_/g, " ")}</small><div>${val(v)}</div></div>`)}</div>${dropTable(d.drops_player_gathered)}${attackTable(d.attacks)}${mapPlan(d.footholds)}`;
 }
 
 const PAGE = 300;   // rows per request: the table draws only what is in view, the rest is fetched while you scroll (C5, server paged)

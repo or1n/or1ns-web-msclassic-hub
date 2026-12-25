@@ -29,6 +29,14 @@ const KINDS = {
 const KIND_TABLES = ["game_items", ...Object.values(KINDS).map((k) => k.table)], KIND_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))], KIND_ORDERS = Object.values(KINDS).map((k) => k.order);
 const page = (url) => ({ limit: Math.max(1, Math.min(Math.trunc(Number(url.searchParams.get("limit"))) || 200, 5000)), offset: Math.max(0, Math.trunc(Number(url.searchParams.get("offset"))) || 0) });
 
+// the extracted picture of a skill, monster or NPC (tools/wz writes data/sprites/<kind>/<id>/icon.png); skill folders are zero padded
+const SPRITE_PAD = { mobs: 0, npcs: 0, skills: 7 };
+const withSprite = (DATA, kind, dto) => {
+  if (!(kind in SPRITE_PAD)) return dto;
+  const rel = `sprites/${kind}/${String(dto.id).padStart(SPRITE_PAD[kind], "0")}/icon.png`;
+  return existsSync(join(DATA, rel)) ? { ...dto, icon: "/data/" + rel } : dto;
+};
+
 // names for ids, so a detail page can link without a second call
 const namesOf = (db, table, key, ids) => {
   const list = [...new Set(ids.filter((x) => Number.isFinite(Number(x))).map(Number))];
@@ -136,13 +144,13 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
     const k = KINDS[m[1]];
     if (m[2]) {
       const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} WHERE ${ident(k.key, KIND_KEYS)} = ?`).get(Number(m[2]));
-      return r ? send(req, res, 200, detailExtras(db, m[1], k.detail(r))) : send(req, res, 404, { error: "not found" });
+      return r ? send(req, res, 200, detailExtras(db, m[1], withSprite(DATA, m[1], k.detail(r)))) : send(req, res, 404, { error: "not found" });
     }
     const q = (url.searchParams.get("q") || "").trim(), { limit, offset } = page(url);
     const where = q ? [`name LIKE ? OR CAST(${ident(k.key, KIND_KEYS)} AS TEXT) = ?`] : [], args = q ? [`%${q}%`, q] : [];
     const total = db.prepare(`SELECT COUNT(*) AS n FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)}`).get(...args).n;
     const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)} ORDER BY ${oneOf(k.order, KIND_ORDERS)} LIMIT ? OFFSET ?`).all(...args, limit, offset);
-    return send(req, res, 200, { total, items: rows.map(k.list) });
+    return send(req, res, 200, { total, items: rows.map((r) => withSprite(DATA, url.pathname.split("/").pop(), k.list(r))) });
   }
   return send(req, res, 404, { error: "not found" });
 }
