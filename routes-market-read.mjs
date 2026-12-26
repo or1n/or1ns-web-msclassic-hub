@@ -18,7 +18,7 @@ import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 import { readFile } from "node:fs/promises";
 import { latestPriceList, knownItemId, listJobs, itemStatsFor, itemStatsForRows } from "./lib/db.mjs";
 import { getPrefs } from "./lib/prefs-file.mjs";
-import { ownIconFor } from "./lib/own-icons.mjs";
+import { ownIconFor, iconsByName } from "./lib/own-icons.mjs";
 import { infEntry, infBest, calEntry, PREF_KEYS } from "./routes-market-lib.mjs";
 
 import { compassMath } from "./formulas/math/compass.mjs";
@@ -150,9 +150,7 @@ export const marketGetRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/item-icons", summary: "Icon address per item name: { icons: { name: url } } (small: for pages that only need pictures).", handler: async (req, res, c) => {
     const { send, db } = c;
-      const icons = {};
-      for (const r of db.prepare("SELECT name, icon_url FROM items WHERE icon_url IS NOT NULL").all()) icons[r.name] = r.icon_url;
-      return send(req, res, 200, { icons });
+      return send(req, res, 200, { icons: iconsByName(db.prepare("SELECT name, icon_url, game_id FROM items WHERE icon_url IS NOT NULL OR game_id IS NOT NULL").all()) });
   } })
   .add({ method: "GET", path: "/api/history", summary: "The history of one item: market snapshots over time and the sales seen.", handler: async (req, res, c) => {
     const { send, db, url } = c;

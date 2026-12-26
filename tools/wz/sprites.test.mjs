@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { GameFiles, resolveUol, walkCanvases, frames, hairColour, hairBase, faceColour, faceBase, skinColour, safeName, OWNED_DIRS, mergeManifest } from './sprites-lib.mjs';
+import { GameFiles, resolveUol, walkCanvases, frames, hairColour, hairBase, faceColour, faceBase, skinColour, safeName, OWNED_DIRS, mergeManifest, linkedPictures } from './sprites-lib.mjs';
 import { decodeCanvas, buildStrip } from './image.mjs';
 
 test('colour rules from the id', () => {
@@ -79,4 +79,9 @@ test('a partial sprite run keeps the manifest entries of the phases it did not r
   assert.deepEqual([m.character, m.mobLinks, m.npcLinks, m.mapReport], [{ skins: [1] }, { 1: 2 }, { 3: 4 }, { m: 1 }]);
   assert.deepEqual(m.method.filesRead, ['new.wz', 'old.wz']);
   assert.equal(mergeManifest(prev, next, null), next);
+});
+
+test('a linked monster or NPC takes the picture at the end of its link chain', () => {
+  const has = (id) => id === 5;
+  assert.deepEqual(linkedPictures({ 1: 5, 2: 1, 3: 9, 4: 6, 6: 4, 5: 7 }, has), [[1, 5], [2, 5]]);
 });

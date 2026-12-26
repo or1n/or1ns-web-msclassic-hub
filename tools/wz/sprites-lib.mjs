@@ -118,6 +118,21 @@ export const faceColour = id => Math.floor(id / 100) % 10;
 export const faceBase = id => id - faceColour(id) * 100;
 export const skinColour = id => id % 1000;
 
+// Monsters and NPCs with info/link have no pixels of their own: the game draws the linked one. [id, idWithThePicture] for every
+// id without a picture whose link chain ends at one that has.
+export function linkedPictures(links, hasPicture) {
+  const out = [];
+  for (const id of Object.keys(links).map(Number)) {
+    if (hasPicture(id)) continue;
+    const seen = new Set([id]);
+    for (let to = Number(links[id]); to && !seen.has(to); to = Number(links[to])) {
+      if (hasPicture(to)) { out.push([id, to]); break; }
+      seen.add(to);
+    }
+  }
+  return out;
+}
+
 // Safe file-name part (Windows reserved names get a leading underscore).
 export function safeName(s) {
   const t = String(s).replace(/[^A-Za-z0-9_.-]/g, '_') || '_';

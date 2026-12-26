@@ -1,13 +1,13 @@
 // Extract sprites and visual assets from MapleStory Classic game files (read-only) into
 // hub/data/sprites/ with a manifest in hub/data/game/sprites.json.
 // Usage: node extract-sprites.mjs [gameDataDir] [--only=ui,character,items,mobs,npcs,skills,map]
-import { mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync, readdirSync, statSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, appendFileSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseImgBuffer } from './wz-reader.mjs';
 import { MsFile } from './ms-file.mjs';
 import { decodeCanvas, encodePng, buildStrip } from './image.mjs';
-import { GameFiles, walkCanvases, frames, resolveUol, safeName, hairColour, hairBase, faceColour, faceBase, skinColour, OWNED_DIRS, mergeManifest } from './sprites-lib.mjs';
+import { GameFiles, walkCanvases, frames, resolveUol, safeName, hairColour, hairBase, faceColour, faceBase, skinColour, OWNED_DIRS, mergeManifest, linkedPictures } from './sprites-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -333,6 +333,23 @@ if (run('skills')) {
   });
   log(`skills: icons ${counts['skill/icon'] || 0}, effect frames ${counts['skill/effect'] || 0}`, true);
   gf.dropCache();
+}
+
+// The linked picture is copied under the id that asks for it, so every page finds it at its own address.
+for (const [phase, dir, links] of [['mobs', 'mob', mobLinks], ['npcs', 'npc', npcLinks]]) {
+  if (!run(phase)) continue;
+  const icons = new Map(entries.filter(x => x.category === `${dir}/icon`).map(x => [x.file, x]));
+  const pairs = linkedPictures(links, id => icons.has(`${phase}/${id}/icon.png`));
+  for (const [id, from] of pairs) {
+    const file = `${phase}/${id}/icon.png`;
+    mkdirSync(dirname(join(OUT, file)), { recursive: true });
+    copyFileSync(join(OUT, `${phase}/${from}/icon.png`), join(OUT, file));
+    const e = { ...icons.get(`${phase}/${from}/icon.png`), file, linkedFrom: from };
+    entries.push(e);
+    counts[e.category] += 1;
+    bytesBy[e.category] += e.bytes;
+  }
+  log(`${phase}: ${pairs.length} pictures taken over through info/link`, true);
 }
 
 // ---------- 5. map sample ----------
