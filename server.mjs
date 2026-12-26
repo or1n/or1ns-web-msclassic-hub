@@ -222,8 +222,9 @@ if (bootJobDue(BOOT_FILE, "legacy-capture-import", { version: "final", gapMs: In
 const tidyItems = () => {
   try {
     const junk = db.prepare("SELECT COUNT(*) AS n FROM items").get();   // (cheap touch: the job only runs when the hub version changed)
-    const before = Number(junk.n); if (tidyNeeded(db)) console.log(`[cleanup] backup ${snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 })}`);   // a copy only when something will change
+    const before = Number(junk.n); if (tidyNeeded(db) || linkAltItems(db, relinkItem, { dry: true }).renamed) console.log(`[cleanup] backup ${snapshot(db, join(DATA, "backups", "pre-cleanup"), { keep: 3 })}`);   // a copy only when something will change
     const l = linkNamePairs(db), c = cleanupJunkItems(db), a = linkAltItems(db, relinkItem);
+    if (a.renamed) console.log(`[cleanup] ${a.renamed} "(Alt)" items now carry the game's name`);
     const gone = removeNonGameItems(db, (all) => { const dir = join(DATA, "archive"); mkdirSync(dir, { recursive: true }); const f = join(dir, `removed-non-game-items-${new Date().toISOString().slice(0, 10)}.json`); writeFileSync(f, JSON.stringify(all)); console.log(`[cleanup] archive of what is removed: ${f}`); });
     console.log(`[cleanup] not in the game files: ${gone.removed} items removed with ${gone.rows} rows`);
     const have = new Set(db.prepare("SELECT id FROM items").all().map((r) => Number(r.id)));

@@ -141,7 +141,7 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     // per item: the meowdb id and when its price history was last read; every item is queued, stale ones first (lib/crate-queue.mjs)
     const mid = db.prepare("SELECT id, meowdb_id FROM items WHERE LOWER(name) = LOWER(?) AND meowdb_id IS NOT NULL LIMIT 1");
     const readAt = meowdbReadAt(db), pageOf = (row) => ({ url: "https://meowdb.com/msclassic/item-db/" + row.meowdb_id, readAt: readAt(row.id) });
-    const scan = (c) => { const rows = [], missing = []; for (const it of c.items) { const row = mid.get(NAME_ALIAS[it.name] || it.name); if (row) rows.push(pageOf(row)); else missing.push(it.name); } return { ...byAge(rows), missing }; };
+    const scan = (c) => { const rows = [], missing = []; for (const it of c.items) { const row = mid.get(it.name) || mid.get(NAME_ALIAS[it.name]); if (row) rows.push(pageOf(row)); else missing.push(it.name); } return { ...byAge(rows), missing }; };
     // after the crates: the rest of the market (scrolls, stars, every kind of equip), so a long price history exists for more than fashion
     const q = (list) => list.map((w) => "'" + w + "'").join(",");
     const WEAPONS = ["Claw", "Dagger", "Bow", "Crossbow", "Polearm", "Spear", "Wand", "Staff", "One-Handed Sword", "One-Handed Axe", "One-Handed Blunt Weapon", "Two-Handed Sword", "Two-Handed Axe", "Two-Handed Blunt Weapon", "Knuckle", "Gun"];
