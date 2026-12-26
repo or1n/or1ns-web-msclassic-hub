@@ -15,9 +15,9 @@ function call(db, method, path, body) {
 }
 function mk() {
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, category TEXT, usual INTEGER, game_id INTEGER)");
+  db.exec("CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, category TEXT, usual INTEGER, game_id INTEGER, site_category TEXT)");
   for (const m of ALL_MIGRATIONS.filter((x) => x.name === "m23-nx-ledger-days")) db.exec(m.sql);
-  db.prepare("INSERT INTO items VALUES (1,'Pink Bean Hat','Cash',1000,111)").run();
+  db.prepare("INSERT INTO items VALUES (1,'Pink Bean Hat','Cash',1000,111,NULL)").run();
   return db;
 }
 
