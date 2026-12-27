@@ -113,7 +113,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
       scope: { top: top || null, sub: sub || null }, total: rows.length, fields,
       icon: part((r) => !!r.icon_url),
       price: (() => { const skip = rows.filter((r) => noPrice.has(String(r.name).toLowerCase())).length, p = part((r) => r.usual != null || noPrice.has(String(r.name).toLowerCase())); return { ...p, have: p.have - skip, total: p.total - skip, skip }; })(),
-      history: part((r) => r.has_history, (r) => r.meowdb_id),
+      history: part((r) => r.has_history),
       card: part((r) => r.has_card, (r) => r.meowdb_id),
     });
   }

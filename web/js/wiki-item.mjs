@@ -19,7 +19,7 @@ import { $, HUB, advice,drawTable, empty, get, icon, loadItems, pill, switchView
 export function gapBar(scope) {
   return html`<div class="scan-actions cluster" data-gaps data-scope=${JSON.stringify(scope)}>
       <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
-      <button class="btn btn--sm" type="button" data-gap="history" title="Price history from meowdb, through the extension">Get price history</button>
+      <button class="btn btn--sm" type="button" data-gap="history" title="Price history from cozy.markets, through the extension">Get price history</button>
       <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
       <span class="small muted" data-gap-msg role="status"></span></div>`;
 }
@@ -58,7 +58,7 @@ async function runGap(kind, say, GAPS) {
   let summary = "";
   {
     // one job with every missing item: the extension paces it and shows "n of N"; splitting it made only the first part run
-    const job = { price: ["items-scan", "ids"], history: ["history-scan", "meowdb_ids"], card: ["card-scan", "meowdb_ids"] }[kind];
+    const job = { price: ["items-scan", "ids"], history: ["cozy-history", "ids"], card: ["card-scan", "meowdb_ids"] }[kind];
     const r = await getNewData({ kind: job[0], params: { [job[1]]: g.ids } }, { onProgress: (t) => say(t) });
     const res = r?.result || r || {};
     const failed = failedCount(res);

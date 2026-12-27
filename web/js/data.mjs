@@ -79,7 +79,7 @@ async function main() {
       // one job with every id: a second tab opened without a click is popup-blocked, so the ids are never split
       const run = (kind, list, key) => getNewData({ kind, params: { [key]: list } }, { timeoutMs: JOB_WAIT_MS, onProgress: (t) => say(`${t} (${list.length} asked)`) });
       if (["has_card", "has_level", "has_job", "has_type", "has_game_id"].includes(field)) { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, "meowdb_ids"); await hubPost("/api/fix-categories", {}); }
-      else if (field === "history") { if (!g.meowdb_ids.length) { say("no meowdb page known for these items yet."); return; } await run("history-scan", g.meowdb_ids, "meowdb_ids"); }
+      else if (field === "history") await run("cozy-history", g.ids, "ids");
       else if (field === "listings" || field === "cozy_price" || field === "sales") await run("items-scan", g.ids, "ids");
       else if (field === "meso_price") { if (!g.game_ids.length) { say("no game id known for these items yet: get their meowdb cards first."); return; } await run("mesowatch-scan", g.game_ids, "game_ids"); }
       else if (field === "meowdb_page") { say("the meowdb page of an item is found from the meowdb item list: open meowdb.com/msclassic/item-db/all with the extension."); return; }
