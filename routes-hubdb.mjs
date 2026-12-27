@@ -1,5 +1,5 @@
 import { credited } from "./lib/meso-source.mjs";
-import { fillOne } from "./lib/game-pictures.mjs";
+import { fillOne, gameNpcPrice } from "./lib/game-pictures.mjs";
 import { memo } from "./lib/memo.mjs";
 import { marketOf } from "./lib/meowdb-market.mjs";
 import { mesowatchOf } from "./lib/mesowatch-market.mjs";
@@ -67,7 +67,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const key = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, stats.get(key(r.name)) || {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, { npc_price: gameNpcPrice(db, r) ?? undefined, ...stats.get(key(r.name)) }), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
     }).value.slice();   // a copy: the sort below must not reorder the shared list
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
@@ -104,7 +104,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const npc = new Set(db.prepare("SELECT DISTINCT name_key FROM item_stats WHERE stat IN ('npc_price','npc_sell_back_per_unit') AND value IS NOT NULL").all().map((s) => s.name_key));
     const nk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const hasLevel = (r) => r.top === "Equip" || /^(Throwing Star|Arrow|Bullet)$/.test(r.sub || "");
-    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null], npc: [(r) => npc.has(nk(r.name))], listings: [(r) => r.listings != null], card: [(r) => r.has_card], history: [(r) => r.has_history] };
+    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null], npc: [(r) => npc.has(nk(r.name)) || gameNpcPrice(db, r) != null], listings: [(r) => r.listings != null], card: [(r) => r.has_card], history: [(r) => r.has_history] };
     const noPrice = new Set((Array.isArray(body.no_price) ? body.no_price : []).map((n) => String(n).toLowerCase()));
     FIELDS.price[1] = (r) => !noPrice.has(String(r.name).toLowerCase());
     const fields = Object.fromEntries(Object.entries(FIELDS).map(([k, [has, applies = () => true]]) => { const app = rows.filter(applies); return [k, { have: app.filter(has).length, total: app.length }]; }));
