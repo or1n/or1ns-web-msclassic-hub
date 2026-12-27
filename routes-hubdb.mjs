@@ -10,7 +10,10 @@ import { paged } from "../../../shared/node/paging.mjs";
 import { isHost, clientAddress } from "../../../shared/node/guard.mjs";
 
 /** Fields /api/hub/items may return (declared once; ?fields= narrows to a subset). */
-export const HUB_ITEM_FIELDS = ["id", "name", "top", "group", "sub", "level", "job", "game_id", "meowdb_id", "icon_url", "usual", "lowest", "listings", "last_scanned", "npc_price", "nx_price", "has_card", "has_history"];
+export const HUB_ITEM_FIELDS = ["id", "name", "top", "group", "sub", "level", "job", "game_id", "meowdb_id", "icon_url", "usual", "lowest", "listings", "last_scanned", "npc_price", "nx_price", "has_card", "has_history", "untraded"];
+/** Items whose latest market read shows nothing listed and nothing ever sold: they have no market price to get (they are still read again on request). */
+const untradedIds = (db) => new Set(db.prepare("SELECT item_id, listed, sold, MAX(captured_at) FROM market_snapshots GROUP BY item_id").all().filter((s) => s.listed === 0 && s.sold === 0).map((s) => s.item_id));
+const markUntraded = (ids) => (r) => ({ ...r, untraded: r.usual == null && !r.listings && ids.has(r.id) });
 // The central item database: one place that joins everything the hub knows about an item (the market item, its stats from every source,
 // its meowdb card, its listings, sales and history) and groups items the way the game does:
 //   Equip (clothing, weapons) · Use (potion, buff, scroll, throwing star ...) · Set-up · Etc · Cash (coupon, pet equip, store permit ...)
@@ -67,7 +70,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const key = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, { npc_price: gameNpcPrice(db, r) ?? undefined, ...stats.get(key(r.name)) }), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    return db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, { npc_price: gameNpcPrice(db, r) ?? undefined, ...stats.get(key(r.name)) }), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) })).map(markUntraded(untradedIds(db)));
     }).value.slice();   // a copy: the sort below must not reorder the shared list
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
@@ -79,6 +82,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     if (only === "icon") rows = rows.filter((r) => r.icon_url);
     if (only === "noicon") rows = rows.filter((r) => !r.icon_url);
     if (only === "noprice") rows = rows.filter((r) => r.usual == null);
+    if (only === "untraded") rows = rows.filter((r) => r.untraded);
     if (only === "card") rows = rows.filter((r) => r.has_card);
     rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
     const pg = paged(rows, url, { loopback: isHost(clientAddress(req)), declared: HUB_ITEM_FIELDS, defaultLimit: 100, maxLoopback: 5000, maxRemote: 100 });
@@ -96,7 +100,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) }));
+    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) })).map(markUntraded(untradedIds(db)));
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
     if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));
@@ -104,7 +108,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const npc = new Set(db.prepare("SELECT DISTINCT name_key FROM item_stats WHERE stat IN ('npc_price','npc_sell_back_per_unit') AND value IS NOT NULL").all().map((s) => s.name_key));
     const nk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const hasLevel = (r) => r.top === "Equip" || /^(Throwing Star|Arrow|Bullet)$/.test(r.sub || "");
-    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null], npc: [(r) => npc.has(nk(r.name)) || gameNpcPrice(db, r) != null], listings: [(r) => r.listings != null], card: [(r) => r.has_card], history: [(r) => r.has_history] };
+    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null || r.untraded], npc: [(r) => npc.has(nk(r.name)) || gameNpcPrice(db, r) != null], listings: [(r) => r.listings != null], card: [(r) => r.has_card], history: [(r) => r.has_history] };
     const noPrice = new Set((Array.isArray(body.no_price) ? body.no_price : []).map((n) => String(n).toLowerCase()));
     FIELDS.price[1] = (r) => !noPrice.has(String(r.name).toLowerCase());
     const fields = Object.fromEntries(Object.entries(FIELDS).map(([k, [has, applies = () => true]]) => { const app = rows.filter(applies); return [k, { have: app.filter(has).length, total: app.length }]; }));
@@ -112,7 +116,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     return send(req, res, 200, {
       scope: { top: top || null, sub: sub || null }, total: rows.length, fields,
       icon: part((r) => !!r.icon_url),
-      price: (() => { const skip = rows.filter((r) => noPrice.has(String(r.name).toLowerCase())).length, p = part((r) => r.usual != null || noPrice.has(String(r.name).toLowerCase())); return { ...p, have: p.have - skip, total: p.total - skip, skip }; })(),
+      price: (() => { const skip = rows.filter((r) => noPrice.has(String(r.name).toLowerCase())).length, p = part((r) => r.usual != null || r.untraded || noPrice.has(String(r.name).toLowerCase())); return { ...p, untraded: rows.filter((r) => r.untraded).length, have: p.have - skip, total: p.total - skip, skip }; })(),
       history: part((r) => r.has_history),
       card: part((r) => r.has_card, (r) => r.meowdb_id),
     });

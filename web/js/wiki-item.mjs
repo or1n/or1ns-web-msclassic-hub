@@ -47,7 +47,7 @@ export async function fillGapButtons(root = null, force = false) {
       const g = /** @type {any} */ (bar)._gaps[/** @type {any} */ (b).dataset.gap]; if (!g) return;
       const pct = g.total ? Math.round((100 * g.have) / g.total) : 100;
       b.textContent = `${label[/** @type {any} */ (b).dataset.gap]} · ${fmt(g.have)} of ${fmt(g.total)} (${pct}%)`;
-      /** @type {any} */ (b).title = `${fmt(g.have)} of ${fmt(g.total)} items have it${g.ids.length ? `; ${fmt(g.ids.length)} to fetch` : ""}${g.skip ? `; ${fmt(g.skip)} cannot have it (not sold or no source)` : ""}`;
+      /** @type {any} */ (b).title = `${fmt(g.have)} of ${fmt(g.total)} items have it${g.ids.length ? `; ${fmt(g.ids.length)} to fetch` : ""}${g.untraded ? `; ${fmt(g.untraded)} of those have no market price (nothing listed or sold)` : ""}${g.skip ? `; ${fmt(g.skip)} cannot have it (not sold or no source)` : ""}`;
       /** @type {any} */ (b).disabled = !g.ids.length;
       if (g.no_id) /** @type {any} */ (b).title += ` · ${g.no_id} of the missing items have no meowdb id yet`;
     });

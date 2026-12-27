@@ -80,11 +80,11 @@ async function drawBackup(host) {
 export async function renderHealth({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-health");
   // the five counts and the category tree are independent: one round of parallel reads, not six in a row
-  const got = await readSteps([...["", "priced", "icon", "noicon", "card"].map((o) => ({ label: "count " + (o || "all"), run: () => get("/api/hub/items?limit=1&only=" + o) })), { label: "category tree", run: () => get("/api/hub/tree") }], progress);
-  const [n, priced, icons, noicons, cards] = got.slice(0, 5).map((x) => x.total);
-  const tree = got[5];
+  const got = await readSteps([...["", "priced", "icon", "noicon", "card", "untraded"].map((o) => ({ label: "count " + (o || "all"), run: () => get("/api/hub/items?limit=1&only=" + o) })), { label: "category tree", run: () => get("/api/hub/tree") }], progress);
+  const [n, priced, icons, noicons, cards, untraded] = got.slice(0, 6).map((x) => x.total);
+  const tree = got[6];
   const rows = tree.tops.map((t) => ({ name: t.name, count: t.count }));
-  fresh(tile("Data health", html`<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => html`<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`)}</div>
+  fresh(tile("Data health", html`<div class="kpis kpis--block">${[[n, "items"], [priced, "with a price"], [untraded, "with no market price"], [icons, "with an icon"], [noicons, "without an icon"], [cards, "with a meowdb card"]].map(([v, l]) => html`<div class="kpi"><b>${fmt(v)}</b><small>${l}</small></div>`)}</div>
     <div class="cluster"><button class="btn btn--sm" id="h-ing" type="button" title="The extension reads the market price of every crafting ingredient on cozy.markets, so the Sin Builder can tell craft from buy">Get crafting ingredient prices</button><button class="btn btn--sm" id="h-ext" type="button" title="The Chrome extension opens the items without a price on cozy.markets and reads them">Get missing prices with the extension</button><span class="small muted" id="h-msg" role="status"></span></div>
     <h3 class="small">Per category</h3>${tableView({ columns: HEALTH_COLS, rows })}`, { sub: "What the Wiki holds and what is still missing, with a button to fix each part." }), host);
   drawBackup(host);

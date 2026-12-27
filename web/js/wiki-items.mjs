@@ -61,7 +61,7 @@ async function reload(redraw, append = false) {
 }
 const subLabel = () => (S.sub === NO_SUB ? "(not sorted yet)" : S.sub);
 const JOBS = [["", "All classes"], ["Warrior", "Warrior"], ["Mage", "Mage"], ["Bowman", "Bowman"], ["Thief", "Thief"], ["Any", "Any class (no requirement)"]];   // as the hub's item rows name them; Pirate is not out yet
-const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"], ["noicon", "Without an icon"], ["card", "With a meowdb card"]];
+const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"], ["noicon", "Without an icon"], ["card", "With a meowdb card"], ["untraded", "No market price (nothing listed or sold)"]];
 function renderItems() {
   const host = $("#view-items");
   const tree = S.tree.tops.map((t) => html`<button class=${`cat-top${S.top === t.name && !S.sub ? " is-on" : ""}`} data-top=${t.name} aria-expanded=${String(S.open.has(t.name))}><span class=${`cat-chev${S.open.has(t.name) ? " is-open" : ""}`} aria-hidden="true"></span>${t.name}<span class="cat-count">${fmt(t.count)}</span></button>${S.open.has(t.name) ? t.subs.map((s) => html`<button class=${`cat-sub${S.sub === (s.name ?? NO_SUB) && S.top === t.name ? " is-on" : ""}`} data-top=${t.name} data-sub=${s.name ?? NO_SUB}>${s.name || "(not sorted yet)"}<span class="cat-count">${fmt(s.count)}</span></button>`) : nothing}`);
@@ -108,7 +108,7 @@ const PARAMS = [
   ["icon", "Icon", (r) => !!r.icon_url, () => true],
   ["level", "Level", (r) => r.level != null, (r) => PARAM_RULES.level(r)],
   ["job", "Class", (r) => !!r.job, (r) => PARAM_RULES.job(r)],
-  ["price", "Usual price", (r) => r.usual != null, () => true],
+  ["price", "Usual price", (r) => r.usual != null || !!r.untraded, () => true],
   ["npc", "NPC price", (r) => r.npc_price != null, () => true],
   ["listings", "Listings", (r) => r.listings != null, () => true],
   ["card", "meowdb card", (r) => !!r.has_card, () => true],
@@ -119,7 +119,7 @@ const ITEM_COLS = [
   { key: "sub", label: "Type", cell: (r) => [r.group, r.sub].filter(Boolean).join(" · ") || "—" },
   { key: "level", label: "Lv", num: true, cell: (r) => r.level ?? "—" }, { key: "job", label: "Class", cell: (r) => r.job || "—" },
   { key: "game_id", label: "Game id", num: true, cell: (r) => r.game_id ?? "—" },
-  { key: "usual", label: "Usual price", num: true, cell: (r) => (r.usual != null ? meso(r.usual) : "—") },
+  { key: "usual", label: "Usual price", num: true, cell: (r) => (r.usual != null ? meso(r.usual) : r.untraded ? html`<span class="muted small" title="Nothing listed and nothing ever sold at the last read">no market price</span>` : "—") },
   { key: "npc_price", label: "NPC", num: true, cell: (r) => (r.npc_price != null ? meso(r.npc_price) : "—") },
   { key: "listings", label: "Listed", num: true, cell: (r) => r.listings ?? "—" },
   { key: "last_scanned", label: "Scanned", cell: (r) => (r.last_scanned ? ago(r.last_scanned) : "—") },
