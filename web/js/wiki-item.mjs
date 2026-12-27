@@ -158,7 +158,7 @@ async function itemExtras2(it) {
     const r = ci?.items.find((x) => x.cozy_id === it.id || k(x.name) === k(it.name)); if (!r) return nothing;
     const v = (x) => (x == null ? "—" : fmt(x));
     return html`<h3 class="small">Cash Shop insight</h3><dl class="kv"><dt>Worn</dt><dd>${v(r.worn)} all time · ${v(r.worn_7d)} in 7 days${r.worn_rank ? " · rank " + r.worn_rank : ""}</dd>
-      <dt>Sold ever</dt><dd>${v(r.sold_total)} (meso.watch ${v(r.sold_sources.meso_watch)}, cozy ${v(r.sold_sources.cozy)}) · listed ever ${v(r.listed_now)}</dd>
+      <dt>Sold ever</dt><dd>${v(r.sold_total)} (meso.watch ${v(r.sold_sources.meso_watch)}, cozy ${v(r.sold_sources.cozy)}) · listed ever ${v(r.listed_total)}</dd>
       <dt>Volume</dt><dd>${r.volume ? meso(r.volume) : "—"}</dd>
       ${r.nx_rate ? html`<dt>NX rate</dt><dd>${nxPer1k(r.nx_rate)} (${r.nx_deal || ""}; the market is ${nxPer1k(ci.nx_rate)})</dd>` : nothing}
       <dt>In 30 days</dt><dd>${r.predict_30d ? meso(r.predict_30d) + ` (${r.predict_pct > 0 ? "+" : ""}${r.predict_pct}%)` : "—"}</dd>

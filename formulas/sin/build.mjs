@@ -7,6 +7,7 @@
 //   stars:     { id: "icicle", sets: 3 },
 // }
 import { starDamage, DEFAULTS } from "./damage.mjs";
+import { MARKET_TAX } from "../../../../../shared/js/market-tax.mjs";
 
 export const SLOT_ORDER = ["claw", "gloves", "cape", "earring", "top", "bottom", "hat", "overall", "shoes", "pet"];
 export const TIERS = ["lesser", "intermediate", "greater", "chaos"];
@@ -15,10 +16,12 @@ export const DEX_FREE_SLOTS = new Set(["earring", "cape", "overall", "shoes"]);
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
 /** What selling a piece you own really brings: the market keeps a fee, and a sale pays only a share of the asked price (the app sets `share` from what the hub measured). */
-export const RESALE = { fee: 0.03, share: 1 };
+export const RESALE = { fee: MARKET_TAX, share: 1 };
 export const resaleOf = (price) => (price > 0 ? price * (1 - RESALE.fee) * RESALE.share : 0);
 export const itemById = (kb, id) => kb.items.find((i) => i.id === id) || null;
 export const scrollFor = (kb, slot, stat, tier) => kb.scrolls.find((s) => s.slot === slot && s.stat === stat && s.tier === tier) || null;
+/** What a set costs: the market's usual price when the hub has it (the same number the page shows), else the knowledge base price. */
+export const starCostOf = (s) => s.live_price ?? s.price_per_set;
 export const starSet = (kb, id) => kb.stars.find((s) => s.id === id) || null;
 
 /** Scrolls the slot's item can take: the item's slots minus the ones already used (null slots = unknown, no cap). */
@@ -46,6 +49,14 @@ export function scrollEffect(kb, slot, entry) {
     if (s.price == null) out.missingPrice = true; else out.cost += n * (s.price + (1 - s.success) * (s.destroyOnFail || 0) * (itemById(kb, entry?.item)?.price || 0));   // a failed chaos scroll can destroy the item: its price is at risk
   }
   return out;
+}
+
+/** What the scrolls still to be bought cost: on a piece you own, only the ones added to those already on it. */
+export function newScrollCost(kb, slot, e, fx = scrollEffect(kb, slot, e)) {
+  if (!e?.owned || !e.ownedScrolls) return fx.cost;
+  let had; try { had = JSON.parse(e.ownedScrolls) || {}; } catch { return fx.cost; }
+  const scrolls = Object.fromEntries(TIERS.map((t) => [t, Math.max(0, num(e.scrolls?.[t]) - num(had[t]))]));
+  return scrollEffect(kb, slot, { ...e, scrolls }).cost;
 }
 
 /** DEX needed from base ability points so the claw (50 DEX) and the level 50 clothes (40 DEX) can be worn. */
@@ -79,10 +90,11 @@ export function computeBuild(kb, state) {
     { const rd = Number(item.req?.dex); if (Number.isFinite(rd) && rd > 0) { if (slot === "claw") reqClaw = Math.max(reqClaw ?? 0, rd); else reqOther = Math.max(reqOther ?? 0, rd); } }
     // gear you already own (and scrolls already on it) is not paid for again
     const owned = !!e.owned, ownedScrolls = owned && e.ownedScrolls === JSON.stringify(e.scrolls || {});
+    const toBuy = newScrollCost(kb, slot, e, fx);
     if (!owned) { if (item.price == null) missing.push(`${item.name}: no price`); else itemCost += item.price; }
     if (fx.missingPrice && !ownedScrolls) missing.push(`${slot} scroll: no price`);
-    if (!ownedScrolls) scrollCost += fx.cost;
-    part.cost = (owned || item.price == null ? 0 : item.price) + (ownedScrolls ? 0 : fx.cost); part.owned = owned;
+    scrollCost += toBuy;
+    part.cost = (owned || item.price == null ? 0 : item.price) + toBuy; part.owned = owned;
     parts.push(part);
   }
   const star = starSet(kb, state.stars?.id);
@@ -91,7 +103,7 @@ export function computeBuild(kb, state) {
     starWatk = star.watk;
     watk += starWatk;
     const sets = num(state.stars.sets);
-    starCost = sets * star.price_per_set;
+    starCost = sets * starCostOf(star);
     starsTotal = star.per_set ? sets * star.per_set : null;
   }
   const autoBaseDex = baseDexNeeded({ gearDexFree: dexFree, gearDexReq: dexReq, clawReq: reqClaw ?? c.claw_dex_req ?? 50, clothesReq: reqOther ?? c.clothes_dex_req ?? 40 });
@@ -120,6 +132,12 @@ export const cloneState = (s) => ({ ...s, equips: Object.fromEntries(Object.entr
  * The best next buys: every swap of an item and every extra scroll, scored by the average damage it adds per million
  * meso it costs, limited to what the budget left can pay. Expected values only: a failed scroll burns its slot.
  */
+/** The stats a slot may still be scrolled with: once it has scrolls, only theirs (a build holds one scroll stat per slot). */
+const openStats = (kb, slot, e) => {
+  const all = kb.scroll_stats[slot] || [];
+  return TIERS.some((t) => num(e?.scrolls?.[t]) > 0) ? [e.scrollStat || all[0]] : all;
+};
+
 /** For one slot: the scrolls to fill remaining slots with: per stat the two tiers with the most expected stat for the meso (a sure +1 and a risky +5 are both worth a look). */
 function fillScrolls(kb, slot) {
   const out = [];
@@ -150,15 +168,13 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
       yield;
       const next = cloneState(state);
       next.equips = next.equips || {};
-      const keep = next.equips[slot]?.scrolls || {};
-      const cap = it.slots == null ? Infinity : it.slots;
-      const scrolls = {};
-      let left = cap;
-      for (const t of TIERS) { const n = Math.min(num(keep[t]), left); if (n) scrolls[t] = n; left -= n; }
-      next.equips[slot] = { item: it.id, scrolls, scrollStat: next.equips[slot]?.scrollStat };
+      const left = it.slots == null ? Infinity : it.slots;   // a new piece starts clean: scrolls stay on the one they were used on
+      next.equips[slot] = { item: it.id, scrolls: {} };
       // an overall replaces top and bottom (and the other way round): the pieces that go off are refunded in the net cost
-      let freed = state.equips?.[slot]?.owned ? resaleOf(cur?.price) : 0;   // only gear you own can be sold, and it sells for less than the asked price
-      const drop = (s2) => { const o = itemById(kb, next.equips[s2]?.item); if (o) { if (next.equips[s2]?.owned) freed += resaleOf(o.price); delete next.equips[s2]; } };
+      // gear you own is sold (after tax); a planned piece not bought yet is simply not paid, with its scrolls
+      const saved = (s2) => { const e2 = state.equips?.[s2], o = itemById(kb, e2?.item); return !o ? 0 : e2.owned ? resaleOf(o.price) : num(o.price) + scrollEffect(kb, s2, e2).cost; };
+      let freed = saved(slot);
+      const drop = (s2) => { if (itemById(kb, next.equips[s2]?.item)) { freed += saved(s2); delete next.equips[s2]; } };
       if (slot === "overall") { drop("top"); drop("bottom"); } else if (slot === "top" || slot === "bottom") drop("overall");
       const cost = it.price - freed;
       push(`${cur ? "Swap" : "Add"} ${kb.slot_labels[slot]}: ${it.name}`, cost, next, { slot, kind: "item", item: it.id });
@@ -179,7 +195,7 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
     if (!e) continue;
     const room = slotsLeft(kb, slot, e);
     if (room !== null && room <= 0) continue;
-    for (const stat of kb.scroll_stats[slot] || []) for (const tier of TIERS) {
+    for (const stat of openStats(kb, slot, e)) for (const tier of TIERS) {
       const s = scrollFor(kb, slot, stat, tier);
       if (!s || s.price == null) continue;
       yield;
@@ -196,7 +212,7 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
     if (!e) continue;
     const room = slotsLeft(kb, slot, e);
     if (room == null || room < 2 || room > 12) continue;
-    for (const { stat, sc } of fillScrolls(kb, slot)) {
+    for (const { stat, sc } of fillScrolls(kb, slot).filter((x) => openStats(kb, slot, e).includes(x.stat))) {
       yield;
       const next = cloneState(state);
       next.equips[slot].scrollStat = stat;
@@ -214,7 +230,7 @@ function* suggestGen(kb, state, { budgetLeft = Infinity, limit = 10, canWear = n
     const per = num(s.per_set), sets = per > 0 ? Math.ceil(want / per) : (num(state.stars?.sets) || s.sets_in_plan || 3);
     const next = cloneState(state);
     next.stars = { id: s.id, sets };
-    push(`Stars: ${s.name} × ${sets} sets`, s.price_per_set * sets - (curStar ? curStar.price_per_set * num(state.stars?.sets) : 0), next, { kind: "stars", star: s.id });
+    push(`Stars: ${s.name} × ${sets} sets`, starCostOf(s) * sets - (curStar ? starCostOf(curStar) * num(state.stars?.sets) : 0), next, { kind: "stars", star: s.id });
   }
   out.sort((a, b) => b.perMillion - a.perMillion);
   return { base, suggestions: out.slice(0, limit) };
@@ -225,7 +241,7 @@ export function suggestUpgrades(kb, state, opts) { const g = suggestGen(kb, stat
 export async function suggestUpgradesAsync(kb, state, opts, pace) { const g = suggestGen(kb, state, opts); for (;;) { const r = g.next(); if (r.done) return r.value; const w = pace?.(); if (w) await w; } }
 
 /** Price per star of a set, to compare sets of different sizes (null when the set size is not known). */
-export const pricePerStar = (s) => (s.per_set ? s.price_per_set / s.per_set : null);
+export const pricePerStar = (s) => (s.per_set ? starCostOf(s) / s.per_set : null);
 
 /** How many sets reach a target number of stars. */
 export function setsFor(target, perSet) {

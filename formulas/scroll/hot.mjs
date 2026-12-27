@@ -19,6 +19,12 @@ export const HOT_MODES = {
   all: { label: "All (1 hour)", minutes: 60, hint: "Everything that pays on average, best average profit first." },
 };
 
+/** Scroll prices for filling `units` slots: a big order walks up the ask book, so it costs more than the cheapest listing. */
+export function priceForSlots(scrolls, units, model) {
+  if (!model?.walkBook) return scrolls;
+  return scrolls.map((sc) => { if (!sc.book) return sc; const w = model.walkBook(sc.book, units || 7); return { ...sc, price: Math.max(sc.price, w.avg ?? sc.price), bookShort: w.short > 0 }; });
+}
+
 /**
  * sets: [{ item: {id,name,category,icon_url}, listings, maxSlots, base: {stat: value}, scrollsByStat: { stat: [usable scrolls] } }]
  * Returns the best `top` ways, best first, at most `perCombo` per item + stat. Every way carries its risk: stats, outs, tier, robust.
@@ -37,11 +43,10 @@ export function hotWays(sets, { fee = 0, sellQ = 0.25, low = 0.5, high = 3, capi
       const kept = cleanListings(w.rows, { stat, low, high }).kept;
       // sold against asked: for an item that is the same every time (a scroll) the measured share IS what a sale pays. For gear the states differ and
       // sales lean to the cheap ones, so the share is not applied to the average profit: it is a STRESS case ("if sales pay only this much of the asks").
-      const cal = set.cal || null, sellFactor = cal?.homogeneous ? cal.factor : 1, stressFactor = cal?.stress ?? cal?.factor ?? 1;
+      const cal = set.cal || null, sellFactor = Number.isFinite(set.sellFactor) ? set.sellFactor : cal?.homogeneous ? cal.factor : 1, stressFactor = cal?.stress ?? cal?.factor ?? 1;
       const mk = (rows, factor = sellFactor) => strictMarket(buildMarket(rows, { stat, maxSlots: set.maxSlots, sellQuantile: sellQ, fee, sellFactor: factor }), { npc: Number(set.base?.npc_price) || 0, scrolls });
       // a big order walks up the ask book: price the scrolls for a full set of slots, not for one
-      const units = set.maxSlots || 7;
-      const priced = model?.walkBook ? scrolls.map((sc) => { if (!sc.book) return sc; const w = model.walkBook(sc.book, units); return { ...sc, price: Math.max(sc.price, w.avg ?? sc.price), bookShort: w.short > 0 }; }) : scrolls;
+      const priced = priceForSlots(scrolls, set.maxSlots, model);
       const markets = { all: mk(kept), h6: mk(withinMinutes(kept, 360, now)), h24: mk(withinMinutes(kept, 1440, now)) };
       if (stressFactor !== sellFactor) markets.stress = mk(kept, stressFactor);
       const primary = mode === "steady" ? (markets.h24.cells.some((c) => c.n >= 3) ? markets.h24 : markets.all) : markets.all;

@@ -60,6 +60,7 @@ async function reload(redraw, append = false) {
   catch (e) { draw(errorBanner({ message: "Could not read the items", error: e, onRetry: () => reload(redraw, append) }), $("#items-error")); }
 }
 const subLabel = () => (S.sub === NO_SUB ? "(not sorted yet)" : S.sub);
+const JOBS = [["", "All classes"], ["Warrior", "Warrior"], ["Mage", "Mage"], ["Bowman", "Bowman"], ["Thief", "Thief"], ["Any", "Any class (no requirement)"]];   // as the hub's item rows name them; Pirate is not out yet
 const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"], ["noicon", "Without an icon"], ["card", "With a meowdb card"]];
 function renderItems() {
   const host = $("#view-items");
@@ -70,7 +71,7 @@ function renderItems() {
     <div class="detail">
       <div class="filters">
         <label class="field"><span class="field__label">Search</span><input id="f-q" type="search" placeholder="name…" .value=${live(S.q)}></label>
-        <label class="field"><span class="field__label">Class</span><select id="f-job"><option value="">Any</option><option ?selected=${S.job === "Thief"}>Thief</option><option ?selected=${S.job === "Any"}>Any</option></select></label>
+        <label class="field"><span class="field__label">Class</span><select id="f-job">${JOBS.map(([v, l]) => html`<option value=${v} ?selected=${S.job === v}>${l}</option>`)}</select></label>
         <label class="field"><span class="field__label">Level from</span><input id="f-lv1" type="number" min="0" max="250" .value=${live(S.lvmin)} placeholder="any"></label>
         <label class="field"><span class="field__label">to</span><input id="f-lv2" type="number" min="0" max="250" .value=${live(S.lvmax)} placeholder="any"></label>
         <label class="field"><span class="field__label">Show</span><select id="f-only">${ONLY.map(([v, l]) => html`<option value=${v} ?selected=${S.only === v}>${l}</option>`)}</select></label>

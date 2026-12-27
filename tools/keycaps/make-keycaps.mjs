@@ -131,15 +131,19 @@ function cutTile(f) {
     const si = ((f.y - M.t + y) * bg.w + (f.x - M.l + x)) * 4, di = (y * W + x) * 4;
     px.set([bg.rgba[si], bg.rgba[si + 1], bg.rgba[si + 2], 255], di);
   }
-  // the key's real silhouette: what the dark rim closes in. Everything outside it (the window colour, the corners the rim cuts off, and the next key's rim) is flooded from the
-  // edge of the tile across anything that is not rim and made transparent, so the outline added later follows the rounded rim and the shadow band, not the tile's box.
-  const isRim = (x, y) => { const i = (y * W + x) * 4; return Math.abs(px[i] - 88) + Math.abs(px[i + 1] - 94) + Math.abs(px[i + 2] - 109) <= 24; };
-  const out = new Uint8Array(W * Ht), stack = [];
-  const seed = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < Ht && !out[y * W + x] && !isRim(x, y)) { out[y * W + x] = 1; stack.push(x, y); } };
-  for (let x = 0; x < W; x++) { seed(x, 0); seed(x, Ht - 1); } for (let y = 0; y < Ht; y++) { seed(0, y); seed(W - 1, y); }
+  // the key's real silhouette: the game draws keys on the window colour (88, 94, 109), so the key is what hangs together with the face's middle
+  // without crossing that colour. The window grey round the stepped corners and the next key's edge become transparent; the picture is then cut
+  // to the key itself (dx, dy = how far the tile's top left moved).
+  const isWindow = (i) => Math.abs(px[i] - 88) + Math.abs(px[i + 1] - 94) + Math.abs(px[i + 2] - 109) <= 24;
+  const keep = new Uint8Array(W * Ht), stack = [];
+  const seed = (x, y) => { if (x >= 0 && y >= 0 && x < W && y < Ht && !keep[y * W + x] && !isWindow((y * W + x) * 4)) { keep[y * W + x] = 1; stack.push(x, y); } };
+  seed(W >> 1, M.t + (f.h >> 1));
   while (stack.length) { const y = stack.pop(), x = stack.pop(); seed(x - 1, y); seed(x + 1, y); seed(x, y - 1); seed(x, y + 1); }
-  for (let k = 0; k < W * Ht; k++) if (out[k]) px[k * 4 + 3] = 0;
-  return { W, H: Ht, px };
+  let x0 = W, y0 = Ht, x1 = 0, y1 = 0;
+  for (let y = 0; y < Ht; y++) for (let x = 0; x < W; x++) if (keep[y * W + x]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, cut = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep[(y + y0) * W + x + x0]) cut.set(px.subarray(((y + y0) * W + x + x0) * 4, ((y + y0) * W + x + x0) * 4 + 4), (y * w + x) * 4);
+  return { W: w, H: h, px: cut, dx: x0, dy: y0 };
 }
 function paste1x(t, L, colour, ox, oy) {                             // the label on the tile, layer by layer, at 1x
   const f = FILL[colour], over = (x, y, c, a) => { if (x < 0 || y < 0 || x >= t.W || y >= t.H || a <= 0) return; const i = (y * t.W + x) * 4; for (let k = 0; k < 3; k++) t.px[i + k] = Math.round(t.px[i + k] * (1 - a) + c[k] * a); t.px[i + 3] = 255; };
@@ -237,6 +241,7 @@ for (const [y, names] of ROWS) {
     // a label read from the screenshot sits exactly where the game puts it (in face coordinates); otherwise the game's label sprite, top left (or centred on a long key)
     let L = null, ox, oy;
     if (tr) { ox = M.l; oy = M.t; fromShot++; } else { L = scaleLabel(lab.L, 1); ox = M.l + (narrow ? PAD : Math.round((f.w - L.w) / 2)); oy = M.t + PAD; }
+    ox -= tile.dx; oy -= tile.dy;
     for (const colour of ["red", "blue"]) {
       const t = { W: tile.W, H: tile.H, px: new Uint8Array(tile.px) }; if (tr) pasteTraced(t, tr, colour, ox, oy); else paste1x(t, L, colour, ox, oy);
       const o = outline(t);

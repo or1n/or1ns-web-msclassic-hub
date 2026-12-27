@@ -1,6 +1,9 @@
 // Game-fact tables and the variant panel's maths, served by the hub (ROADMAP B9). The pages draw what these routes return;
 // they no longer import /formulas/npc.mjs, jobs.mjs or scroll/{engine,variants}.mjs.
 import { join } from "node:path";
+import { MARKET_TAX } from "../../../shared/js/market-tax.mjs";
+import { priceForSlots } from "./formulas/scroll/hot.mjs";
+import * as MODEL from "./formulas/market-model.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { json } from "./routes-data-lib.mjs";
 import { GRADE_NAMES, TOWNS, CRAFTS, DEFAULT_CITIZEN, shopDiscountPct, npcPricesFor } from "./formulas/npc.mjs";
@@ -24,12 +27,12 @@ export const citizenTables = () => ({
  * @param {any} e { stat, book, scrolls[], asks[], sold[], npcPrice, sellFactor, target, itemHasNoStat }
  */
 export function variantStat(e) {
-  const k = String(e.stat || ""), book = e.book, set = Array.isArray(e.scrolls) ? e.scrolls : [];
+  const k = String(e.stat || ""), book = e.book, set = priceForSlots(Array.isArray(e.scrolls) ? e.scrolls : [], book.slots, MODEL);
   const zero = (r) => (book.base === 0 && !Number.isFinite(r.stats?.[k]) && Number.isFinite(r.slots) ? { ...r, stats: { ...r.stats, [k]: 0 } } : r);
   const asks = (e.asks || []).map((r) => ({ price: r.price, slots: r.slots, stats: r.stats })).map(zero);
   const sold = (e.sold || []).map((o) => ({ price: o.price, slots: o.slots, stats: book.base === 0 && !Number.isFinite(o.stats?.[k]) ? { ...o.stats, [k]: 0 } : o.stats }));
   const kept = cleanListings(asks, { stat: k }).kept;
-  const asked = strictMarket(buildMarket(kept, { stat: k, maxSlots: book.slots, minListings: 3, sellFactor: num(e.sellFactor, 1) }), { npc: num(e.npcPrice), scrolls: set });
+  const asked = strictMarket(buildMarket(kept, { stat: k, maxSlots: book.slots, minListings: 3, fee: MARKET_TAX, sellFactor: num(e.sellFactor, 1) }), { npc: num(e.npcPrice), scrolls: set });
   const market = soldAwareMarket(asked, sold, { stat: k });
   const routes = (set.length ? variantRoutes({ book, scrolls: set, market }) : book.variants.map((v) => ({ ...v, buy: v.price }))).map(fixRoute);
   const scr = (book.scrolled || []).filter((v) => v.price > 0);

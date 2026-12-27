@@ -72,7 +72,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
     if (text)rows = rows.filter((r) => r.name.toLowerCase().includes(text));
-    if (job) rows = rows.filter((r) => r.job === job);
+    if (job) rows = rows.filter((r) => String(r.job ?? "").split("/").includes(job));   // "Warrior/Thief" is both
     if (minLv) rows = rows.filter((r) => r.level != null && r.level >= minLv);
     if (maxLv) rows = rows.filter((r) => r.level != null && r.level <= maxLv);
     if (only === "priced") rows = rows.filter((r) => r.usual != null);

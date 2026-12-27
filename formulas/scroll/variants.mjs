@@ -102,6 +102,6 @@ export function variantRoutes({ book, scrolls, market, destroy = 0, rows = book.
 export function soldAwareMarket(market, sold, { stat, minSold = 3 } = {}) {
   const by = new Map();
   for (const o of sold) { const st = normStats(o.stats), g = st[stat], s = o.slots ?? st.slots; if (!Number.isFinite(g) || !Number.isFinite(s) || !(o.price > 0)) continue; const k = `${s}|${g}`; (by.get(k) || by.set(k, []).get(k)).push(o.price); }
-  const soldAt = new Map([...by].filter(([, a]) => a.length >= minSold).map(([k, a]) => [k, { value: quantile(a, 0.5), n: a.length }]));
+  const soldAt = new Map([...by].filter(([, a]) => a.length >= minSold).map(([k, a]) => [k, { value: quantile(a, 0.5) * (1 - (market.fee || 0)), n: a.length }]));
   return { ...market, soldAt, price: (s, g) => { const x = soldAt.get(`${s}|${g}`); return x ? { value: x.value, conf: "sold", n: x.n } : market.price(s, g); } };
 }

@@ -230,6 +230,7 @@ export function merchRank({ listings, scrolls, market, stat = "watk", unit = 1, 
     const r = memo.get(k);
     if (!Number.isFinite(r.value)) continue;
     const flipValue = market.price(s, g).value;
+    if (l.price + (r.spend ?? 0) > capital) continue;                    // the cap is on everything you put in: the item and its scrolls
     const profit = r.value - l.price;
     if (profit < minProfit) continue;
     out.push({ price: l.price, s, g, value: r.value, profit, spend: r.spend ?? 0, invested: l.price + (r.spend ?? 0), roi: profit / (l.price + (r.spend ?? 0)), action: r.action, firstScroll: r.scroll?.label || null, firstTier: r.scroll?.tier || null, plan: r.plan, flipProfit: flipValue == null ? null : flipValue - l.price, gross: r.gross, listed_at: l.listed_at ?? null, conf: market.price(s, g).conf });

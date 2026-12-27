@@ -11,7 +11,7 @@
 // Damage is the same formula as computeBuild (checked in tests). Scroll results are random: the numbers are expected values, and `low` is the
 // damage you can count on (10th percentile, from the spread of the scrolls' results). Pure: no DOM, no network.
 import { starDamage, DEFAULTS } from "./damage.mjs";
-import { computeBuild, SLOT_ORDER, TIERS, itemById, scrollFor, scrollEffect, baseDexNeeded, cloneState, resaleOf } from "./build.mjs";
+import { computeBuild, SLOT_ORDER, TIERS, itemById, scrollFor, scrollEffect, newScrollCost, starCostOf, baseDexNeeded, cloneState, resaleOf } from "./build.mjs";
 
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
@@ -67,10 +67,10 @@ function slotCandidates(kb, state, slot, { canWear }) {
   // keep what you wear, exactly as it is (an owned piece is already paid for)
   if (cur) {
     const fx = scrollEffect(kb, slot, e), b = { ...(cur.base || {}), ...(e.override?.base || {}) };
-    const owned = !!e.owned, ownedScrolls = owned && e.ownedScrolls === JSON.stringify(e.scrolls || {});
+    const owned = !!e.owned;
     const gain = fx.stat ? { [fx.stat]: fx.gain } : {};
     const varW = 0;
-    out.push({ keep: true, cost: (owned ? 0 : cur.price ?? 0) + (ownedScrolls ? 0 : fx.cost), vec: vector(slot, b, gain), varStat: { [fx.stat || "watk"]: varW }, pick: { slot, keep: true, item: cur.id, name: cur.name, scrolls: { ...(e.scrolls || {}) }, scrollStat: e.scrollStat || fx.stat } });
+    out.push({ keep: true, cost: (owned ? 0 : cur.price ?? 0) + newScrollCost(kb, slot, e, fx), vec: vector(slot, b, gain), varStat: { [fx.stat || "watk"]: varW }, pick: { slot, keep: true, item: cur.id, name: cur.name, scrolls: { ...(e.scrolls || {}) }, scrollStat: e.scrollStat || fx.stat } });
   }
   out.push({ none: true, cost: -credit, vec: ZERO(), varStat: {}, pick: { slot, none: true } });
   const types = scrollTypes(kb, slot);
@@ -162,16 +162,17 @@ export function optimizeBuild(kb, state, { budget = Infinity, canWear = null, be
   /** @type {Array<{ none?: boolean, keep?: boolean, cost: number, vec: any, varStat: any, pick: any }>} */
   const starCands = [{ none: true, cost: 0, vec: ZERO(), varStat: {}, pick: { slot: "stars", none: true } }];
   for (const s of kb.stars) {
-    if (s.watk == null || s.price_per_set == null) continue;
+    if (s.watk == null || starCostOf(s) == null) continue;
     // the sets needed to reach the star target (about 2000): cheapest total for that many stars, not a fixed 3 sets for every type
     const target = num(state.starsTarget) || 2000;
     const n = s.per_set > 0 ? Math.ceil(target / s.per_set) : (num(cur?.sets) || s.sets_in_plan || 3);
-    starCands.push({ keep: cur?.id === s.id, cost: s.price_per_set * n, vec: { ...ZERO(), watk: s.watk }, varStat: {}, pick: { slot: "stars", star: s.id, name: s.name, sets: n } });
+    starCands.push({ keep: cur?.id === s.id, cost: starCostOf(s) * n, vec: { ...ZERO(), watk: s.watk }, varStat: {}, pick: { slot: "stars", star: s.id, name: s.name, sets: n } });
   }
   const worn = SLOT_ORDER.filter((s) => kb.items.some((i) => i.slot === s) || state.equips?.[s]);
   const noOverall = worn.filter((s) => s !== "overall"), overallOnly = worn.filter((s) => s !== "top" && s !== "bottom");
   const finals = [];
-  for (const slots of [noOverall, overallOnly]) finals.push(...search(kb, state, slots, { budget: cap, canWear, beam, buckets, model, starCands }));
+  // a second search up to 4x the budget, so the frontier also answers bigger budgets (the first keeps its fine cost steps)
+  for (const top of Number.isFinite(budget) ? [cap, cap * 4] : [cap]) for (const slots of [noOverall, overallOnly]) finals.push(...search(kb, state, slots, { budget: top, canWear, beam, buckets, model, starCands }));
   // frontier: more damage for more mesos
   const withAvg = finals.map((s) => {
     const avg = model.avg(s.t);

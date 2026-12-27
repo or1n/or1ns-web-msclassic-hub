@@ -28,13 +28,13 @@ export function tradeRow({ price, s, g, scrolls, market, destroy = 0, sellQ = 0.
  * Price gaps: listings priced well under what the same state (slots left, stat) normally lists for. gap = median - price.
  * Needs minListings in the state, so one stray listing never sets the reference. Sorted by the gap in mesos.
  */
-export function priceGaps(listings, { stat = "watk", maxSlots = 7, minListings = 3, minGapPct = 0.15, limit = 50 } = {}) {
+export function priceGaps(listings, { stat = "watk", maxSlots = 7, minListings = 3, minGapPct = 0.15, limit = 50, from = listings } = {}) {
   const cells = new Map();
   const sOf = (l) => l.slots ?? l.stats?.slots;
   for (const l of listings) { const g = l.stats?.[stat], s = sOf(l); if (!Number.isFinite(g) || !Number.isFinite(s) || !(l.price > 0)) continue; const k = s + "|" + g; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(l.price); }
   const clean = listings.filter((l) => sOf(l) === maxSlots);
   const out = [];
-  for (const l of listings) {
+  for (const l of from) {
     const g = l.stats?.[stat], s = sOf(l), p = cells.get(s + "|" + g);
     if (!p || p.length < minListings) continue;
     const median = quantile(p, 0.5), gap = median - l.price;

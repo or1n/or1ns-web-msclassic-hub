@@ -5,6 +5,7 @@ import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { s } from "../../../shared/node/schema.mjs";
 import { LIMITS } from "./lib/scroll-calc.mjs";
 import { loadListings, baseStats, sellFactorFor, scannedEquips, SLOT_OF } from "./lib/scroll-data.mjs";
+import { MARKET_TAX } from "../../../shared/js/market-tax.mjs";
 import { calEntry } from "./routes-market-lib.mjs";
 
 const WORKER = new URL("./lib/scroll-calc-worker.mjs", import.meta.url);
@@ -66,7 +67,7 @@ const ITEM_BODY = (needState, needPrice) => (v) => {
 
 const toSt = (o, db, item) => {
   const cal = calEntry(db).value;
-  return { stat: o.stat, maxSlots: o.maxSlots, sellQ: o.sellQ, fee: o.fee, low: o.low, high: o.high, destroy: o.destroy, riskTol: o.riskTol, capital: o.capital, ageMinutes: o.ageMinutes, base: o.base, target: o.target ?? null,
+  return { stat: o.stat, maxSlots: o.maxSlots, sellQ: o.sellQ, fee: MARKET_TAX * 100, low: o.low, high: o.high, destroy: o.destroy, riskTol: o.riskTol, capital: o.capital, ageMinutes: o.ageMinutes, base: o.base, target: o.target ?? null,
     npc: 0, sellFactor: sellFactorFor(cal, item?.id, item?.site_sub || item?.category, o.sellBasis) };
 };
 
@@ -97,19 +98,20 @@ const HOT_BODY = (v) => {
       if (!v || typeof v !== "object") return { ok: false, error: "body must be an object" };
       const o = v.options ?? {};
       const opt = {};
-      for (const [k, rule] of Object.entries({ fee: num(0, 50), sellQ: num(0, 100), low: num(0, 100), high: num(100, 2000), capital: num(0, 1e13), minP: num(1, 100), minRoi: num(1, 1000), reactionMin: num(0, 240) })) { const r = /** @type {any} */ (rule)(o[k] ?? (k === "capital" ? 0 : k === "reactionMin" ? 30 : k === "minP" ? 70 : k === "minRoi" ? 25 : undefined), k); if (!r.ok) return r; opt[k] = r.value; }
+      for (const [k, rule] of Object.entries({ fee: num(0, 50), sellQ: num(0, 100), low: num(0, 100), high: num(100, 2000), capital: num(0, 1e13), minP: num(1, 100), minRoi: num(1, 1000), reactionMin: num(0, 240), riskTol: num(0, 50) })) { const r = /** @type {any} */ (rule)(o[k] ?? (k === "capital" || k === "riskTol" ? 0 : k === "reactionMin" ? 30 : k === "minP" ? 70 : k === "minRoi" ? 25 : undefined), k); if (!r.ok) return r; opt[k] = r.value; }
       const mode = s.string({ oneOf: ["outliers", "steady", "all"] })(o.mode ?? "steady", "mode"); if (!mode.ok) return mode;
       const f = v.filter ?? {};
       const tier = s.string({ oneOf: ["all", "sure", "steady", "gamble"] })(f.tier ?? "all", "tier"); if (!tier.ok) return tier;
       const sort = s.string({ oneOf: ["profit", "roi", "wins", "trust", "cost"] })(f.sort ?? "profit", "sort"); if (!sort.ok) return sort;
       const gender = s.string({ oneOf: ["male", "female", "any"] })(f.gender ?? "male", "gender"); if (!gender.ok) return gender;
+      const hiddenCats = s.array(s.string({ max: 60 }), { max: 100 })(f.hiddenCats ?? [], "hiddenCats"); if (!hiddenCats.ok) return hiddenCats;
       const hidden = s.array(s.int({ min: 0, max: 1e9 }), { max: 5000 })(f.hidden ?? [], "hidden"); if (!hidden.ok) return hidden;
       const chars = s.array((/** @type {any} */ x) => (x && typeof x === "object" ? { ok: true, value: { job: String(x.job ?? "").slice(0, 20), level: Number(x.level) || 0 } } : { ok: false, error: "chars: objects" }), { max: 20 })(f.chars ?? [], "chars"); if (!chars.ok) return chars;
       const bs = v.scrollsBySlot ?? {};
       if (!bs || typeof bs !== "object") return { ok: false, error: "scrollsBySlot must be an object" };
       const by = {};
       for (const [slot, stats] of Object.entries(bs)) { if (!Object.values(SLOT_OF).includes(slot) || !stats || typeof stats !== "object") return { ok: false, error: "scrollsBySlot: unknown slot" }; by[slot] = {}; for (const [stat, list] of Object.entries(stats)) { if (!STATS.includes(stat)) return { ok: false, error: "scrollsBySlot: unknown stat" }; const l = scrollList(list); if (!l.ok) return l; by[slot][stat] = l.value; } }
-      return { ok: true, value: { options: { ...opt, mode: /** @type {any} */ (mode).value }, filter: { tier: /** @type {any} */ (tier).value, sort: /** @type {any} */ (sort).value, gender: /** @type {any} */ (gender).value, hidden: Object.fromEntries(/** @type {any} */ (hidden).value.map((i) => [i, true])), chars: /** @type {any} */ (chars).value.filter((x) => x), showAll: f.showAll === true }, scrollsBySlot: by, sellBasis: v.sellBasis === "asks" ? "asks" : "realistic" } };
+      return { ok: true, value: { options: { ...opt, mode: /** @type {any} */ (mode).value }, filter: { tier: /** @type {any} */ (tier).value, sort: /** @type {any} */ (sort).value, gender: /** @type {any} */ (gender).value, hidden: Object.fromEntries(/** @type {any} */ (hidden).value.map((i) => [i, true])), chars: /** @type {any} */ (chars).value.filter((x) => x), showAll: f.showAll === true, hiddenCats: /** @type {any} */ (hiddenCats).value }, scrollsBySlot: by, sellBasis: v.sellBasis === "asks" ? "asks" : "realistic" } };
 };
 
 const BASE_SUMMARY = "Needs { itemId, settings: { stat, maxSlots, sellQ, fee, low, high, destroy, riskTol, capital, ageMinutes, base, target, sellBasis }, scrolls[] }.";
@@ -151,8 +153,8 @@ export const scrollRoutes = createRouteTable()
         const base = baseStats(c.db, it.name);
         const own = cal?.items?.[it.id];
         const calib = cal ? { ...(own || { perDay: null, clearDays: null, prior: true }), homogeneous: own?.category === "Scrolls", stress: own?.factor ?? cal.priors?.Scrolls ?? cal.priors?._all ?? 0.76 } : null;
-        sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url, job: it.job ?? null, level: it.level ?? null, game_id: it.game_id ?? null }, listings, maxSlots: base.slots || 7, base, scrollsByStat, cal: calib });
+        sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url, job: it.job ?? null, level: it.level ?? null, game_id: it.game_id ?? null }, listings, maxSlots: base.slots || 7, base, scrollsByStat, cal: calib, sellFactor: sellFactorFor(cal, it.id, it.site_sub, b.sellBasis) });
       }
       const o = b.options;
-      return scrollInWorker("hot", { sets, opt: { fee: o.fee / 100, sellQ: o.sellQ / 100, low: o.low / 100, high: o.high / 100, capital: o.capital || 0, mode: o.mode, minP: o.minP / 100, minRoi: o.minRoi / 100, reactionMin: o.reactionMin, survival: cal?.survival }, filter: b.filter });
+      return scrollInWorker("hot", { sets, opt: { fee: MARKET_TAX, riskTol: o.riskTol / 100, sellQ: o.sellQ / 100, low: o.low / 100, high: o.high / 100, capital: o.capital || 0, mode: o.mode, minP: o.minP / 100, minRoi: o.minRoi / 100, reactionMin: o.reactionMin, survival: cal?.survival }, filter: b.filter });
     }) });
