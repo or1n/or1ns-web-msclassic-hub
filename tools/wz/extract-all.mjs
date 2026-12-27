@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { WzFile, parseImgBuffer } from './wz-reader.mjs';
 import { MsFile } from './ms-file.mjs';
 import { canvasToPng } from './image.mjs';
-import { statRange, scrollTarget, parseElemAttr, clean, scalars } from './game-rules.mjs';
+import { statRange, scrollTarget, parseElemAttr, clean, scalars, lifeEntry, lookRecords, lookPools } from './game-rules.mjs';
 import { fingerprint } from '../../lib/game-watch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -61,6 +61,7 @@ function parse(dir, img) {
   return null;
 }
 const write = (name, data) => { writeFileSync(join(OUT, name), JSON.stringify(data, null, 1)); log(`wrote ${name}`); };
+const writeCompact = (name, data) => { writeFileSync(join(OUT, name), JSON.stringify(data)); log(`wrote ${name}`); };
 
 // ---------- strings ----------
 log(`start, data dir ${DATA}`);
@@ -165,6 +166,19 @@ const byKindMissing = {};
 for (const i of missingNames) byKindMissing[i.kind] = (byKindMissing[i.kind] || 0) + 1;
 write('items.json', items);
 
+// ---------- looks (hair, face, skin) ----------
+{
+  const ids = dir => images(dir).map(i => Number(i.path.replace('.img', ''))).filter(Number.isFinite);
+  const names = strTree.Eqp?.ClassicWorld || {};
+  const etc = n => { try { const r = parse('Etc', n + '.img'); return r ? clean(r.tree) : null; } catch (e) { problems.push(`Etc/${n}.img: ${e.message}`); return null; } };
+  writeCompact('looks.json', {
+    hair: lookRecords('hair', ids('Character/Hair'), names.Hair),
+    face: lookRecords('face', ids('Character/Face'), names.Face),
+    skin: lookRecords('skin', Object.keys(names.Skin || {}).map(Number), names.Skin),
+    pools: lookPools(etc('MakeCharInfo'), etc('BeautyPreview')),
+  });
+}
+
 // ---------- scrolls ----------
 const SCROLL_SKIP = new Set(['price', 'slotMax', 'tradeBlock', 'notSale', 'quest', 'only']);
 const scrolls = items.filter(i => Math.floor(i.id / 10000) === 204).map(i => {
@@ -225,7 +239,7 @@ const mapNames = new Map();
 for (const [region, list] of Object.entries(strTree.Map || {})) {
   for (const [id, v] of Object.entries(list || {})) if (v && typeof v === 'object') mapNames.set(Number(id), { region, street: v.streetName ?? '', name: v.mapName ?? '', desc: v.mapDesc ?? '' });
 }
-const maps = [];
+const maps = [], life = {};   // life: spawn positions per map, in its own file so maps.json stays as it was
 const mobMaps = new Map(), npcMaps = new Map();
 const addTo = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v); };
 const mapDirs = readdirSync(join(DATA, 'Map/Map'), { withFileTypes: true }).filter(d => d.isDirectory() && /^Map[0-9]$/.test(d.name));
@@ -241,6 +255,8 @@ const mapImgs = mapDirs.flatMap(d => images(`Map/Map/${d.name}`));
       for (const l of Object.values(t.life || {})) {
         if (!l || typeof l !== 'object') continue;
         const lid = Number(l.id);
+        const at = lifeEntry(l);
+        if (at) ((life[id] ??= { mobs: [], npcs: [] })[l.type === 'm' ? 'mobs' : 'npcs']).push(at);
         if (l.type === 'm') { mobs[lid] = (mobs[lid] || 0) + 1; addTo(mobMaps, lid, id); }
         else if (l.type === 'n') { npcs[lid] = (npcs[lid] || 0) + 1; addTo(npcMaps, lid, id); }
       }
@@ -259,6 +275,7 @@ const mapImgs = mapDirs.flatMap(d => images(`Map/Map/${d.name}`));
 }
 maps.sort((a, b) => a.id - b.id);
 write('maps.json', maps);
+writeCompact('life.json', life);
 
 // ---------- mobs (Packs/Mob_*.ms) ----------
 const mobNames = collectNames(strTree.Mob, new Map());

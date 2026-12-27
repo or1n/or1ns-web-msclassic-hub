@@ -1,5 +1,6 @@
 // Reference and coverage read routes (GET): crates, crafting, fashion, buffs, coverage, scan plans.
 import { gameRecipes } from "./lib/game-crafting.mjs";
+import { looksCatalog, looksAvailable } from "./lib/looks.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { oneOf, andWhere } from "./lib/sql-ident.mjs";
 import { join } from "node:path";
@@ -158,15 +159,15 @@ export const dataGetRoutes = createRouteTable()
       const day = Date.now() - 24 * 3600e3;
       return send(req, res, 200, { scope, total: rows.length, no_history: rows.filter((r) => !r.history_days).length, no_meowdb_page: rows.filter((r) => !r.meowdb_id).length, never_scanned: rows.filter((r) => !r.last_scan).length, no_game_id: rows.filter((r) => !r.game_id).length, scan_stale: rows.filter((r) => !r.last_scan || Date.parse(r.last_scan) < day).length, items: rows });
   } })
-  .add({ method: "GET", path: "/api/looks-catalog", summary: "Read /api/looks-catalog", handler: async (req, res, c) => {
+  .add({ method: "GET", path: "/api/looks-catalog", summary: "Hair and face styles you can get, from the game files", handler: async (req, res, c) => {
     const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "looks-catalog.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no appearance catalogue yet: open msclassicfashion.com/en/discoveries with the extension" });
+      const j = looksCatalog(await json(join(DATA, "game", "looks.json"), null), await json(join(DATA, "reference", "looks-catalog.json"), null));
+      return send(req, res, j ? 200 : 404, j || { error: "no appearance catalogue yet: run the game extract" });
   } })
-  .add({ method: "GET", path: "/api/looks-available", summary: "Read /api/looks-available", handler: async (req, res, c) => {
+  .add({ method: "GET", path: "/api/looks-available", summary: "Hair and face coupon pools and starters, from the game files", handler: async (req, res, c) => {
     const { send, DATA } = c;
-      const j = await json(join(DATA, "reference", "looks-available.json"), null);
-      return send(req, res, j ? 200 : 404, j || { error: "no hair and face lists yet: open msclassicfashion.com/en/beauty with the extension" });
+      const j = looksAvailable(await json(join(DATA, "game", "looks.json"), null), await json(join(DATA, "reference", "looks-available.json"), null));
+      return send(req, res, j ? 200 : 404, j || { error: "no hair and face lists yet: run the game extract" });
   } })
   .add({ method: "GET", path: "/api/crate-index", summary: "Read /api/crate-index", handler: async (req, res, c) => {
     const { send, DATA, db } = c;
