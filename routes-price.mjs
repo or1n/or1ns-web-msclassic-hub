@@ -7,6 +7,7 @@ import { knownItemId } from "./lib/db.mjs";
 import { resolvePrices } from "./lib/price-resolve.mjs";
 import { sinVariants } from "./lib/sin-variants.mjs";
 import { recordPoll } from "./lib/item-poll.mjs";
+import { deltaBase } from "./lib/listing-delta.mjs";
 import { forecastScores } from "./lib/forecast-log.mjs";
 import { calEntry } from "./routes-market-lib.mjs";
 
@@ -21,6 +22,10 @@ export const priceRoutes = createRouteTable()
   .add({ method: "POST", path: "/api/sin/variants", limit: 256 * 1024, summary: "{ items: [{ hubId, slot, slots?, base? }], gains: { slot: { stat: biggest scroll gain } } } -> { items: { hubId: { name, variants } } }: the pre-scrolled versions listed in the last 6 hours, all items in one call.",
     body: s.object({ items: s.array(s.object({ hubId: s.int({ min: 1, max: Number.MAX_SAFE_INTEGER }), slot: s.string({ min: 1, max: 20 }), slots: s.optional(s.any()), base: s.optional(s.any()) }), { max: 600 }), gains: s.any() }),
     handler: (req, res, c) => c.send(req, res, 200, { items: sinVariants(c.db, c.body) }) })
+  .add({ method: "GET", path: "/api/listings-base", summary: "?item_id=&window= : the scan a partial listings read can build on ({ scan_id, newest }), or {} when a full read is due.", handler: (req, res, c) => {
+    const id = knownItemId(c.db, Number(c.url.searchParams.get("item_id")) || 0), window = Number(c.url.searchParams.get("window")) || 86400;
+    return c.send(req, res, 200, (id != null && deltaBase(c.db, id, window)) || {});
+  } })
   .add({ method: "POST", path: "/api/item-poll", limit: 256 * 1024, summary: "{ site, ds, ids }: these items were just read and had nothing new (so the queue knows we looked).",
     body: s.object({ site: s.string({ oneOf: ["cozy.markets", "meso.watch", "meowdb.com"] }), ds: s.string({ oneOf: ["listings", "sales", "prices", "snapshots"] }), ids: s.array(s.int({ min: 1, max: Number.MAX_SAFE_INTEGER }), { max: 5000 }) }),
     handler: (req, res, c) => {

@@ -16,7 +16,7 @@ import { parseItemCard } from "./lib/item-card.mjs";
 import { evaluateRules } from "./lib/rules.mjs";
 import { readCatalog } from "./routes-catalog.mjs";
 import { upsertItemStats } from "./lib/db.mjs";
-import { skillBuild } from "./lib/skill-build.mjs";
+import { skillBuild, skillDurations } from "./lib/skill-build.mjs";
 import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
 import { releasedSkills } from "./lib/released.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
@@ -38,6 +38,7 @@ export const dataRoutes = createRouteTable()
     c.send(req, res, 200, { ...j, count: skills.length, skills });
   } })
   .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
+  .add({ method: "GET", path: "/api/skill-durations", summary: "Buff seconds per skill level, by skill name, from the game files.", handler: async (req, res, c) => c.send(req, res, 200, { skills: await skillDurations(c.DATA) }) })
   .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } })
   .add({ method: "POST", path: "/api/skills", summary: "File the skill catalog from meowdb: { skills: [...] } (up to 2000).", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.skills) && v.skills.length ? { ok: true, value: v } : { ok: false, error: "skills (a list) required" }), handler: async (req, res, c) => {
     const body = /** @type {any} */ (c.body);
