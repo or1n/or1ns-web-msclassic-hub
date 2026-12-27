@@ -1,4 +1,5 @@
 // Reference and coverage read routes (GET): crates, crafting, fashion, buffs, coverage, scan plans.
+import { gameRecipes } from "./lib/game-crafting.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { oneOf, andWhere } from "./lib/sql-ident.mjs";
 import { join } from "node:path";
@@ -39,11 +40,11 @@ export const dataGetRoutes = createRouteTable()
       return send(req, res, j ? 200 : 404, j || { error: "no cash shop sales yet: open the nexon.com/maplestory news pages with the extension" });
   } })
   .add({ method: "GET", path: "/api/crafting/ingredients", summary: "Read /api/crafting/ingredients", handler: async (req, res, c) => {
-    const { send, DATA, db } = c;
-      const j = await json(join(DATA, "reference", "crafting.json"), null);
-      if (!j) return send(req, res, 404, { error: "no crafting data yet" });
-      const names = [...new Set(j.recipes.flatMap((r) => r.ingredients.map((i) => i.name)))];
-      const q = db.prepare("SELECT id, usual FROM items WHERE LOWER(name) = LOWER(?) ORDER BY (usual IS NOT NULL) DESC LIMIT 1"); const rows = names.map((n) => { const it = q.get(n); return { name: n, id: it?.id ?? null, usual: it?.usual ?? null }; });
+    const { send, db } = c;
+      const recipes = gameRecipes(db, { ids: true });
+      if (!recipes.length) return send(req, res, 404, { error: "no crafting data yet" });
+      const wanted = new Map(recipes.flatMap((r) => r.ingredients.map((i) => [i.name, i.game_id])));
+      const q = db.prepare("SELECT id, usual FROM items WHERE game_id = ? ORDER BY (usual IS NOT NULL) DESC LIMIT 1"); const rows = [...wanted].map(([n, g]) => { const it = q.get(g); return { name: n, id: it?.id ?? null, usual: it?.usual ?? null }; });
       return send(req, res, 200, { ingredients: rows, priced: rows.filter((x) => x.usual != null).length, total: rows.length });
   } })
   .add({ method: "GET", path: "/api/coverage-of", summary: "What the hub holds, per kind of item and per source: icons, names, current prices (cozy.markets, meso.watch), listings, sales, long history (meowdb), and when each was last seen.", handler: async (req, res, c) => {
@@ -175,16 +176,13 @@ export const dataGetRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/crafting", summary: "Read /api/crafting", handler: async (req, res, c) => {
     const { send, DATA, db } = c;
       // one build per file change (the recipes, their ingredients and prices are looked up once, not per request); 20 s at most so a price shows soon
-      const file = join(DATA, "reference", "crafting.json");
-      const e = await hubMemo.getAsync("crafting:" + DATA, { ttl: 20000, version: () => mtimeOf(file) }, async () => {
-        const j = await json(file, null);
-        if (!j) return { error: "no crafting data yet: capture meowdb.com/msclassic/crafting with every discipline expanded", __404: true };
-        const { cleanRecipe } = await import("./lib/crafting.mjs"); j.recipes = (j.recipes || []).map(cleanRecipe);
-        if (db) {
-          const memo = new Map(), look = (n) => { if (memo.has(n)) return memo.get(n); const f = findItem(db, n); const r = f ? db.prepare("SELECT id, icon_url, usual FROM items WHERE id = ?").get(f.id) : null; const v = r ? { id: r.id, icon_url: r.icon_url, usual: r.usual } : null; memo.set(n, v); return v; };
-          for (const r of j.recipes || []) { const o = look(r.name); if (o) { r.item_id = o.id; r.icon_url = o.icon_url; r.usual = o.usual; } for (const g of r.ingredients || []) { const i = look(g.name); if (i) { g.item_id = i.id; g.icon_url = i.icon_url; g.usual = i.usual; } } }
-        }
-        return j;
+      const meta = () => { try { return db.prepare("SELECT imported_at FROM game_meta WHERE id = 1").get()?.imported_at ?? null; } catch { return null; } };
+      const e = await hubMemo.getAsync("crafting:" + DATA, { ttl: 20000, version: () => String(meta()) }, async () => {
+        const recipes = gameRecipes(db, { ids: true });
+        if (!recipes.length) return { error: "no crafting data yet: import the game files", __404: true };
+        const q = db.prepare("SELECT id, icon_url, usual FROM items WHERE game_id = ? ORDER BY (usual IS NOT NULL) DESC LIMIT 1");
+        for (const x of recipes.flatMap((r) => [r, ...r.ingredients])) { const i = q.get(x.game_id); delete x.game_id; if (i) { x.item_id = i.id; x.icon_url = i.icon_url; x.usual = i.usual; } }
+        return { captured_at: meta(), source: "game files (Etc/CraftRecipe)", recipes };
       });
       return send(req, res, e.value.__404 ? 404 : 200, e.text, JSON_TYPE, e.pre);
   } })

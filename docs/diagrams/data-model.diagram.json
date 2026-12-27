@@ -33,7 +33,7 @@
           "role": "reference",
           "row": 4,
           "lines": [
-            "crafting.json, npc-shops.json",
+            "npc-shops.json",
             "crate-index.json"
           ]
         }

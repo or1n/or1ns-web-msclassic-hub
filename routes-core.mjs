@@ -1,6 +1,7 @@
 // C12: the hub's own small routes (health, build, Nexon posts, database summary, catalogue, market latest, ingest) on a route table.
 // They were `if` checks in server.mjs; the answers and status codes are the same. The dependencies come in as one object so the table can be
 // built without a database (scripts/gen-api.mjs lists it for the API docs).
+import { gameSkillCatalog } from "./lib/game-skills.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isHost, clientAddress, deniedSummary } from "../../../shared/node/guard.mjs";
@@ -43,7 +44,7 @@ export function createCoreRoutes({ db, DATA = "", EXT_DIR = "", buildToken, refr
     .add({ method: "GET", path: "/api/nexon/posts", summary: "Saved Nexon posts (kind, q, limit).", handler: (req, res, c) => { const q = c.url.searchParams; return c.send(req, res, 200, { posts: listPosts(DATA, { kind: q.get("kind"), q: q.get("q"), limit: Number(q.get("limit")) || 50 }) }); } })
     .add({ method: "GET", path: "/api/nexon/changes", summary: "Patch changes read from the Nexon posts (type, kind, domain, since, entity_id, q; paged).", handler: (req, res, c) => {
       const q = c.url.searchParams;
-      const sk = jf("reference/skills-catalog.json")?.skills || [];
+      const sk = gameSkillCatalog(DATA).skills;
       const index = buildNameIndex({ items: db.prepare("SELECT id, name FROM items WHERE game_id IS NOT NULL").all(), skills: sk.map((/** @type {any} */ x, /** @type {number} */ i) => ({ id: i, name: x.name })), npcs: jf("game/npcs.json") || [], quests: jf("game/quests.json") || [], maps: jf("game/maps.json") || [], mobs: jf("game/mobs.json") || [], jobs: [...new Set(sk.map((/** @type {any} */ x) => x.job))] });
       const limit = Math.min(Math.max(Number(q.get("limit")) || 200, 1), 1000), skip = Math.max(Number(q.get("offset")) || 0, 0);
       const all = filterChanges(allChanges(DATA, index), (/** @type {string} */ k) => q.get(k) || null);

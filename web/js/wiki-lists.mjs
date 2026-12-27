@@ -99,7 +99,7 @@ export function scanPanel(title, rows, total, fields, missing = "") {
 // ---------- crafting recipes ----------
 export async function renderCrafting({ progress } = /** @type {any} */ ({})) {
   const host = $("#view-crafting");
-  let d; try { [d] = await readSteps([{ label: "crafting recipes", run: () => getStatic("/api/crafting", () => redrawView("crafting")) }], progress); progress?.(0.95, `Drawing ${d.recipes.length} recipes`); } catch (e) { fresh(tile("Crafting", failed(e, "Could not read the recipes", "Open meowdb.com/msclassic/crafting with every discipline expanded to fill it.", renderCrafting)), host); return; }
+  let d; try { [d] = await readSteps([{ label: "crafting recipes", run: () => getStatic("/api/crafting", () => redrawView("crafting")) }], progress); progress?.(0.95, `Drawing ${d.recipes.length} recipes`); } catch (e) { fresh(tile("Crafting", failed(e, "Could not read the recipes", "Import the game files to fill it.", renderCrafting)), host); return; }
   const st = { key: "level", dir: 1 }; let disc = "";
   const cols = [{ key: "name", label: "Recipe", cell: (r) => named(r) }, { key: "discipline", label: "Discipline" }, { key: "kind", label: "Kind" }, { key: "level", label: "Level", num: true }, { key: "exp", label: "EXP", num: true },
     { key: "ingredients", label: "Ingredients", cell: (r) => r.ingredients.map((x, i) => html`${i ? html`<br>` : nothing}<span class="icon-cell icon-cell--sm">${icon(x, "icon-sm")}${x.name} ×${x.qty}</span>`), value: (r) => r.ingredients.length }, { key: "cost", label: "Fee", num: true, cell: (r) => (r.cost != null ? meso(r.cost) : "—") }];

@@ -111,10 +111,9 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
   }
   // Skill icons (meowdb.com/msclassic/classes/icons/<id>.png) saved by the extension into data/icons/skills/<id>.png
   if (req.method === "GET" && p === "/api/icons/skills-needed") {
-    const { readdir, readFile: rfS } = await import("node:fs/promises");
+    const { readdir } = await import("node:fs/promises");
     const have = new Set((await readdir(new URL("./data/icons/skills/", import.meta.url)).catch(() => [])).map((f) => f.replace(/\.png$/, "")));
-    let cat = { skills: [] }; try { cat = JSON.parse(await rfS(new URL("./data/reference/skills-catalog.json", import.meta.url), "utf8")); } catch { /* none */ }
-    const { releasedSkills: rel } = await import("./lib/released.mjs"); const list = []; for (const sk of await rel((await import("node:url")).fileURLToPath(new URL("./data/", import.meta.url)), cat.skills || [])) { const m = String(sk.icon_url || "").match(/\/icons\/(\d+)\.png/); if (m && !have.has(m[1])) list.push({ id: m[1], url: sk.icon_url }); }
+    const list = [];   // skill pictures come from the game extract: none is asked for from another site
     return send(req, res, 200, { items: list, saved: have.size });
   }
   { const m = req.method === "POST" && p.match(/^\/api\/icons\/skill\/(\d+)$/);

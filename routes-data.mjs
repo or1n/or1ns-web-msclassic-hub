@@ -18,7 +18,7 @@ import { readCatalog } from "./routes-catalog.mjs";
 import { upsertItemStats } from "./lib/db.mjs";
 import { skillBuild, skillDurations } from "./lib/skill-build.mjs";
 import { findItem, addAlias, ensureAliases, rebuildAliases } from "./lib/aliases.mjs";
-import { releasedSkills } from "./lib/released.mjs";
+import { gameSkillCatalog } from "./lib/game-skills.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
 import { isPng } from "./routes-market-lib.mjs";
 import { json, writeJson, loadScans, NAME_ALIAS, applyCard, STATIC_GET, jsonObj, SKILL_LIMIT, filesVersion } from "./routes-data-lib.mjs";
@@ -33,9 +33,8 @@ export const dataRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/rules", summary: "The saved alert rules.", handler: async (req, res, c) => c.send(req, res, 200, await json(join(c.DATA, "rules", "rules.json"), { rules: [] })) })
   .add({ method: "POST", path: "/api/rules", summary: "Save the alert rules: { rules: [...] }.", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.rules) ? { ok: true, value: v } : { ok: false, error: "expected { rules: [...] }" }), handler: async (req, res, c) => { const rules = /** @type {any} */ (c.body).rules; await writeJson(join(c.DATA, "rules", "rules.json"), { rules }); c.send(req, res, 200, { ok: true, count: rules.length }); } })
   .add({ method: "GET", path: "/api/skills", summary: "The full skill catalog of the Classic world (3rd and 4th job are parked until the game has them).", handler: async (req, res, c) => {
-    const j = await json(join(c.DATA, "reference", "skills-catalog.json"), { updated_at: null, skills: [] });
-    const skills = await releasedSkills(c.DATA, j.skills);
-    c.send(req, res, 200, { ...j, count: skills.length, skills });
+    const j = gameSkillCatalog(c.DATA);
+    c.send(req, res, 200, { ...j, count: j.skills.length });
   } })
   .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
   .add({ method: "GET", path: "/api/skill-durations", summary: "Buff seconds per skill level, by skill name, from the game files.", handler: async (req, res, c) => c.send(req, res, 200, { skills: await skillDurations(c.DATA) }) })
