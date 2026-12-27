@@ -1,10 +1,13 @@
 // /api/hub/items: the "no sub-category" marker. A temporary in-memory database, never the live one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openDb } from "./lib/db.mjs";
+import { openDb as openBare } from "./lib/db.mjs";
+import { ensureGameTables } from "./lib/game-import.mjs";
 import { memo } from "./lib/memo.mjs";
 import { routeHubDb } from "./routes-hubdb.mjs";
 import { NO_SUB } from "./web/js/web-logic.mjs";
+
+const openDb = (f) => { const db = openBare(f); ensureGameTables(db); return db; };
 
 test("sub=__none returns only the items without a sub-category", async () => {
   const db = openDb(":memory:");

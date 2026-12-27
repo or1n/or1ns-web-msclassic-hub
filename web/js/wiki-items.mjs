@@ -61,7 +61,7 @@ async function reload(redraw, append = false) {
 }
 const subLabel = () => (S.sub === NO_SUB ? "(not sorted yet)" : S.sub);
 const JOBS = [["", "All classes"], ["Warrior", "Warrior"], ["Mage", "Mage"], ["Bowman", "Bowman"], ["Thief", "Thief"], ["Any", "Any class (no requirement)"]];   // as the hub's item rows name them; Pirate is not out yet
-const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"], ["noicon", "Without an icon"], ["card", "With a meowdb card"], ["untraded", "No market price (nothing listed or sold)"]];
+const ONLY = [["", "All"], ["priced", "With a price"], ["icon", "With an icon"], ["noicon", "Without an icon"], ["card", "With a drop table"], ["untraded", "No market price (nothing listed or sold)"]];
 function renderItems() {
   const host = $("#view-items");
   const tree = S.tree.tops.map((t) => html`<button class=${`cat-top${S.top === t.name && !S.sub ? " is-on" : ""}`} data-top=${t.name} aria-expanded=${String(S.open.has(t.name))}><span class=${`cat-chev${S.open.has(t.name) ? " is-open" : ""}`} aria-hidden="true"></span>${t.name}<span class="cat-count">${fmt(t.count)}</span></button>${S.open.has(t.name) ? t.subs.map((s) => html`<button class=${`cat-sub${S.sub === (s.name ?? NO_SUB) && S.top === t.name ? " is-on" : ""}`} data-top=${t.name} data-sub=${s.name ?? NO_SUB}>${s.name || "(not sorted yet)"}<span class="cat-count">${fmt(s.count)}</span></button>`) : nothing}`);
@@ -111,7 +111,7 @@ const PARAMS = [
   ["price", "Usual price", (r) => r.usual != null || !!r.untraded, () => true],
   ["npc", "NPC price", (r) => r.npc_price != null, () => true],
   ["listings", "Listings", (r) => r.listings != null, () => true],
-  ["card", "meowdb card", (r) => !!r.has_card, () => true],
+  ["card", "Drop table (meowdb)", (r) => !!r.has_card, () => true],
   ["history", "History", (r) => !!r.has_history, () => true],
 ];
 const ITEM_COLS = [
@@ -123,7 +123,7 @@ const ITEM_COLS = [
   { key: "npc_price", label: "NPC", num: true, cell: (r) => (r.npc_price != null ? meso(r.npc_price) : "—") },
   { key: "listings", label: "Listed", num: true, cell: (r) => r.listings ?? "—" },
   { key: "last_scanned", label: "Scanned", cell: (r) => (r.last_scanned ? ago(r.last_scanned) : "—") },
-  { key: "has_card", label: "Data",cell: (r) => html`${r.has_card ? html`<span class="pill pill--ok" title="meowdb card">card</span> ` : nothing}${r.has_history ? html`<span class="pill pill--ok" title="market history">history</span>` : nothing}`, value: (r) => (r.has_card ? 1 : 0) + (r.has_history ? 1 : 0) },
+  { key: "has_card", label: "Data",cell: (r) => html`${r.has_card ? html`<span class="pill pill--ok" title="drop table read from meowdb">drops</span> ` : nothing}${r.has_history ? html`<span class="pill pill--ok" title="market history">history</span>` : nothing}`, value: (r) => (r.has_card ? 1 : 0) + (r.has_history ? 1 : 0) },
 ];
 export function drawTable() {
   const rowsNow = S.rows || [], n = rowsNow.length;

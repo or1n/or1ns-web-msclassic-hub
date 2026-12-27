@@ -16,6 +16,8 @@ import { memo as hubMemo } from "./lib/memo.mjs";
 import { buffCatalog } from "./lib/buff-catalog.mjs";
 import { json, loadScans, loadCards, referenceEntry, filesVersion } from "./routes-data-lib.mjs";
 import { statSync } from "node:fs";
+import { HAS, NEEDS_CARD, fieldSources } from "./lib/game-facts.mjs";
+const LEVEL = "COALESCE(i.level, (SELECT g.req_level FROM game_items g WHERE g.game_id = i.game_id))";
 const mtimeOf = (f) => { try { return statSync(f).mtimeMs; } catch { return 0; } };
 const JSON_TYPE = "application/json; charset=utf-8";
 
@@ -53,12 +55,12 @@ export const dataGetRoutes = createRouteTable()
       const sp = new URL(req.url, "http://x").searchParams, grp = sp.get("grp") || "", byTop = sp.get("by") === "top";
       const where = byTop ? "COALESCE(NULLIF(i.site_category, ''), 'Other') = ?" : "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') = ?";
       const r = db.prepare(`SELECT COUNT(*) AS items,
-          SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
-          SUM(CASE WHEN COALESCE(i.site_sub,'') NOT IN ('','Other') THEN 1 ELSE 0 END) AS has_type,
-          SUM(CASE WHEN i.level IS NOT NULL THEN 1 ELSE 0 END) AS has_level,
-          SUM(CASE WHEN i.job IS NOT NULL AND i.job <> '' THEN 1 ELSE 0 END) AS has_job,
+          SUM(${andWhere([HAS.icons])}) AS icons,
+          SUM(${andWhere([HAS.has_type])}) AS has_type,
+          SUM(${andWhere([HAS.has_level])}) AS has_level,
+          SUM(${andWhere([HAS.has_job])}) AS has_job,
           SUM(CASE WHEN i.game_id IS NOT NULL THEN 1 ELSE 0 END) AS has_game_id,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) THEN 1 ELSE 0 END) AS has_card,
+          SUM(${andWhere([HAS.has_card])}) AS has_card,
           SUM(CASE WHEN i.meowdb_id IS NOT NULL AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other')) THEN 1 ELSE 0 END) AS fillable
         FROM items i WHERE ${where}`).get(grp);
       const fields = ["icons", "has_type", "has_level", "has_job", "has_game_id", "has_card"];
@@ -70,13 +72,13 @@ export const dataGetRoutes = createRouteTable()
       const ce = hubMemo.get("coverage", { ttl: 30000, volatile: ["updated"] }, () => {
       const rows = db.prepare(`SELECT COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other') AS grp, i.site_category AS cat,
           COUNT(*) AS items,
-          SUM(CASE WHEN i.icon_url IS NOT NULL AND i.icon_url <> '' THEN 1 ELSE 0 END) AS icons,
+          SUM(${andWhere([HAS.icons])}) AS icons,
           SUM(CASE WHEN i.meowdb_id IS NOT NULL THEN 1 ELSE 0 END) AS meowdb_page,
-          SUM(CASE WHEN i.level IS NOT NULL THEN 1 ELSE 0 END) AS has_level,
-          SUM(CASE WHEN i.job IS NOT NULL AND i.job <> '' THEN 1 ELSE 0 END) AS has_job,
+          SUM(${andWhere([HAS.has_level])}) AS has_level,
+          SUM(${andWhere([HAS.has_job])}) AS has_job,
           SUM(CASE WHEN i.game_id IS NOT NULL THEN 1 ELSE 0 END) AS has_game_id,
-          SUM(CASE WHEN COALESCE(i.site_sub,'') NOT IN ('','Other') THEN 1 ELSE 0 END) AS has_type,
-          SUM(CASE WHEN EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) THEN 1 ELSE 0 END) AS has_card,
+          SUM(${andWhere([HAS.has_type])}) AS has_type,
+          SUM(${andWhere([HAS.has_card])}) AS has_card,
           SUM(CASE WHEN i.usual IS NOT NULL THEN 1 ELSE 0 END) AS has_price,
           SUM(CASE WHEN EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') THEN 1 ELSE 0 END) AS history,
           SUM(CASE WHEN EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets') THEN 1 ELSE 0 END) AS cozy_price,
@@ -92,11 +94,11 @@ export const dataGetRoutes = createRouteTable()
       const sources = [
         { source: "cozy.markets", what: "current prices, listings, sales", last: one("SELECT MAX(captured_at) AS t FROM price_points WHERE source = 'cozy.markets'")?.t, rows: one("SELECT COUNT(*) AS n FROM price_points WHERE source = 'cozy.markets'")?.n },
         { source: "meso.watch", what: "current prices (table you open)", last: one("SELECT MAX(captured_at) AS t FROM price_points WHERE source = 'meso.watch'")?.t, rows: one("SELECT COUNT(*) AS n FROM price_points WHERE source = 'meso.watch'")?.n },
-        { source: "meowdb.com", what: "long price history, item cards", last: one("SELECT MAX(captured_at) AS t FROM daily_prices WHERE source = 'meowdb'")?.t, rows: one("SELECT COUNT(*) AS n FROM daily_prices WHERE source = 'meowdb'")?.n },
+        { source: "meowdb.com", what: "long price history, drop tables", last: one("SELECT MAX(captured_at) AS t FROM daily_prices WHERE source = 'meowdb'")?.t, rows: one("SELECT COUNT(*) AS n FROM daily_prices WHERE source = 'meowdb'")?.n },
         { source: "sales", what: "individual sales (cozy.markets)", last: one("SELECT MAX(captured_at) AS t FROM sales")?.t, rows: one("SELECT COUNT(*) AS n FROM sales")?.n },
         { source: "listings", what: "shop listings per scan", last: one("SELECT MAX(captured_at) AS t FROM scans")?.t, rows: one("SELECT COUNT(*) AS n FROM listings")?.n },
       ];
-      return { updated: new Date().toISOString(), groups: rows, sources, totals: one("SELECT COUNT(*) AS items FROM items") };
+      return { updated: new Date().toISOString(), groups: rows, sources, fields: fieldSources(db), totals: one("SELECT COUNT(*) AS items FROM items") };
       });
       return send(req, res, 200, ce.text, JSON_TYPE, ce.pre);
   } })
@@ -104,8 +106,8 @@ export const dataGetRoutes = createRouteTable()
     const { send, db } = c;
       const sp = new URL(req.url, "http://x").searchParams, grp = sp.get("grp") || "", field = sp.get("field") || "";
       const MISSING = {
-        icons: "i.icon_url IS NULL OR i.icon_url = ''", meowdb_page: "i.meowdb_id IS NULL", has_level: "i.level IS NULL", has_job: "i.job IS NULL OR i.job = ''", has_game_id: "i.game_id IS NULL",
-        has_type: "COALESCE(i.site_sub,'') IN ('','Other')", has_card: "NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id)",
+        icons: `NOT ${HAS.icons}`, meowdb_page: "i.meowdb_id IS NULL", has_level: `NOT ${HAS.has_level}`, has_job: `NOT ${HAS.has_job}`, has_game_id: "i.game_id IS NULL",
+        has_type: `NOT ${HAS.has_type}`, has_card: NEEDS_CARD,
         history: "NOT EXISTS (SELECT 1 FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb')",
         cozy_price: "NOT EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'cozy.markets')",
         meso_price: "NOT EXISTS (SELECT 1 FROM price_points x WHERE x.item_id = i.id AND x.source = 'meso.watch')",
@@ -120,8 +122,7 @@ export const dataGetRoutes = createRouteTable()
     const { send, db } = c;
       const sp = new URL(req.url, "http://x").searchParams, list = (k) => String(sp.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
       if (sp.get("grp")) {   // the items of one kind (a row of the coverage table) that miss a card, icon, level, class or type
-        const grp = sp.get("grp"), byTop = sp.get("by") === "top", rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE ${oneOf(byTop ? TOP_EXPR : SUB_EXPR, [TOP_EXPR, SUB_EXPR])} = ? AND i.meowdb_id IS NOT NULL
-            AND (NOT EXISTS (SELECT 1 FROM cards c WHERE c.item_id = i.meowdb_id) OR i.icon_url IS NULL OR i.level IS NULL OR i.job IS NULL OR COALESCE(i.site_sub,'') IN ('','Other'))`).all(grp);
+        const grp = sp.get("grp"), byTop = sp.get("by") === "top", rows = db.prepare(`SELECT i.id, i.name, i.meowdb_id FROM items i WHERE ${oneOf(byTop ? TOP_EXPR : SUB_EXPR, [TOP_EXPR, SUB_EXPR])} = ? AND ${andWhere([NEEDS_CARD])}`).all(grp);
         return send(req, res, 200, { grp, total: rows.length, meowdb_ids: rows.map((r) => r.meowdb_id) });
       }
       if (sp.get("gap") === "listings") {   // the last scan saved no listings while the market page counted 3+ listed: scan again
@@ -148,8 +149,8 @@ export const dataGetRoutes = createRouteTable()
         where.push("NOT EXISTS (SELECT 1 FROM item_stats cs WHERE cs.name_key = LOWER(i.name) AND cs.stat = 'category_meowdb' AND cs.raw LIKE 'Cash%')");
         const subs = list("subs"); if (subs.length) { where.push("i.site_sub IN (" + subs.map(() => "?").join(",") + ")"); args.push(...subs); }
         const job = sp.get("job"); if (job && job !== "all") { where.push("(i.job = ? OR i.job = 'Any' OR i.job IS NULL)"); args.push(job); }
-        if (Number(sp.get("lvMin")) > 0) { where.push("i.level >= ?"); args.push(Number(sp.get("lvMin"))); }
-        if (Number(sp.get("lvMax")) > 0) { where.push("i.level <= ?"); args.push(Number(sp.get("lvMax"))); }
+        if (Number(sp.get("lvMin")) > 0) { where.push(LEVEL + " >= ?"); args.push(Number(sp.get("lvMin"))); }
+        if (Number(sp.get("lvMax")) > 0) { where.push(LEVEL + " <= ?"); args.push(Number(sp.get("lvMax"))); }
       }
       const rows = db.prepare(`SELECT i.id, i.name, i.site_sub AS sub, i.level, i.job, i.meowdb_id, i.game_id,
           (SELECT COUNT(*) FROM daily_prices d WHERE d.item_id = i.id AND d.source = 'meowdb') AS history_days,

@@ -64,7 +64,7 @@ Algorithms: the maths the apps call, listed by name.
 
 **Wiki: every item, price, buff and crate**
 
-<img src="docs/screenshots/f1-wiki-items.png" width="900" alt="Wiki: every item, price, buff and crate">
+<img src="docs/screenshots/f1-wiki-items.png" width="730" alt="Wiki: every item, price, buff and crate">
 
 **Data page: what the hub holds**
 
@@ -80,7 +80,7 @@ Algorithms: the maths the apps call, listed by name.
 
 **Data page: what the hub holds**
 
-<img src="docs/screenshots/f5-data-datasets.png" width="900" alt="Data page: what the hub holds">
+<img src="docs/screenshots/f5-data-datasets.png" width="610" alt="Data page: what the hub holds">
 
 **Game version and maintenance**
 

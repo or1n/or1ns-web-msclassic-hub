@@ -54,7 +54,7 @@ import { oldHubTarget } from "./lib/app-paths.mjs";
 import { syncListingStats } from "./lib/listing-stats.mjs";
 import { quarantine } from "./lib/quarantine.mjs";
 import { syncCatalogCrates } from "./lib/catalog-crates.mjs";
-import { importGameIfNewer } from "./lib/game-import.mjs";
+import { importGameIfNewer, ensureGameTables } from "./lib/game-import.mjs";
 import { linkGame } from "./lib/game-link.mjs";
 import { ownIcons, ownIconFor } from "./lib/own-icons.mjs";
 import { routeGame } from "./routes-game.mjs";
@@ -106,6 +106,7 @@ if (bootDue("relink-cozy")) {
 const importAndLink = (force = false) => {
 let gameImported = false;
 try {
+  ensureGameTables(db);
   const c = importGameIfNewer(db, join(DATA, "game"), { iconDir: join(DATA, "icons", "game") });
   if (c) gameImported = true;
   if (c) console.log(`[game] imported: ${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(", ")}`);

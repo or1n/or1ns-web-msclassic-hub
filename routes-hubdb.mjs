@@ -1,3 +1,5 @@
+import { andWhere } from "./lib/sql-ident.mjs";
+import { CASH_ITEM, fromGameOnly } from "./lib/game-facts.mjs";
 import { credited } from "./lib/meso-source.mjs";
 import { fillOne, gameNpcPrice } from "./lib/game-pictures.mjs";
 import { memo } from "./lib/memo.mjs";
@@ -42,6 +44,8 @@ export function placeOf(r) {
   if (top === "Cash" && sub) sub = sub.replace(/^Cash /i, "");
   return { top: top || "Other", sub: sub || null, group: top === "Equip" ? (WEAPON.test(sub || "") ? "Weapons" : "Clothing") : null };
 }
+
+const gameRecordOf = (db, gameId) => { try { return db.prepare("SELECT game_id FROM game_items WHERE game_id = ?").get(gameId); } catch { return null; } };
 
 const toRow = (r, stats = {}) => {
   const p = placeOf(r);
@@ -100,7 +104,8 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const names = Array.isArray(body.names) ? new Set(body.names.map((n) => String(n).toLowerCase())) : null;
     const cards = new Set(db.prepare("SELECT item_id FROM cards").all().map((c) => c.item_id));
     const hist = new Set(db.prepare("SELECT DISTINCT item_id FROM market_snapshots").all().map((c) => c.item_id));
-    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1) || cards.has(r.id), has_history: hist.has(r.id) })).map(markUntraded(untradedIds(db)));
+    const cashIds = new Set(db.prepare(`SELECT i.id AS id FROM items i WHERE ${andWhere([CASH_ITEM])}`).all().map((c) => c.id));
+    let rows = db.prepare(`SELECT ${cols("items")} FROM items`).all().map((r) => fillOne(db, r)).map((r) => ({ ...toRow(r, {}), has_card: cards.has(r.meowdb_id ?? -1), cash: cashIds.has(r.id), has_history: hist.has(r.id) })).map(markUntraded(untradedIds(db)));
     if (top) rows = rows.filter((r) => r.top === top);
     if (sub) rows = rows.filter((r) => matchesSub(r, sub));
     if (ids || names) rows = rows.filter((r) => (ids && (ids.has(r.id) || ids.has(r.meowdb_id))) || (names && names.has(String(r.name).toLowerCase())));
@@ -108,7 +113,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const npc = new Set(db.prepare("SELECT DISTINCT name_key FROM item_stats WHERE stat IN ('npc_price','npc_sell_back_per_unit') AND value IS NOT NULL").all().map((s) => s.name_key));
     const nk = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const hasLevel = (r) => r.top === "Equip" || /^(Throwing Star|Arrow|Bullet)$/.test(r.sub || "");
-    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null || r.untraded], npc: [(r) => npc.has(nk(r.name)) || gameNpcPrice(db, r) != null], listings: [(r) => r.listings != null], card: [(r) => r.has_card], history: [(r) => r.has_history] };
+    const FIELDS = { icon: [(r) => !!r.icon_url], level: [(r) => r.level != null, hasLevel], job: [(r) => !!r.job, (r) => r.top === "Equip"], price: [(r) => r.usual != null || r.untraded], npc: [(r) => npc.has(nk(r.name)) || gameNpcPrice(db, r) != null], listings: [(r) => r.listings != null], card: [(r) => r.has_card, (r) => r.has_card || !r.cash], history: [(r) => r.has_history] };
     const noPrice = new Set((Array.isArray(body.no_price) ? body.no_price : []).map((n) => String(n).toLowerCase()));
     FIELDS.price[1] = (r) => !noPrice.has(String(r.name).toLowerCase());
     const fields = Object.fromEntries(Object.entries(FIELDS).map(([k, [has, applies = () => true]]) => { const app = rows.filter(applies); return [k, { have: app.filter(has).length, total: app.length }]; }));
@@ -118,7 +123,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
       icon: part((r) => !!r.icon_url),
       price: (() => { const skip = rows.filter((r) => noPrice.has(String(r.name).toLowerCase())).length, p = part((r) => r.usual != null || r.untraded || noPrice.has(String(r.name).toLowerCase())); return { ...p, untraded: rows.filter((r) => r.untraded).length, have: p.have - skip, total: p.total - skip, skip }; })(),
       history: part((r) => r.has_history),
-      card: part((r) => r.has_card, (r) => r.meowdb_id),
+      card: (() => { const p = part((r) => r.has_card || r.cash, (r) => r.meowdb_id), skip = rows.filter((r) => r.cash && !r.has_card).length; return { ...p, have: p.have - skip, total: p.total - skip, skip }; })(),
     });
   }
 
@@ -131,7 +136,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const stats = {};
     // stats that point at this item (item_stats.item_id), else the ones filed under its name
     let statRows; try { statRows = db.prepare("SELECT stat, value, raw, source, status, captured_at FROM item_stats WHERE item_id = ? OR (item_id IS NULL AND name_key = ?) ORDER BY source").all(id, key); } catch { statRows = db.prepare("SELECT stat, value, raw, source, status, captured_at FROM item_stats WHERE name_key = ? ORDER BY source").all(key); }
-    for (const s of statRows) (stats[s.stat] ||= []).push({ value: s.value, raw: s.raw, source: s.source, status: s.status, captured_at: s.captured_at });
+    for (const s of fromGameOnly(r.game_id != null && !!gameRecordOf(db, r.game_id), statRows)) (stats[s.stat] ||= []).push({ value: s.value, raw: s.raw, source: s.source, status: s.status, captured_at: s.captured_at });
     let card = null;
     const c = db.prepare("SELECT json FROM cards WHERE item_id = ? OR LOWER(name) = LOWER(?) LIMIT 1").get(r.meowdb_id ?? id, r.name);
     if (c) card = JSON.parse(c.json);

@@ -46,24 +46,30 @@ function drawNow() {
     { key: "meso_price", label: "meso.watch price", cell: (r) => aged(gap(r, "meso_price"), r.last_meso), value: (r) => r.meso_price / r.items },
     { key: "listings", label: "Listings", cell: (r) => aged(gap(r, "listings"), r.last_listings), value: (r) => r.listings / r.items },
     { key: "sales", label: "Sales", cell: (r) => gap(r, "sales"), value: (r) => r.sales / r.items },
-    { key: "has_type", label: "Type", title: "Has a real category and sub category (not empty or Other)", cell: (r) => gap(r, "has_type"), value: (r) => r.has_type / r.items },
-    { key: "has_level", label: "Level", cell: (r) => gap(r, "has_level"), value: (r) => r.has_level / r.items },
-    { key: "has_job", label: "Class", cell: (r) => gap(r, "has_job"), value: (r) => r.has_job / r.items },
-    { key: "has_game_id", label: "Game id", cell: (r) => gap(r, "has_game_id"), value: (r) => r.has_game_id / r.items },
-    { key: "has_card", label: "meowdb card", title: "Stats, requirements and category read from meowdb", cell: (r) => gap(r, "has_card"), value: (r) => r.has_card / r.items },
-    { key: "fill", label: "", title: "Read the meowdb cards of this kind of item", cell: (r) => (r.grp === "All items" ? "" : html`<button class="btn btn--sm" type="button" data-fill=${r.grp} ?disabled=${!!FILL.get(r.grp)?.busy} title="Read the meowdb card of every item here that is missing data">${FILL.get(r.grp)?.label || "Get missing"}</button>`), value: () => 0 },
+    { key: "has_type", label: "Type", title: "Source: game files", cell: (r) => gap(r, "has_type"), value: (r) => r.has_type / r.items },
+    { key: "has_level", label: "Level", title: "Source: game files", cell: (r) => gap(r, "has_level"), value: (r) => r.has_level / r.items },
+    { key: "has_job", label: "Class", title: "Source: game files", cell: (r) => gap(r, "has_job"), value: (r) => r.has_job / r.items },
+    { key: "has_game_id", label: "Game id", title: "Source: game files", cell: (r) => gap(r, "has_game_id"), value: (r) => r.has_game_id / r.items },
+    { key: "has_card", label: "Drop table (meowdb)", title: "Drops and chances from the meowdb card; Cash Shop items drop from nothing and count as done", cell: (r) => gap(r, "has_card"), value: (r) => r.has_card / r.items },
+    { key: "fill", label: "", title: "Read the drop tables of this kind of item from meowdb", cell: (r) => (r.grp === "All items" ? "" : html`<button class="btn btn--sm" type="button" data-fill=${r.grp} ?disabled=${!!FILL.get(r.grp)?.busy} title="Read the drop table of every item here that has none yet">${FILL.get(r.grp)?.label || "Get missing"}</button>`), value: () => 0 },
   ];
   const total = { grp: "All items", items: tot, has_type: sum("has_type"), has_level: sum("has_level"), has_job: sum("has_job"), has_game_id: sum("has_game_id"), has_card: sum("has_card"), icons: sum("icons"), meowdb_page: sum("meowdb_page"), history: sum("history"), cozy_price: sum("cozy_price"), meso_price: sum("meso_price"), listings: sum("listings"), sales: sum("sales") };
   paint(tableView({ columns: cols, rows: [total, ...g], sort, empty: "No items yet.", rowKey: (r) => r.grp }), $("#coverage"));
+  paint(tableView({ columns: [
+    { key: "label", label: "Field", cell: (r) => html`<span class="strong">${r.label}</span>`, value: (r) => r.label },
+    { key: "source", label: "Source", cell: (r) => r.source, value: (r) => r.source },
+    { key: "missing", label: "Missing", num: true, cell: (r) => fmt(r.missing), value: (r) => r.missing },
+    { key: "why", label: "Why", cell: (r) => (r.missing ? html`${r.why}${r.examples.length ? html`<br><span class="muted small">${r.examples.join(", ")}${r.missing > r.examples.length ? ", …" : ""}</span>` : ""}` : "—"), value: (r) => r.why },
+  ], rows: DATA.fields, sort: { key: "", dir: 1 }, empty: "No items yet." }), $("#fields"));
 }
 
 async function main() {
   /** @type {any} */ (window).__appLoading = true;
   await initShell({ appId: "wiki", arrange: ["#page"], defaultNav: "left", defaultShape: "soft", footer: { about: "What the hub holds for every item, from where, and how fresh it is." } });
   // 1. what is missing (click a cell to get exactly that), 2. a custom scan, 3. where the data comes from
-  paint(html`${tile("1 · What is missing", html`<div id="gap-msg" class="small muted" role="status"></div><div id="coverage"></div>`, { sub: html`Each cell is the share of that kind of item that has that data. <b>Click a cell that is not 100%</b> to get exactly what is missing there, from the right source: icons from maplestory.io, cards, class, level and type from meowdb cards, long history from meowdb, listings from cozy.markets, prices from meso.watch.` })}
+  paint(html`${tile("1 · What is missing", html`<div id="gap-msg" class="small muted" role="status"></div><div id="coverage"></div><h3 class="small">Where each field comes from</h3><div id="fields"></div>`, { sub: html`Each cell is the share of that kind of item that has that data. <b>Click a cell that is not 100%</b> to get exactly what is missing there, from the right source: name, type, level, class and icons come from the game files (nothing to fetch), drop tables and long history from meowdb, listings from cozy.markets, prices from meso.watch.` })}
     ${tile("2 · Scan a custom set", html`<div id="scan"></div>`, { sub: "Pick scrolls or equipment by slot, stat, class and level; the buttons show how much of it is already done." })}
-    ${tile("3 · Sources", html`<div id="sources"></div>`, { sub: "Latest prices and listings come from cozy.markets and meso.watch; meowdb supplies the long history and fills gaps." })}
+    ${tile("3 · Sources", html`<div id="sources"></div>`, { sub: "Latest prices and listings come from cozy.markets and meso.watch; meowdb supplies only drop tables and the long price history." })}
     ${tile("4 · Every dataset", html`<div id="datasets"></div>`, { sub: "Everything the hub serves to the apps. Open one to see its rows (first 100); the ones for one item take its id." })}`, $("#page"));
   const load = startLoad({ label: "Loading coverage" }); load.step("Loading coverage (1 of 1)", 0, 1);
   try { DATA = await hub("/api/coverage", { ttl: 0 }); load.done(); } catch (e) { load.fail(e); $("#status").textContent = "The hub is off: " + e.message; paint(errorBanner({ message: "The hub is off", error: e, onRetry: () => location.reload() }), $("#page")); loading.done(); return; }
@@ -78,10 +84,11 @@ async function main() {
       if (!g.total) { say("nothing missing."); return; }
       // one job with every id: a second tab opened without a click is popup-blocked, so the ids are never split
       const run = (kind, list, key) => getNewData({ kind, params: { [key]: list } }, { timeoutMs: JOB_WAIT_MS, onProgress: (t) => say(`${t} (${list.length} asked)`) });
-      if (["has_card", "has_level", "has_job", "has_type", "has_game_id"].includes(field)) { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, "meowdb_ids"); await hubPost("/api/fix-categories", {}); }
+      if (["has_level", "has_job", "has_type", "has_game_id"].includes(field)) { say(`${g.total} items have no record in the game files, so there is nothing to fetch.`); return; }
+      if (field === "has_card") { if (!g.meowdb_ids.length) { say("these items have no meowdb page yet: open meowdb.com/msclassic/item-db/all with the extension first."); return; } await run("card-scan", g.meowdb_ids, "meowdb_ids"); }
       else if (field === "history") await run("cozy-history", g.ids, "ids");
       else if (field === "listings" || field === "cozy_price" || field === "sales") await run("items-scan", g.ids, "ids");
-      else if (field === "meso_price") { if (!g.game_ids.length) { say("no game id known for these items yet: get their meowdb cards first."); return; } await run("mesowatch-scan", g.game_ids, "game_ids"); }
+      else if (field === "meso_price") { if (!g.game_ids.length) { say("no game id: these items are not in the game files."); return; } await run("mesowatch-scan", g.game_ids, "game_ids"); }
       else if (field === "meowdb_page") { say("the meowdb page of an item is found from the meowdb item list: open meowdb.com/msclassic/item-db/all with the extension."); return; }
       DATA = await hub("/api/coverage", { ttl: 0 }); draw(); say("done.");
     } catch (err) { say(err.message); } finally { c.disabled = false; }
@@ -92,9 +99,8 @@ async function main() {
     label("Working…");
     try {
       const plan = await hub("/api/scan-plan?grp=" + encodeURIComponent(grp), { ttl: 0 });
-      if (!plan.total) { st.textContent = grp + ": nothing missing that meowdb can fill."; label("Complete", false); return; }
+      if (!plan.total) { st.textContent = grp + ": every drop table is saved."; label("Complete", false); return; }
       await getNewData({ kind: "card-scan", params: { meowdb_ids: plan.meowdb_ids } }, { timeoutMs: JOB_WAIT_MS, onProgress: (t) => { st.textContent = grp + ": " + t + " (" + plan.total + " asked)"; label(t.replace(/^.*?(\d+ of \d+).*$/, "$1")); } });
-      await hubPost("/api/fix-categories", {});
       FILL.delete(grp); DATA = await hub("/api/coverage", { ttl: 0 }); draw(); st.textContent = grp + ": done.";
     } catch (err) { st.textContent = err.message; FILL.delete(grp); draw(); }
   });

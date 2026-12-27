@@ -1,4 +1,5 @@
 // Market write routes (POST).
+import { cardsToRead } from "./lib/game-facts.mjs";
 import { BODY } from "./lib/body-shapes.mjs";
 import { fileSales } from "./lib/facts.mjs";
 import { priceOf } from "./lib/price-check.mjs";
@@ -20,6 +21,12 @@ export const marketPostRoutes = createRouteTable()
         const ids = cozyIds(db, body.params.ids);
         if (!ids.length) return send(req, res, 400, { error: "none of these items is on cozy.markets" });
         body.params = { ...body.params, ids };
+      }
+      // a card is read only for its drop table (names, type, level, class and stats come from the game files)
+      if (body.kind === "card-scan" && Array.isArray(body.params?.meowdb_ids) && !body.params.force) {
+        const mids = cardsToRead(db, body.params.meowdb_ids);
+        if (!mids.length) return send(req, res, 400, { error: "nothing to read: the drop tables are already saved, and Cash Shop items have none" });
+        body.params = { ...body.params, meowdb_ids: mids };
       }
       // Check the page first: a job nobody may open is never stored.
       let allowed = null;

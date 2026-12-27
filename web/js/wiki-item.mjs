@@ -20,12 +20,12 @@ export function gapBar(scope) {
   return html`<div class="scan-actions cluster" data-gaps data-scope=${JSON.stringify(scope)}>
       <button class="btn btn--sm" type="button" data-gap="price" title="Current prices from cozy.markets, through the extension">Get price</button>
       <button class="btn btn--sm" type="button" data-gap="history" title="Price history from cozy.markets, through the extension">Get price history</button>
-      <button class="btn btn--sm" type="button" data-gap="card" title="Description, type, level, class and game id from meowdb item cards">Get parameters</button>
+      <button class="btn btn--sm" type="button" data-gap="card" title="Drops and drop chances from meowdb item cards (everything else comes from the game files)">Get parameters</button>
       <span class="small muted" data-gap-msg role="status"></span></div>`;
 }
 /** Fills the bars inside `root`, or else those of the open tab. A bar already filled for its scope is left alone unless `force` (the data changed). */
 export async function fillGapButtons(root = null, force = false) {
-  const label = { price: "Get price", history: "Get price history", card: "Get parameters" };
+  const label = { price: "Get price", history: "Get price history", card: "Get drop table" };
   for (const bar of (root || document).querySelectorAll("[data-gaps]")) {
     const view = bar.closest(".view"), scope = /** @type {any} */ (bar).dataset.scope;
     if ((view && !view.classList.contains("is-active")) || (!force && /** @type {any} */ (bar)._scope === scope)) continue;

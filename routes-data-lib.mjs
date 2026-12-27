@@ -68,9 +68,9 @@ import { buffCatalog } from "./lib/buff-catalog.mjs";
 export function applyCard(db, card) {
   const lvl = Number.isFinite(card.requirements?.level) ? card.requirements.level : null, job = card.requirements?.job ? String(card.requirements.job) : null;
   db.prepare(`UPDATE items SET
-      site_category = CASE WHEN COALESCE(site_category, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_category END,
-      site_sub = CASE WHEN COALESCE(site_sub, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_sub END,
-      level = COALESCE(level, ?), job = COALESCE(job, ?),
+      site_category = CASE WHEN game_id IS NULL AND COALESCE(site_category, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_category END,
+      site_sub = CASE WHEN game_id IS NULL AND COALESCE(site_sub, '') IN ('', 'Other') AND ? IS NOT NULL THEN ? ELSE site_sub END,
+      level = CASE WHEN game_id IS NULL THEN COALESCE(level, ?) ELSE level END, job = CASE WHEN game_id IS NULL THEN COALESCE(job, ?) ELSE job END,
       meowdb_id = COALESCE(meowdb_id, CASE WHEN (SELECT COUNT(*) FROM items WHERE LOWER(name) = LOWER(?)) <= 1 THEN ? END)
     WHERE meowdb_id = ? OR LOWER(name) = LOWER(?)`).run(card.category || null, card.category || null, card.subtype || null, card.subtype || null, lvl, job, card.name || "", card.item_id, card.item_id, card.name || "");
 }
