@@ -69,7 +69,7 @@ export const baseAccuracy = (dex, level, luk, { job = "Thief", int = 0 } = {}) =
   const [divisor, flat] = ACCURACY_CLASS[job] ?? ACCURACY_CLASS.Thief;
   return Math.floor(((job === "Magician" ? int : dex) * 1.2 + 2 * level + 0.6 * luk) / divisor + flat);
 };
-export const totalAccuracy = ({ dex, level, luk, direct = 0, nimbleBody = 0 }) => baseAccuracy(dex, level, luk) + direct + nimbleBody;
+export const totalAccuracy = ({ dex, level, luk, job = "Thief", int = 0, direct = 0, nimbleBody = 0 }) => baseAccuracy(dex, level, luk, { job, int }) + direct + nimbleBody;
 
 // ---- Throwing stars ----
 /** Chance Claw Mastery returns a thrown star, as the client has it: level + 4 percent for levels 1 to 19, 25% at level 20. */

@@ -101,3 +101,23 @@ export function lookPools(make, beauty) {
   }
   return Object.fromEntries(Object.entries(pools).map(([k, v]) => [k, [...v].sort((a, b) => a - b)]));
 }
+
+const box = (n) => (n?.lt?._type === 'Vector' && n?.rb?._type === 'Vector' ? { lt: [n.lt.x, n.lt.y], rb: [n.rb.x, n.rb.y] } : null);
+
+// Character/Afterimage/<weapon>.img: <level group>/<action>/lt,rb, relative to the character, facing left. Actions without a box are left out.
+export function reachRows(weapon, tree) {
+  const out = [];
+  for (const [group, actions] of Object.entries(tree || {})) for (const [action, node] of Object.entries(actions || {})) {
+    const b = box(node);
+    if (b) out.push({ weapon, group, action, ...b });
+  }
+  return out;
+}
+
+// The level rows of one mob or item skill: the hit box when the client has one, and the numbers beside it (animations are left out).
+export function areaRows(source, id, levels) {
+  return Object.entries(levels || {}).map(([level, n]) => ({
+    source, id, level: Number(level), ...(box(n) || {}),
+    values: Object.fromEntries(Object.entries(n || {}).filter(([, v]) => typeof v === 'number' || typeof v === 'string')),
+  }));
+}

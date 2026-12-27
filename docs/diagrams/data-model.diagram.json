@@ -12,8 +12,9 @@
           "role": "source",
           "row": 0,
           "lines": [
-            "items, mobs, NPCs, quests,",
-            "maps, icons (read only)"
+            "items, mobs, NPCs, maps,",
+            "spawns, reach, hit areas,",
+            "looks (read only)"
           ]
         },
         {
@@ -125,6 +126,16 @@
             "classicrank worn counts,",
             "meowdb cards, item_stats"
           ]
+        },
+        {
+          "id": "areas",
+          "title": "Game areas",
+          "role": "store",
+          "row": 5,
+          "lines": [
+            "game_spawns, game_weapon_reach,",
+            "game_hit_areas, game_looks"
+          ]
         }
       ]
     },
@@ -219,6 +230,15 @@
     },
     {
       "from": "wear",
+      "to": "api"
+    },
+    {
+      "from": "resolve",
+      "to": "areas",
+      "label": "game files"
+    },
+    {
+      "from": "areas",
       "to": "api"
     }
   ],

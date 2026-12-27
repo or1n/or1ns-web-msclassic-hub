@@ -8,6 +8,7 @@ import { WzFile, parseImgBuffer } from './wz-reader.mjs';
 import { MsFile } from './ms-file.mjs';
 import { canvasToPng } from './image.mjs';
 import { statRange, scrollTarget, parseElemAttr, clean, scalars, lifeEntry, lookRecords, lookPools } from './game-rules.mjs';
+import { extractAreas } from './extract-areas.mjs';
 import { fingerprint } from '../../lib/game-watch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -419,6 +420,9 @@ const skills = [];
 }
 skills.sort((a, b) => a.id - b.id);
 write('skills.json', skills);
+
+// ---------- weapon reach and skill hit areas ----------
+log(`areas: ${JSON.stringify(extractAreas(DATA, OUT, problems))}`);
 
 // ---------- extras ----------
 const extras = {};

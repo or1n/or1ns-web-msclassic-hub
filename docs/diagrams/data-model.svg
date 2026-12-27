@@ -1,93 +1,101 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1630 864" width="1630" height="864" role="img" aria-label="Game files and the Chrome extension feed the hub, which keeps one item per game id with linked prices, sales, listings, where-to-get data and wear; the apps read it through the hub API." font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1648 994" width="1648" height="994" role="img" aria-label="Game files and the Chrome extension feed the hub, which keeps one item per game id with linked prices, sales, listings, where-to-get data and wear; the apps read it through the hub API." font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
 <title>Hub data model: one record per game item id</title>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa7b4"/></marker></defs>
-<rect width="1630" height="864" rx="14" fill="#0d1117"/>
+<rect width="1648" height="994" rx="14" fill="#0d1117"/>
 <text x="30" y="36" fill="#f0f6fc" font-size="19" font-weight="700">Hub data model: one record per game item id</text>
 <text x="30" y="58" fill="#8b949e" font-size="13">The game files lead, every site adds to the same item with its source tag, every app only reads from the hub</text>
 <text x="30" y="114" fill="#8b949e" font-size="12" font-weight="700">INPUTS</text>
-<text x="289" y="114" fill="#8b949e" font-size="12" font-weight="700">CHECK</text>
-<text x="573" y="114" fill="#8b949e" font-size="12" font-weight="700">HUB ITEM</text>
-<text x="828" y="114" fill="#8b949e" font-size="12" font-weight="700">LINKED DATA</text>
-<text x="1137" y="114" fill="#8b949e" font-size="12" font-weight="700">HUB API</text>
-<text x="1407" y="114" fill="#8b949e" font-size="12" font-weight="700">USED BY</text>
-<path d="M229 166L275 166L275 392L289 392" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M229 638L275 638L275 412L289 412" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M229 402L289 402" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M529 402L573 402" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M752 382L766 382L766 166L828 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M752 392L766 392L766 272L828 272" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M752 402L828 402" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M752 412L766 412L766 532L828 532" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M752 422L766 422L766 638L828 638" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M1363 402L1407 402" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M1061 166L1123 166L1123 382L1137 382" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M1061 272L1123 272L1123 392L1137 392" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M1061 402L1137 402" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M1061 532L1123 532L1123 412L1137 412" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<path d="M1061 638L1123 638L1123 422L1137 422" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
-<rect x="30" y="128" width="199" height="76" rx="8" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/>
+<text x="283" y="114" fill="#8b949e" font-size="12" font-weight="700">CHECK</text>
+<text x="575" y="114" fill="#8b949e" font-size="12" font-weight="700">HUB ITEM</text>
+<text x="838" y="114" fill="#8b949e" font-size="12" font-weight="700">LINKED DATA</text>
+<text x="1155" y="114" fill="#8b949e" font-size="12" font-weight="700">HUB API</text>
+<text x="1425" y="114" fill="#8b949e" font-size="12" font-weight="700">USED BY</text>
+<path d="M223 174L269 174L269 416L283 416" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M223 662L269 662L269 436L283 436" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M223 426L283 426" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M523 431L537 431L537 426L575 426" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M754 446L768 446L768 768L838 768" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M754 406L768 406L768 174L838 174" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M754 416L768 416L768 426L838 426" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M754 426L768 426L768 556L838 556" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M754 436L768 436L768 662L838 662" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1381 426L1425 426" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1071 768L1141 768L1141 447.7L1155 447.7" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1071 174L1141 174L1141 404.3L1155 404.3" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1071 426L1141 426L1141 421.7L1155 421.7" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1071 556L1141 556L1141 430.3L1155 430.3" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1071 662L1141 662L1141 439L1155 439" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M523 421L539 421L539 340L798 340L798 288L838 288" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M1071 288L1141 288L1141 413L1155 413" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="30" y="128" width="193" height="92" rx="8" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/>
 <text x="42" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Game client</text>
-<text x="42" y="173" fill="#8b949e" font-size="12">items, mobs, NPCs, quests,</text>
-<text x="42" y="189" fill="#8b949e" font-size="12">maps, icons (read only)</text>
-<rect x="30" y="356" width="199" height="92" rx="8" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/>
-<text x="42" y="379" fill="#f0f6fc" font-size="13.5" font-weight="700">Chrome extension</text>
-<text x="42" y="401" fill="#8b949e" font-size="12">cozy.markets, meso.watch,</text>
-<text x="42" y="417" fill="#8b949e" font-size="12">meowdb, kerning.gg, g2g,</text>
-<text x="42" y="433" fill="#8b949e" font-size="12">classicrank, nexon</text>
-<rect x="30" y="600" width="199" height="76" rx="8" fill="#161b22" stroke="#2dd4bf" stroke-width="1.6"/>
-<text x="42" y="623" fill="#f0f6fc" font-size="13.5" font-weight="700">Reference files</text>
-<text x="42" y="645" fill="#8b949e" font-size="12">npc-shops.json</text>
-<text x="42" y="661" fill="#8b949e" font-size="12">crate-index.json</text>
-<rect x="289" y="340" width="240" height="124" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
-<text x="301" y="363" fill="#f0f6fc" font-size="13.5" font-weight="700">Import and ingest checks</text>
-<text x="301" y="385" fill="#8b949e" font-size="12">game import, extension posts and</text>
-<text x="301" y="401" fill="#8b949e" font-size="12">reference files all pass here:</text>
-<text x="301" y="417" fill="#8b949e" font-size="12">body shape, size, rate limit,</text>
-<text x="301" y="433" fill="#8b949e" font-size="12">resolveItem(): game id first,</text>
-<text x="301" y="449" fill="#8b949e" font-size="12">unmatched goes to a queue</text>
-<rect x="573" y="356" width="179" height="92" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<text x="585" y="379" fill="#f0f6fc" font-size="13.5" font-weight="700">items</text>
-<text x="585" y="401" fill="#8b949e" font-size="12">one row per game id</text>
-<text x="585" y="417" fill="#8b949e" font-size="12">item_ids: every site id</text>
-<text x="585" y="433" fill="#8b949e" font-size="12">points to this item</text>
-<rect x="828" y="128" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<text x="840" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Prices</text>
-<text x="840" y="173" fill="#8b949e" font-size="12">price_points, daily_prices,</text>
-<text x="840" y="189" fill="#8b949e" font-size="12">market_snapshots per source</text>
-<rect x="828" y="234" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<text x="840" y="257" fill="#f0f6fc" font-size="13.5" font-weight="700">Sales</text>
-<text x="840" y="279" fill="#8b949e" font-size="12">one row per sale, same sale</text>
-<text x="840" y="295" fill="#8b949e" font-size="12">from two sites stored once</text>
-<rect x="828" y="364" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<text x="840" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Listings</text>
-<text x="840" y="409" fill="#8b949e" font-size="12">scans for detail, live_listings</text>
-<text x="840" y="425" fill="#8b949e" font-size="12">merged by seller and price</text>
-<rect x="828" y="494" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<text x="840" y="517" fill="#f0f6fc" font-size="13.5" font-weight="700">Where to get it</text>
-<text x="840" y="539" fill="#8b949e" font-size="12">NPC shops and price, drops,</text>
-<text x="840" y="555" fill="#8b949e" font-size="12">quest rewards, crafting</text>
-<rect x="828" y="600" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<text x="840" y="623" fill="#f0f6fc" font-size="13.5" font-weight="700">Wear and cards</text>
-<text x="840" y="645" fill="#8b949e" font-size="12">classicrank worn counts,</text>
-<text x="840" y="661" fill="#8b949e" font-size="12">meowdb cards, item_stats</text>
-<rect x="1137" y="364" width="226" height="76" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
-<text x="1149" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Hub API</text>
-<text x="1149" y="409" fill="#8b949e" font-size="12">/api/items/:id, route tables</text>
-<text x="1149" y="425" fill="#8b949e" font-size="12">paged, capped, declared fields</text>
-<rect x="1407" y="356" width="193" height="92" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.6"/>
-<text x="1419" y="379" fill="#f0f6fc" font-size="13.5" font-weight="700">Apps</text>
-<text x="1419" y="401" fill="#8b949e" font-size="12">Sin Builder, Scroll Lab,</text>
-<text x="1419" y="417" fill="#8b949e" font-size="12">NX Portfolio, Market,</text>
-<text x="1419" y="433" fill="#8b949e" font-size="12">Wiki, Maple Watch, MWatch</text>
-<rect x="30" y="704" width="1570" height="108" rx="8" fill="#161b22" stroke="#30363d"/>
-<text x="42" y="726" fill="#f0f6fc" font-size="13.5" font-weight="700">One fact, one row (dedup keys)</text>
-<text x="42" y="748" fill="#8b949e" font-size="12">Sale: item + price + seller + time within 2 minutes (and channel when both know it).</text>
-<text x="42" y="764" fill="#8b949e" font-size="12">Live listing: item + source + seller + channel + room + price; a complete post replaces the old set.</text>
-<text x="42" y="780" fill="#8b949e" font-size="12">History and price points: item + source + day; each source keeps its rows, readers merge at read time.</text>
-<text x="42" y="796" fill="#8b949e" font-size="12">Wear: game id + world + window + day; joins by game id and never creates an item.</text>
-<rect x="30" y="825" width="14" height="12" rx="3" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/><text x="50" y="836" fill="#8b949e" font-size="11">Input or source</text>
-<rect x="162.4" y="825" width="14" height="12" rx="3" fill="#161b22" stroke="#2dd4bf" stroke-width="1.6"/><text x="182.4" y="836" fill="#8b949e" font-size="11">Reference data</text>
-<rect x="288.64" y="825" width="14" height="12" rx="3" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/><text x="308.64" y="836" fill="#8b949e" font-size="11">Code that does the work</text>
-<rect x="470.32" y="825" width="14" height="12" rx="3" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/><text x="490.32" y="836" fill="#8b949e" font-size="11">Stored data</text>
-<rect x="578.08" y="825" width="14" height="12" rx="3" fill="#161b22" stroke="#3fb950" stroke-width="1.6"/><text x="598.08" y="836" fill="#8b949e" font-size="11">Output or consumer</text>
+<text x="42" y="173" fill="#8b949e" font-size="12">items, mobs, NPCs, maps,</text>
+<text x="42" y="189" fill="#8b949e" font-size="12">spawns, reach, hit areas,</text>
+<text x="42" y="205" fill="#8b949e" font-size="12">looks (read only)</text>
+<rect x="30" y="380" width="193" height="92" rx="8" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/>
+<text x="42" y="403" fill="#f0f6fc" font-size="13.5" font-weight="700">Chrome extension</text>
+<text x="42" y="425" fill="#8b949e" font-size="12">cozy.markets, meso.watch,</text>
+<text x="42" y="441" fill="#8b949e" font-size="12">meowdb, kerning.gg, g2g,</text>
+<text x="42" y="457" fill="#8b949e" font-size="12">classicrank, nexon</text>
+<rect x="30" y="624" width="193" height="76" rx="8" fill="#161b22" stroke="#2dd4bf" stroke-width="1.6"/>
+<text x="42" y="647" fill="#f0f6fc" font-size="13.5" font-weight="700">Reference files</text>
+<text x="42" y="669" fill="#8b949e" font-size="12">npc-shops.json</text>
+<text x="42" y="685" fill="#8b949e" font-size="12">crate-index.json</text>
+<rect x="283" y="364" width="240" height="124" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
+<text x="295" y="387" fill="#f0f6fc" font-size="13.5" font-weight="700">Import and ingest checks</text>
+<text x="295" y="409" fill="#8b949e" font-size="12">game import, extension posts and</text>
+<text x="295" y="425" fill="#8b949e" font-size="12">reference files all pass here:</text>
+<text x="295" y="441" fill="#8b949e" font-size="12">body shape, size, rate limit,</text>
+<text x="295" y="457" fill="#8b949e" font-size="12">resolveItem(): game id first,</text>
+<text x="295" y="473" fill="#8b949e" font-size="12">unmatched goes to a queue</text>
+<rect x="575" y="380" width="179" height="92" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="587" y="403" fill="#f0f6fc" font-size="13.5" font-weight="700">items</text>
+<text x="587" y="425" fill="#8b949e" font-size="12">one row per game id</text>
+<text x="587" y="441" fill="#8b949e" font-size="12">item_ids: every site id</text>
+<text x="587" y="457" fill="#8b949e" font-size="12">points to this item</text>
+<rect x="838" y="730" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="850" y="753" fill="#f0f6fc" font-size="13.5" font-weight="700">Prices</text>
+<text x="850" y="775" fill="#8b949e" font-size="12">price_points, daily_prices,</text>
+<text x="850" y="791" fill="#8b949e" font-size="12">market_snapshots per source</text>
+<rect x="838" y="136" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="850" y="159" fill="#f0f6fc" font-size="13.5" font-weight="700">Sales</text>
+<text x="850" y="181" fill="#8b949e" font-size="12">one row per sale, same sale</text>
+<text x="850" y="197" fill="#8b949e" font-size="12">from two sites stored once</text>
+<rect x="838" y="388" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="850" y="411" fill="#f0f6fc" font-size="13.5" font-weight="700">Listings</text>
+<text x="850" y="433" fill="#8b949e" font-size="12">scans for detail, live_listings</text>
+<text x="850" y="449" fill="#8b949e" font-size="12">merged by seller and price</text>
+<rect x="838" y="518" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="850" y="541" fill="#f0f6fc" font-size="13.5" font-weight="700">Where to get it</text>
+<text x="850" y="563" fill="#8b949e" font-size="12">NPC shops and price, drops,</text>
+<text x="850" y="579" fill="#8b949e" font-size="12">quest rewards, crafting</text>
+<rect x="838" y="624" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="850" y="647" fill="#f0f6fc" font-size="13.5" font-weight="700">Wear and cards</text>
+<text x="850" y="669" fill="#8b949e" font-size="12">classicrank worn counts,</text>
+<text x="850" y="685" fill="#8b949e" font-size="12">meowdb cards, item_stats</text>
+<rect x="838" y="250" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
+<text x="850" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">Game areas</text>
+<text x="850" y="295" fill="#8b949e" font-size="12">game_spawns, game_weapon_reach,</text>
+<text x="850" y="311" fill="#8b949e" font-size="12">game_hit_areas, game_looks</text>
+<rect x="1155" y="388" width="226" height="76" rx="8" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/>
+<text x="1167" y="411" fill="#f0f6fc" font-size="13.5" font-weight="700">Hub API</text>
+<text x="1167" y="433" fill="#8b949e" font-size="12">/api/items/:id, route tables</text>
+<text x="1167" y="449" fill="#8b949e" font-size="12">paged, capped, declared fields</text>
+<rect x="1425" y="380" width="193" height="92" rx="8" fill="#161b22" stroke="#3fb950" stroke-width="1.6"/>
+<text x="1437" y="403" fill="#f0f6fc" font-size="13.5" font-weight="700">Apps</text>
+<text x="1437" y="425" fill="#8b949e" font-size="12">Sin Builder, Scroll Lab,</text>
+<text x="1437" y="441" fill="#8b949e" font-size="12">NX Portfolio, Market,</text>
+<text x="1437" y="457" fill="#8b949e" font-size="12">Wiki, Maple Watch, MWatch</text>
+<rect data-role="label" x="633" y="331" width="72" height="16" rx="4" fill="#0d1117"/><text x="669" y="343" text-anchor="middle" fill="#c9d1d9" font-size="11">game files</text>
+<rect x="30" y="834" width="1588" height="108" rx="8" fill="#161b22" stroke="#30363d"/>
+<text x="42" y="856" fill="#f0f6fc" font-size="13.5" font-weight="700">One fact, one row (dedup keys)</text>
+<text x="42" y="878" fill="#8b949e" font-size="12">Sale: item + price + seller + time within 2 minutes (and channel when both know it).</text>
+<text x="42" y="894" fill="#8b949e" font-size="12">Live listing: item + source + seller + channel + room + price; a complete post replaces the old set.</text>
+<text x="42" y="910" fill="#8b949e" font-size="12">History and price points: item + source + day; each source keeps its rows, readers merge at read time.</text>
+<text x="42" y="926" fill="#8b949e" font-size="12">Wear: game id + world + window + day; joins by game id and never creates an item.</text>
+<rect x="30" y="955" width="14" height="12" rx="3" fill="#161b22" stroke="#f778ba" stroke-width="1.6"/><text x="50" y="966" fill="#8b949e" font-size="11">Input or source</text>
+<rect x="162.4" y="955" width="14" height="12" rx="3" fill="#161b22" stroke="#2dd4bf" stroke-width="1.6"/><text x="182.4" y="966" fill="#8b949e" font-size="11">Reference data</text>
+<rect x="288.64" y="955" width="14" height="12" rx="3" fill="#161b22" stroke="#a371f7" stroke-width="1.6"/><text x="308.64" y="966" fill="#8b949e" font-size="11">Code that does the work</text>
+<rect x="470.32" y="955" width="14" height="12" rx="3" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/><text x="490.32" y="966" fill="#8b949e" font-size="11">Stored data</text>
+<rect x="578.08" y="955" width="14" height="12" rx="3" fill="#161b22" stroke="#3fb950" stroke-width="1.6"/><text x="598.08" y="966" fill="#8b949e" font-size="11">Output or consumer</text>
 </svg>

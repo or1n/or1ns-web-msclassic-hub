@@ -63,3 +63,11 @@ test("stat equivalency: the found amount gives the same damage", () => {
   near(expectedDamage("physical", { ...stats, primary: 200 + x }), expectedDamage("physical", { ...stats, watk: 61 }), 1e-6);
   assert.equal(equivalentAmount("physical", { ...stats, critDamage: 0, critRate: 0 }, { from: "watk", delta: 1, to: "critRate" }), null);
 });
+
+test("totalAccuracy follows the class: magicians use INT, warriors their own divisor", async () => {
+  const { totalAccuracy, baseAccuracy } = await import("./game-formulas.mjs");
+  const s = { dex: 40, level: 50, luk: 100 };
+  assert.equal(totalAccuracy({ ...s, job: "Magician", int: 200, direct: 3 }), baseAccuracy(40, 50, 100, { job: "Magician", int: 200 }) + 3);
+  assert.equal(totalAccuracy({ ...s, job: "Warrior" }), Math.floor((48 + 100 + 60) / 2.5 + 10));
+  assert.equal(totalAccuracy(s), baseAccuracy(40, 50, 100));
+});

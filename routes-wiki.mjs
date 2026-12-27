@@ -1,5 +1,6 @@
 // D6: the wiki back-end pages as data: /api/wiki/<page> (formulas, classes, skills, shops, crafting) and /api/wiki/item-crafting.
 // Declared fields only, paged (?limit up to 200, ?offset), server-side search (?q) and sort (?sort, ?dir). Read only.
+import { AREA_PAGES, areaPage } from "./lib/game-areas.mjs";
 import { gameSkillCatalog } from "./lib/game-skills.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { join } from "node:path";
@@ -16,6 +17,8 @@ const catalog = (DATA) => gameSkillCatalog(DATA).skills;
 const dressShop = (db, r) => { const k = shopKeeper(db, r.shop); return { ...r, npc: k.npc, role: k.role, icon_url: itemPicture(db, r.item) }; };
 const dressRecipe = (db, r) => ({ ...r, icon_url: itemPicture(db, r.name), ingredients: (r.ingredients || []).map((i) => ({ ...i, icon_url: itemPicture(db, i.name) })) });
 const SUM = (what) => `D6: ${what}, declared fields only, paged ({ total, sort, dir, rows }; ?q search, ?sort, ?dir, ?limit up to 200, ?offset).`;
+
+const AREA_SUM = { spawns: "monster and NPC positions, roam range and respawn time per map", reach: "weapon swing and stab hit boxes", hitareas: "hit boxes and ranges of player, monster and item skills", looks: "hair, face and skin records" };
 
 export const wikiRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/wiki/formulas", summary: SUM("the documented game formulas with a sample result the hub computes"), handler: (req, res, c) => c.send(req, res, 200, wikiPage(formulaRows(), query(c), FORMULA_SPEC)) })
@@ -48,3 +51,5 @@ export const wikiRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/wiki/citizenship", summary: SUM("citizenship grades: level, contribution, shop and storage discounts, storage fee"), handler: (req, res, c) => c.send(req, res, 200, wikiPage(citizenshipRows(c.DATA), query(c), CITIZEN_SPEC)) })
   .add({ method: "GET", path: "/api/wiki/api", summary: SUM("our own back end: every route from docs/openapi.json (method, path, what it does)"), handler: (req, res, c) => c.send(req, res, 200, wikiPage(apiRows(API_FILE), query(c), API_SPEC)) });
+
+for (const id of AREA_PAGES) wikiRoutes.add({ method: "GET", path: "/api/wiki/" + id, summary: `T112: ${AREA_SUM[id]} from the game files, declared fields, paged ({ total, sort, dir, categories, rows }; ?q, ?cat, ?sort, ?dir, ?limit up to 200, ?offset).`, handler: (req, res, c) => c.send(req, res, 200, areaPage(c.db, id, query(c))) });
