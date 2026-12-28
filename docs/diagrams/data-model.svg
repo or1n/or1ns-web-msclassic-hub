@@ -72,7 +72,7 @@
 <rect x="838" y="624" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
 <text x="850" y="647" fill="#f0f6fc" font-size="13.5" font-weight="700">Wear and cards</text>
 <text x="850" y="669" fill="#8b949e" font-size="12">classicrank worn counts,</text>
-<text x="850" y="685" fill="#8b949e" font-size="12">meowdb cards, item_stats</text>
+<text x="850" y="685" fill="#8b949e" font-size="12">meowdb drop tables, item_stats</text>
 <rect x="838" y="250" width="233" height="76" rx="8" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
 <text x="850" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">Game areas</text>
 <text x="850" y="295" fill="#8b949e" font-size="12">game_spawns, game_weapon_reach,</text>

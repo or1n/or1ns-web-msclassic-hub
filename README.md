@@ -16,9 +16,7 @@
 
 Screenshots use public game data; personal data is covered; dark theme.
 
-<details>
-<summary><b>More screenshots (5)</b></summary>
-<br>
+### More screenshots
 
 Wide screens: the same page at 2560 and 3840 wide.
 
@@ -38,8 +36,6 @@ Algorithms: the maths the apps call, listed by name.
 
 <img src="docs/screenshots/algorithms.png" width="900" alt="MSClassic Hub">
 
-</details>
-
 ## Features
 
 | Feature | What you get |
@@ -58,37 +54,35 @@ Algorithms: the maths the apps call, listed by name.
 | **Coding methods in this repo** | Node 26 built-ins only (`node:http`, `node:sqlite`, `node:crypto`), memoised ETag endpoints with stale-while-revalidate rebuilds in workers, direct-ingest shape checks, all maths on the server, lit-html under Trusted Types. |
 | **Backup and settings** | A backup tile and a one-file export of the database, with anything secret-looking removed. Settings are saved per app and profile, and the newest copy wins. |
 
-<details>
-<summary><b>Feature screenshots (11)</b></summary>
-<br>
+### Feature screenshots
 
 **Wiki: every item, price, buff and crate**
 
-<img src="docs/screenshots/f1-wiki-items.png" width="730" alt="Wiki: every item, price, buff and crate">
+<img src="docs/screenshots/f1-wiki-items.png" width="639" alt="Wiki: every item, price, buff and crate">
 
 **Data page: what the hub holds**
 
-<img src="docs/screenshots/f2-data-missing.png" width="900" alt="Data page: what the hub holds">
+<img src="docs/screenshots/f2-data-missing.png" width="639" alt="Data page: what the hub holds">
 
 **Data page: what the hub holds**
 
-<img src="docs/screenshots/f3-data-scan.png" width="900" alt="Data page: what the hub holds">
+<img src="docs/screenshots/f3-data-scan.png" width="639" alt="Data page: what the hub holds">
 
 **Data page: what the hub holds**
 
-<img src="docs/screenshots/f4-data-sources.png" width="900" alt="Data page: what the hub holds">
+<img src="docs/screenshots/f4-data-sources.png" width="639" alt="Data page: what the hub holds">
 
 **Data page: what the hub holds**
 
-<img src="docs/screenshots/f5-data-datasets.png" width="610" alt="Data page: what the hub holds">
+<img src="docs/screenshots/f5-data-datasets.png" width="639" alt="Data page: what the hub holds">
 
 **Game version and maintenance**
 
-<img src="docs/screenshots/f6-nexon-version.png" width="900" alt="Game version and maintenance">
+<img src="docs/screenshots/f6-nexon-version.png" width="639" alt="Game version and maintenance">
 
 **Game maths: the algorithms list**
 
-<img src="docs/screenshots/f7-algorithms.png" width="900" alt="Game maths: the algorithms list">
+<img src="docs/screenshots/f7-algorithms.png" width="639" alt="Game maths: the algorithms list">
 
 **Item page: one item, every source**
 
@@ -104,37 +98,29 @@ Algorithms: the maths the apps call, listed by name.
 
 **Maple UI kit**
 
-<img src="docs/screenshots/f17-maple-ui-kit.png" width="900" alt="Maple UI kit">
-
-</details>
+<img src="docs/screenshots/f17-maple-ui-kit.png" width="450" alt="Maple UI kit">
 
 ## How it is built
+
+<img src="docs/diagrams/hub-layers.svg" width="900" alt="MSClassic hub layers: routes, library, formulas and the database">
 
 | Layer | How |
 | --- | --- |
 | **Front end** | Plain ES modules drawn with lit-html; Trusted Types and a strict Content-Security-Policy; styling from the shared library only; pixel theme |
 | **Back end** | `node:http` on port 8770; a worker thread for export and backup; Server-Sent Events for live updates |
-| **Data** | `node:sqlite` in WAL mode, schema migrations by version, bound parameters, never `SELECT *`; one item id across every source |
+| **Data** | `node:sqlite` in WAL mode, schema migrations by version, bound parameters, never `SELECT *`; one item id across every source; item facts from the game files, meowdb only for drop tables and price history |
 | **Speed** | Fingerprinted files cached for a year, ETag revalidation (304), gzip and brotli; heavy answers memoised with content-hash ETags |
 | **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; captured data is treated as hostile and unmatched rows wait in a queue |
 | **Backup** | `VACUUM INTO` in a worker, an integrity check and a restore check, one-file export |
 | **Quality** | `node:test` files next to the code; type check, lint, raw-HTML and secret scan before every release |
 
-<details>
-<summary><b>Tray</b></summary>
-<br>
+### Tray
 
 `MSClassicTray` (shared/tray) starts the hub, restarts it when it crashes or is killed (waits 2 to 30 s between quick failures), restarts it on a file change, and adopts a hub started by hand. Details: `shared/tray/README.md`.
 
-</details>
-
-<details>
-<summary><b>Game data</b></summary>
-<br>
+### Game data
 
 `tools/wz` writes the client's items, mobs, NPCs, quests, skills and maps to `data/game/*.json` (also `looks.json`: hair, face, skin and coupon pools, served by `/api/looks-catalog` and `/api/looks-available`; `life.json`: mob and NPC positions per map; `reach.json`: weapon hit boxes; `hitareas.json`: monster and item skill rows, with boxes where the client has them, both from `tools/wz/extract-areas.mjs`); `lib/game-import.mjs` imports them, the last four into `game_spawns`, `game_weapon_reach`, `game_hit_areas` and `game_looks`. The separate, independently-releasable `msclassic/apps/wz-lab` can add what `tools/wz` does not produce (footholds, full monster attack geometry, reactors, mounts, morphs, sounds, crafting/shop/string tables) with `node cli.mjs hub --out <this hub>/data/game`: it writes its own file names only (never `items.json`/`mobs.json`/etc, which stay `tools/wz`'s), and `game-import.mjs` reads them as optional extras — merged additively into `game_mobs` for attacks, upserted per id into new tables for the rest, so a partial wz-lab run can only add rows, never drop ones an earlier run wrote. The hub never runs or imports wz-lab's code, only reads the JSON it leaves on disk.
-
-</details>
 
 ## Run
 
