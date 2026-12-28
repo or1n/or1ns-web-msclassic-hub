@@ -107,7 +107,7 @@ Algorithms: the maths the apps call, listed by name.
 | Layer | How |
 | --- | --- |
 | **Front end** | Plain ES modules drawn with lit-html; Trusted Types and a strict Content-Security-Policy; styling from the shared library only; pixel theme |
-| **Back end** | `node:http` on port 8770; a worker thread for export and backup; Server-Sent Events for live updates |
+| **Back end** | local `node:http`; a worker thread for export and backup; Server-Sent Events for live updates |
 | **Data** | `node:sqlite` in WAL mode, schema migrations by version, bound parameters, never `SELECT *`; one item id across every source; item facts from the game files, meowdb only for drop tables and price history |
 | **Speed** | Fingerprinted files cached for a year, ETag revalidation (304), gzip and brotli; heavy answers memoised with content-hash ETags |
 | **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; captured data is treated as hostile and unmatched rows wait in a queue |
@@ -126,7 +126,7 @@ Algorithms: the maths the apps call, listed by name.
 
 Needs **Node 26** and the [web apps checkout](https://github.com/or1n/or1ns-web-apps) with its submodules.
 
-Start the hub, then open `http://127.0.0.1:8770/wiki/`:
+Start the hub, then open `http://localhost:<port>/wiki/`:
 
 ```powershell
 node msclassic/apps/hub/server.mjs
