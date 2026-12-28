@@ -6,6 +6,7 @@ import { memo } from "./lib/memo.mjs";
 import { marketOf } from "./lib/meowdb-market.mjs";
 import { mesowatchOf } from "./lib/mesowatch-market.mjs";
 import { cols } from "./lib/fields.mjs";
+import { displayName } from "./lib/item-cleanup.mjs";
 import { itemRecord } from "./lib/item-record.mjs";
 import { matchesSub } from "./web/js/web-logic.mjs";
 import { paged } from "../../../shared/node/paging.mjs";
@@ -90,7 +91,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     if (only === "card") rows = rows.filter((r) => r.has_card);
     rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
     const pg = paged(rows, url, { loopback: isHost(clientAddress(req)), declared: HUB_ITEM_FIELDS, defaultLimit: 100, maxLoopback: 5000, maxRemote: 100 });
-    return send(req, res, 200, { total: pg.total, offset: Number(q.get("offset")) || 0, items: pg.items, next_cursor: pg.next_cursor });
+    return send(req, res, 200, { total: pg.total, offset: Number(q.get("offset")) || 0, items: pg.items.map((r) => (r.name === undefined ? r : { ...r, name: displayName(r.name) })), next_cursor: pg.next_cursor });
   }
 
   // What a (sub)category is missing, per kind of data, with the ids to fetch. Drives the per-category buttons on the Wiki.
@@ -147,7 +148,7 @@ export async function routeHubDb(req, res, p, url, { db, send, DATA, readBody })
     const daily = db.prepare("SELECT day, source, median, low, high, n FROM daily_prices WHERE item_id = ? ORDER BY day").all(id);
     const prices = db.prepare("SELECT source, captured_at, usual, listed, sold, trend_pct AS trend FROM price_points WHERE item_id = ? ORDER BY captured_at DESC LIMIT 60").all(id).map(credited);
     return send(req, res, 200, {
-      item: { ...toRow(r), raw: r }, record: (() => { try { return itemRecord(db, { hub: id }); } catch { return null; } })(), stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily, meowdb_market: marketOf(db, id), mesowatch_market: mesowatchOf(db, id),
+      item: { ...toRow(r), name: displayName(r.name), raw: r }, record: (() => { try { return itemRecord(db, { hub: id }); } catch { return null; } })(), stats, card, scan, listings: lst, snapshots: snaps, sales, price_points: prices, daily_prices: daily, meowdb_market: marketOf(db, id), mesowatch_market: mesowatchOf(db, id),
       links: { cozy: `https://cozy.markets/items/${id}`, meowdb: r.meowdb_id || card ? `https://meowdb.com/msclassic/item-db/${r.meowdb_id ?? card?.item_id ?? id}` : null },
     });
   }

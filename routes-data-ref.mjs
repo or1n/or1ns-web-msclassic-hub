@@ -2,6 +2,7 @@
 import { gameRecipes } from "./lib/game-crafting.mjs";
 import { looksCatalog, looksAvailable } from "./lib/looks.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
+import { addAvatarRoutes } from "./routes-avatar.mjs";
 import { oneOf, andWhere } from "./lib/sql-ident.mjs";
 import { join } from "node:path";
 const TOP_EXPR = "COALESCE(NULLIF(i.site_category, ''), 'Other')", SUB_EXPR = "COALESCE(NULLIF(i.site_sub, ''), NULLIF(i.site_category, ''), 'Other')", SUB_EQ = "AND " + SUB_EXPR + " = ?";
@@ -222,3 +223,5 @@ export const dataGetRoutes = createRouteTable()
       });
       return send(req, res, 200, be.text, JSON_TYPE, be.pre);
   } });
+
+addAvatarRoutes(dataGetRoutes);

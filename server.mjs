@@ -329,6 +329,7 @@ const hubHandler = async (req, res) => {
       if (!dataServable(p.slice("/data/".length))) return send(req, res, 404, { error: "not found" });
       // an old saved picture address (a page may have kept one) is answered with the game extract's copy when there is one
       const own = ownIconFor(p);
+      if (own === null) return send(req, res, 404, { error: "not found" });
       if (own && own !== p) return await serveFile(req, res, DATA, own.slice("/data/".length));
       return await serveFile(req, res, DATA, p.slice("/data/".length));
     }

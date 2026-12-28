@@ -114,14 +114,7 @@ export const PNG_FULL = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** True when the bytes start with the full 8-byte PNG signature. */
 export const isPng = (buf) => buf.length >= 8 && PNG_FULL.every((b, i) => buf[i] === b);
 export const PREF_VALUE_MAX = 2 * 1024 * 1024;   // one saved setting (an app's state is a JSON string) may not be larger than this
-export const BULK_ICON_MAX = 64 * 1024;          // one icon in a bulk post, decoded
 export const PNG = [0x89, 0x50, 0x4e, 0x47], GIF = [0x47, 0x49, 0x46, 0x38];
-export function imageExt(buf) {
-  if (PNG.every((b, i) => buf[i] === b)) return "png";
-  if (GIF.every((b, i) => buf[i] === b)) return "gif";
-  if (buf.length > 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "webp";
-  return null;
-}
 
 // name key -> item id for price points from sites without our ids. Rebuilt only when the items table changed (count, highest id, total name length)
 // or after a minute, instead of reading every item on every post.
@@ -133,14 +126,6 @@ export function nameToId(db) {
   for (const r of db.prepare("SELECT id, name FROM items ORDER BY id").all()) { const k = nameKey(r.name); if (!map.has(k)) map.set(k, r.id); }
   Object.assign(NAME_MAP, { db, fp, at: Date.now(), map });
   return map;
-}
-
-/** Adds game ids to data/icons/meowdb/_missing.json (ids cdn.meowdb.com has no icon for); returns how many are listed now. */
-export async function addMeowdbMissing(DATA, ids) {
-  const dir = join(DATA, "icons", "meowdb"); await mkdir(dir, { recursive: true });
-  const file = join(dir, "_missing.json"); let miss = []; try { miss = JSON.parse(await readFile(file, "utf8")); } catch { /* new */ }
-  const all = [...new Set([...miss, ...ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)])];
-  await writeFile(file, JSON.stringify(all)); return all.length;
 }
 
 /** Read-only market routes on the route table (documented in docs/API-ROUTE-TABLE.md). */

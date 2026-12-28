@@ -1,13 +1,15 @@
 // Extract sprites and visual assets from MapleStory Classic game files (read-only) into
 // hub/data/sprites/ with a manifest in hub/data/game/sprites.json.
-// Usage: node extract-sprites.mjs [gameDataDir] [--only=ui,character,items,mobs,npcs,skills,map]
+// Usage: node extract-sprites.mjs [gameDataDir] [--only=ui,character,items,mobs,npcs,skills,map] [--out=<folder>]
+// --out writes <folder>/sprites and <folder>/game/sprites.json instead of hub/data (for trying things out).
+// Character and equip entries also keep their joint points (map) and layer (z); the character preview is composed from them.
 import { mkdirSync, writeFileSync, appendFileSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseImgBuffer } from './wz-reader.mjs';
 import { MsFile } from './ms-file.mjs';
 import { decodeCanvas, encodePng, buildStrip } from './image.mjs';
-import { GameFiles, walkCanvases, frames, resolveUol, safeName, hairColour, hairBase, faceColour, faceBase, skinColour, OWNED_DIRS, mergeManifest, linkedPictures } from './sprites-lib.mjs';
+import { GameFiles, partFields, walkCanvases, frames, resolveUol, safeName, hairColour, hairBase, faceColour, faceBase, skinColour, OWNED_DIRS, mergeManifest, linkedPictures } from './sprites-lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -15,9 +17,11 @@ const DATA = (args.find(a => !a.startsWith('--')) || 'C:/Nexon/Library/maplestor
 const onlyArg = args.find(a => a.startsWith('--only='));
 const ONLY = onlyArg ? new Set(onlyArg.slice(7).split(',')) : null;
 const run = phase => !ONLY || ONLY.has(phase);
-const OUT = join(here, '../../data/sprites');
-const MANIFEST = join(here, '../../data/game/sprites.json');
-const LOG = fileURLToPath(new URL('../../../../../data/logs/wz-sprites.log', import.meta.url));
+const outArg = args.find(a => a.startsWith('--out='))?.slice(6);
+const ROOT = outArg ? resolve(outArg) : join(here, '../../data');
+const OUT = join(ROOT, 'sprites');
+const MANIFEST = join(ROOT, 'game/sprites.json');
+const LOG = outArg ? join(ROOT, 'wz-sprites.log') : fileURLToPath(new URL('../../../../../data/logs/wz-sprites.log', import.meta.url));
 const MINIMAP_SAMPLE = Infinity; // every map with a minimap (was a 40-map sample)
 
 mkdirSync(dirname(LOG), { recursive: true });
@@ -56,6 +60,7 @@ function emit(category, rel, source, src, node, extra = {}) {
     const delay = node.delay ?? r.node?.delay;
     const e = { file: rel, category, source, width: d.width, height: d.height, bytes: png.length, originX: ox, originY: oy };
     if (delay != null) e.delay = Number(delay);
+    if (category === 'character/skin' || category === 'character/hair' || category === 'character/face' || category === 'item/equip') Object.assign(e, partFields(node, r.node));
     if (r.link) e.canvas = r.link;
     Object.assign(e, extra);
     entries.push(e);
@@ -100,6 +105,7 @@ log(`start, data dir ${DATA}, output ${OUT}`, true);
 if (!gf.dataFiles('UI').length) throw new Error(`no game data in ${DATA}`);
 if (!ONLY) for (const d of OWNED_DIRS) rmSync(join(OUT, d), { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
+mkdirSync(dirname(MANIFEST), { recursive: true });
 
 // ---------- 1. UI ----------
 function uiGroup(img, parts) {
@@ -146,7 +152,7 @@ if (run('character')) {
   const hairStr = findSection(str, 'Hair') || {}, faceStr = findSection(str, 'Face') || {};
   const POSES = ['stand1', 'stand2', 'walk1', 'walk2'];
   // Skins: body 0000200N, head 0001200N.
-  for (const { w, path, offset, file } of gf.images('Character').filter(x => /^0001?200[0-9][.]img$/.test(x.path))) {
+  for (const { w, path, offset, file } of gf.images('Character').filter(x => /^000[01]20[0-9]{2}[.]img$/.test(x.path))) {
     const id = idOf(path), part = id >= 12000 ? 'head' : 'body';
     try {
       const tree = w.parseImage(offset);
@@ -193,6 +199,12 @@ if (run('character')) {
     });
     gf.dropCache();
   }
+  // the layer order (front first) and which slot codes each layer belongs to
+  const zmap = gf.parse('Base', 'zmap.img')?.tree, smap = gf.parse('Base', 'smap.img')?.tree;
+  if (zmap && smap) {
+    character.zmap = Object.keys(zmap);
+    character.smap = Object.fromEntries(Object.entries(smap).filter(([, v]) => typeof v === 'string'));
+  } else problems.push('Base: zmap.img or smap.img not found');
   character.rules = {
     hair: 'colour = id % 10; base style = id - colour (e.g. 30000..30007 are one style in 8 colours)',
     face: 'colour = floor(id / 100) % 10; base face = id - colour * 100 (e.g. 20000, 20100 ... 20800)',
@@ -222,15 +234,23 @@ if (run('items')) {
         const tree = w.parseImage(offset);
         const src = { buf: w.buf, tree };
         iconRaw(tree, src, ['info'], tree.info, id, `${file}/${path}/info/iconRaw`);
-        // One standing frame: stand1/0 or stand2/0, else the first numbered sub-look (weapons by type).
-        let pose = null, base = null;
-        for (const p of ['stand1', 'stand2']) if (tree[p]?.['0']) { pose = tree[p]['0']; base = [p, '0']; break; }
-        if (!pose) for (const [k, v] of Object.entries(tree)) {
-          if (!/^[0-9]+$/.test(k) || !v) continue;
-          for (const p of ['stand1', 'stand2']) if (v[p]?.['0']) { pose = v[p]['0']; base = [k, p, '0']; break; }
-          if (pose) break;
+        // Both standing poses (frame 0), else the pose-less "default" look. A cash weapon has one such set per weapon type.
+        const subs = [[], ...Object.keys(tree).filter(k => /^[0-9]+$/.test(k)).map(k => [k])];
+        const info = { slot, islot: String(tree.info?.islot ?? ''), vslot: String(tree.info?.vslot ?? '') };
+        if (tree.info?.stand) info.stand = Number(tree.info.stand);
+        for (const sub of subs) {
+          const look = sub.length ? tree[sub[0]] : tree;
+          let poses = ['stand1', 'stand2'].filter(p => look?.[p]?.['0']).map(p => [p, '0']);
+          if (!poses.length && look?.default) poses = [['default']];
+          for (const pose of poses) {
+            const base = [...sub, ...pose];
+            const node = base.reduce((n, k) => n?.[k], tree);
+            const put = (parts, n) => emit('item/equip', `items/equip/${id}/${relPath(parts)}.png`, `${file}/${path}/${parts.join('/')}`, src, n, info);
+            // "default" can itself be the picture
+            if (node?._type === 'Canvas') put([...base, 'default'], node);
+            else walkCanvases(tree, node, put, base);
+          }
         }
-        if (pose) walkCanvases(tree, pose, (parts, node) => emit('item/equip', `items/equip/${id}/${relPath(parts)}.png`, `${file}/${path}/${base.join('/')}/${parts.join('/')}`, src, node, { slot }), base);
       } catch (e) { problems.push(`Character/${slot}/${path}: ${e.message}`); }
       step(i);
     });

@@ -9,7 +9,7 @@ import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 import { canonicalId, knownItemId, skipUnknown, upsertItems, createJob, upsertItemStats } from "./lib/db.mjs";
 import { relinkItem } from "./lib/item-index.mjs";
 import { cozyIds } from "./lib/cozy-ids.mjs";
-import { jobOpenUrl, addMeowdbMissing } from "./routes-market-lib.mjs";
+import { jobOpenUrl } from "./routes-market-lib.mjs";
 
 export const marketPostRoutes = createRouteTable()
   .add({ method: "POST", limit: 512 * 1024, path: "/api/jobs", body: BODY["/api/jobs"], summary: "Jobs", handler: async (req, res, c) => {
@@ -34,11 +34,6 @@ export const marketPostRoutes = createRouteTable()
       if (!allowed) return send(req, res, 400, { error: "this job has no allowed page to open (only https cozy.markets, meso.watch, meowdb.com)" });
       const job = createJob(db, { kind: body.kind, params: body.params, returnUrl: body.return_url, createdBy: body.created_by });
       return send(req, res, 200, { job, open_url: jobOpenUrl(job) });
-  } })
-  .add({ method: "POST", limit: 1024 * 1024, path: "/api/icons/meowdb-miss", body: BODY["/api/icons/meowdb-miss"], summary: "ids cdn.meowdb.com has no icon for: { ids: [..] } added to data/icons/meowdb/_missing.json", handler: async (req, res, c) => {
-    const { send, DATA } = c;
-      const b = c.body;
-      return send(req, res, 200, { ok: true, missing: await addMeowdbMissing(DATA, Array.isArray(b?.ids) ? b.ids.slice(0, 2000) : []) });
   } })
   .add({ method: "POST", limit: 4 * 1024 * 1024, path: "/api/item-stats", body: BODY["/api/item-stats"], summary: "Read /api/item-stats", handler: async (req, res, c) => {
     const { send, db } = c;

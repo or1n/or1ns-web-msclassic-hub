@@ -24,6 +24,7 @@ import { isPng } from "./routes-market-lib.mjs";
 import { json, writeJson, loadScans, NAME_ALIAS, applyCard, STATIC_GET, jsonObj, SKILL_LIMIT, filesVersion } from "./routes-data-lib.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
 import { dataGetRoutes } from "./routes-data-ref.mjs";
+import { keepLegacyBody, noBody } from "./lib/legacy-body.mjs";
 import { liveRoutes, routeLive } from "../maple-watch/routes-live.mjs";
 export * from "./routes-data-lib.mjs";
 export { dataGetRoutes };
@@ -111,31 +112,30 @@ export const dataPostRoutes = createRouteTable()
       }
       return send(req, res, 200, { ok: true, item_id: card.item_id, name: card.name, missing: card.missing });
   } });
-export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
-  // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
-  const send = (rq, rs, status, body, type, pre) => {
-    if (status === 200 && rq.method === "GET" && STATIC_GET.has(p)) rs.setHeader("Cache-Control", "private, max-age=60, stale-while-revalidate=300");
-    return sendBase(rq, rs, status, body, type, pre);
-  };
-  const rulesFile = join(DATA, "rules", "rules.json");
-  if (await dataRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataGetRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataPostRoutes.dispatch(req, res, p, { send, DATA, db }) || await liveRoutes.dispatch(req, res, p, { send, DATA, db })) return true;
-  const live = await routeLive(req, res, p, { DATA, send, readBody });   // Maple Watch's live routes (maple-watch/routes-live.mjs)
-  if (live !== null) return live;
-  if (req.method === "GET" && p === "/api/alerts") {
+// Moved POST routes that take no body, for keepLegacyBody.
+/** @type {Array<[string | RegExp, number]>} */
+const MOVED = [["/api/aliases/rebuild", 0]];
+
+dataGetRoutes
+  .add({ method: "GET", path: "/api/alerts", summary: "The alerts the saved rules raise on the latest scans.", handler: async (req, res, c) => {
+    const { send, DATA, db } = c;
     // the rules look at the age of a scan in minutes, so the answer may be 30 s old
-    const e = await hubMemo.getAsync("alerts|" + DATA, { ttl: 30000, version: () => filesVersion(db, DATA) }, async () => evaluateRules((await json(rulesFile, { rules: [] })).rules, await loadScans(DATA), (await readCatalog(DATA)).items));
+    const e = await hubMemo.getAsync("alerts|" + DATA, { ttl: 30000, version: () => filesVersion(db, DATA) }, async () => evaluateRules((await json(join(DATA, "rules", "rules.json"), { rules: [] })).rules, await loadScans(DATA), (await readCatalog(DATA)).items));
     return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
-  }
-  const refM = p.match(/^[/]api[/]reference[/]([a-z0-9.-]+)[/]([a-z0-9-]+)$/i);
-  if (req.method === "GET" && refM) {
-    try { return send(req, res, 200, JSON.parse(await readFile(join(DATA, "reference", refM[1], "pages", refM[2] + ".json"), "utf8"))); } catch { return send(req, res, 404, { error: "no such reference page" }); }
-  }
-  if (req.method === "GET" && (p === "/api/fashion" || p === "/api/fashion-items")) {
-    const j = await json(join(DATA, "reference", p === "/api/fashion" ? "fashion-releases.json" : "fashion-items.json"), null);
-    return send(req, res, j ? 200 : 404, j || { error: "no msclassicfashion data yet: open msclassicfashion.com/en/mystery with the extension" });
-  }
+  } })
+  .add({ method: "GET", path: "/api/reference/:source([a-zA-Z0-9.-]+)/:page([a-zA-Z0-9-]+)", summary: "One saved reference page.", handler: async (req, res, c) => {
+    try { return c.send(req, res, 200, JSON.parse(await readFile(join(c.DATA, "reference", c.params.source, "pages", c.params.page + ".json"), "utf8"))); } catch { return c.send(req, res, 404, { error: "no such reference page" }); }
+  } });
+for (const [path, file] of [["/api/fashion", "fashion-releases.json"], ["/api/fashion-items", "fashion-items.json"]]) {
+  dataGetRoutes.add({ method: "GET", path, summary: path === "/api/fashion" ? "Fashion releases read from msclassicfashion." : "Fashion items read from msclassicfashion.", handler: async (req, res, c) => {
+    const j = await json(join(c.DATA, "reference", file), null);
+    return c.send(req, res, j ? 200 : 404, j || { error: "no msclassicfashion data yet: open msclassicfashion.com/en/mystery with the extension" });
+  } });
+}
+dataGetRoutes
   // The meowdb pages of one crate's items, for the extension to walk (one crate at a time keeps it small).
-  if (req.method === "GET" && p === "/api/crate-queue") {
+  .add({ method: "GET", path: "/api/crate-queue", summary: "The crates to read, or with ?i= the meowdb pages of one crate, stale ones first.", handler: async (req, res, ctx) => {
+    const { send, DATA, db } = ctx;
     const idx = await json(join(DATA, "reference", "crate-index.json"), null);
     if (!idx) return send(req, res, 404, { error: "no crate index yet" });
     // per item: the meowdb id and when its price history was last read; every item is queued, stale ones first (lib/crate-queue.mjs)
@@ -165,12 +165,27 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
     const c = isGroup ? { crate: groupRows[i - nC]?.name, start: null } : idx.crates[i]; if (!c || !c.crate) return send(req, res, 404, { error: "no such crate" });
     const s2 = isGroup ? gscan(groupRows[i - nC]) : scan(c);
     return send(req, res, 200, { crate: c.crate, start: c.start, urls: [...s2.todo, ...s2.done], skipped: 0, missing: s2.missing });
-  }
+  } })
+  .add({ method: "GET", path: "/api/aliases", summary: "Known item spellings (?q=, at most 200) and the total.", handler: (req, res, c) => {
+    const { send, db } = c;
+    ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") });
+  } });
+dataPostRoutes
+  .add({ method: "POST", path: "/api/aliases/rebuild", summary: "Build the item spellings again.", limit: 1024, body: noBody, handler: (req, res, c) => c.send(req, res, 200, { ok: true, ...rebuildAliases(c.db) }) });
+
+export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
+  // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
+  const send = (rq, rs, status, body, type, pre) => {
+    if (status === 200 && rq.method === "GET" && STATIC_GET.has(p)) rs.setHeader("Cache-Control", "private, max-age=60, stale-while-revalidate=300");
+    return sendBase(rq, rs, status, body, type, pre);
+  };
+  keepLegacyBody(req, p, readBody, MOVED);
+  if (await dataRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataGetRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataPostRoutes.dispatch(req, res, p, { send, DATA, db }) || await liveRoutes.dispatch(req, res, p, { send, DATA, db })) return true;
+  const live = await routeLive(req, res, p, { DATA, send, readBody });   // Maple Watch's live routes (maple-watch/routes-live.mjs)
+  if (live !== null) return live;
   // The per-world list the meso.watch page loads (price, spread, trend, sold, asks, history per item), filed as declared fields.
   if (req.method === "POST" && p === "/api/mesowatch/list") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, fileMesoWatchList(db, b)); }
   if (req.method === "POST" && p === "/api/mesowatch/sold") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, { ok: true, ...fileMesoWatchSold(db, b.id, b.rows) }); }
-  if (req.method === "POST" && p === "/api/aliases/rebuild") return send(req, res, 200, { ok: true, ...rebuildAliases(db) });
-  if (req.method === "GET" && p === "/api/aliases") { ensureAliases(db); const q = new URL(req.url, "http://x").searchParams.get("q"); return send(req, res, 200, { total: db.prepare("SELECT COUNT(*) AS n FROM item_aliases").get().n, rows: db.prepare("SELECT a.alias, a.source, i.name AS item FROM item_aliases a JOIN items i ON i.id = a.item_id WHERE ? IS NULL OR a.alias LIKE ? OR i.name LIKE ? ORDER BY i.name LIMIT 200").all(q || null, "%" + (q || "") + "%", "%" + (q || "") + "%") }); }
   return null;
 }
 

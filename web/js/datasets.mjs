@@ -17,7 +17,6 @@ export const DATASETS = [
     ["/api/item-stats", "Stats read per item"],
     ["/api/scanned-items", "Items scanned and when"],
     ["/api/icons/missing", "Items still without an icon"],
-    ["/api/icons/meowdb-needed", "Items without an MSClassic (meowdb) icon yet"],
     ["/api/items/lookup?q=", "Find an item by name", "q"],
     ["/api/variants?id=", "Variants of one item", "id"],
   ]],

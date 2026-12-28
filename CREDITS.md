@@ -38,5 +38,4 @@ These sites belong to their makers; their data keeps their terms.
 - [msclassicfashion.com](https://msclassicfashion.com/): appearance data
 - [g2g.com](https://www.g2g.com/): meso price
 - [nexon.com](https://www.nexon.com/maplestory/): news, crates and official rates
-- [maplestory.io](https://maplestory.io/): character and item pictures
 - [henesys.gg](https://henesys.gg/): damage formula check

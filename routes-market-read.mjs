@@ -46,29 +46,14 @@ export const marketGetRoutes = createRouteTable()
     const { send, db, url } = c;
       return send(req, res, 200, { jobs: listJobs(db, { status: url.searchParams.get("status"), limit: Math.max(1, Math.min(Number(url.searchParams.get("limit")) || 30, 200)) }) });
   } })
-  .add({ method: "GET", path: "/api/icons/meowdb-needed", summary: "game ids whose picture is not MSClassic's own yet (taken from maplestory.io, or a meowdb link not kept here)", handler: async (req, res, c) => {
-    const { send, db } = c;
-      // use items (2xxxxxx: potions, buffs, scrolls) first: the apps show them most
-      const rows = db.prepare("SELECT DISTINCT game_id FROM items WHERE game_id IS NOT NULL AND (icon_url IS NULL OR icon_url NOT LIKE '/data/icons/meowdb/%') AND (icon_source IS NULL OR icon_source NOT LIKE 'cozy%') ORDER BY (game_id / 1000000 = 2) DESC, game_id").all();
-      // skip ids already saved on disk and ids meowdb does not have (remembered in _missing.json), so each run moves on
-      const { readdir, readFile: rfI } = await import("node:fs/promises");
-      const dir = new URL("./data/icons/meowdb/", import.meta.url);
-      const have = new Set((await readdir(dir).catch(() => [])).map((f) => Number(f.replace(/\.png$/, ""))));
-      let miss = []; try { miss = JSON.parse(await rfI(new URL("_missing.json", dir), "utf8")); } catch { /* none yet */ }
-      const skip = new Set([...have, ...miss.map(Number)]);
-      const ids = rows.map((r) => r.game_id).filter((g) => !skip.has(Number(g)));
-      return send(req, res, 200, { ids, saved: have.size, missing: miss.length });
-  } })
-  .add({ method: "GET", path: "/api/icon", summary: "One address for any game picture: /api/icon?src=<url> sends the MSClassic copy saved in the hub when there is one (skills: data/icons/skills, items: data/icons/meowdb), else the original address. Mapl", handler: async (req, res, c) => {
+  .add({ method: "GET", path: "/api/icon", summary: "One address for any game picture: /api/icon?src=<address> sends the game extract's copy. An address with no copy there gets 404.", handler: async (req, res, c) => {
     const { send, url } = c;
       const { access } = await import("node:fs/promises"); const src = String(url.searchParams.get("src") || "");
-      const sk = src.match(/classes\/icons\/(\d+)\.png/), it = src.match(/(?:icons\/(?:maplestory|meowdb|game)\/|cdn\.meowdb\.com\/icons\/|\/item\/)(\d{7})/);
-      // the game extract first, then the hub's own saved copies; never another site
       const own = ownIconFor(src);
-      for (const local of [typeof own === "string" && own, sk && `/data/icons/skills/${sk[1]}.png`, it && `/data/icons/meowdb/${it[1]}.png`, it && `/data/icons/maplestory/${it[1]}.png`].filter(Boolean)) {
-        try { await access(new URL("." + local, import.meta.url)); res.writeHead(302, { Location: local, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not saved */ }
+      if (typeof own === "string") {
+        try { await access(new URL("." + own, import.meta.url)); res.writeHead(302, { Location: own, "Cache-Control": "no-cache" }); return res.end(); } catch { /* not extracted */ }
       }
-      if (/^\/(data|shared)\//.test(src) && !src.includes(String.fromCharCode(92))) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
+      if (own === undefined && /^\/(data|shared)\//.test(src) && !src.includes(String.fromCharCode(92))) { res.writeHead(302, { Location: src }); return res.end(); }   // an address on this hub
       return send(req, res, 404, { error: "no picture" });
   } })
   .add({ method: "GET", path: "/api/icons/missing", summary: "Read /api/icons/missing", handler: async (req, res, c) => {

@@ -74,6 +74,15 @@ export class GameFiles {
   }
 }
 
+// What the character preview needs from a canvas: joint points relative to its origin ({ name: [x, y] }) and its layer name.
+export function partFields(node, pixelNode) {
+  const map = node.map ?? pixelNode?.map, z = node.z ?? pixelNode?.z;
+  const out = {};
+  if (map) out.map = Object.fromEntries(Object.entries(map).filter(([, v]) => Number.isFinite(v?.x) && Number.isFinite(v?.y)).map(([k, v]) => [k, [v.x, v.y]]));
+  if (z != null) out.z = String(z);
+  return out;
+}
+
 // Follow a UOL: its path is relative to the folder holding the UOL node.
 export function resolveUol(tree, baseParts, path) {
   const parts = [...baseParts];
