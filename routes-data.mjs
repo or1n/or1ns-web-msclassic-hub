@@ -39,15 +39,7 @@ export const dataRoutes = createRouteTable()
   } })
   .add({ method: "GET", path: "/api/buffs/catalog", summary: "Every timed buff (skill id, name, job, durations, picture) and the frame and shade pictures Maple Watch and MWatch recognise from.", handler: async (req, res, c) => c.send(req, res, 200, await buffCatalog(c.DATA)) })
   .add({ method: "GET", path: "/api/skill-durations", summary: "Buff seconds per skill level, by skill name, from the game files.", handler: async (req, res, c) => c.send(req, res, 200, { skills: await skillDurations(c.DATA) }) })
-  .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } })
-  .add({ method: "POST", path: "/api/skills", summary: "File the skill catalog from meowdb: { skills: [...] } (up to 2000).", limit: SKILL_LIMIT, body: (/** @type {any} */ v) => (v && Array.isArray(v.skills) && v.skills.length ? { ok: true, value: v } : { ok: false, error: "skills (a list) required" }), handler: async (req, res, c) => {
-    const body = /** @type {any} */ (c.body);
-    const skills = body.skills.slice(0, 2000).map((x) => ({ name: String(x.name || "").slice(0, 80), job: String(x.job || "").slice(0, 40), rank: String(x.rank || "").slice(0, 20), max_level: Number(x.max_level) || null, cooldown: x.cooldown ? String(x.cooldown).slice(0, 40) : null, duration: x.duration ? String(x.duration).slice(0, 60) : null, description: String(x.description || "").slice(0, 600), prerequisite: x.prerequisite ? String(x.prerequisite).slice(0, 200) : null, icon_url: x.icon_url ? String(x.icon_url).slice(0, 300) : null, source_url: x.source_url ? String(x.source_url).slice(0, 200) : null, source: "meowdb.com" }));
-    const out = { updated_at: new Date().toISOString(), source: "https://meowdb.com/msclassic/skills", count: skills.length, skills };
-    await mkdir(join(c.DATA, "reference"), { recursive: true });
-    await writeFile(join(c.DATA, "reference", "skills-catalog.json"), JSON.stringify(out, null, 1));
-    c.send(req, res, 200, { ok: true, count: skills.length });
-  } });
+  .add({ method: "GET", path: "/api/skill-build", summary: "One character's skills: ?job= and ?level= give the job line, SP per job, max levels and buff lengths.", handler: async (req, res, c) => { const q = new URL(req.url, "http://x").searchParams; c.send(req, res, 200, await skillBuild(c.DATA, { job: q.get("job"), level: q.get("level") })); } });
 /** Read routes moved from the if-chain (same answers; docs and size checks come with the table). */
 export const dataPostRoutes = createRouteTable()
   .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/nx-teach", body: BODY["/api/nx-teach"], summary: "a recording's own notes (the map-change recorder: brightness and match scores per look) next to its pictures NX reader: an icon you named after it was not recognised (its picture and how the matching ", handler: async (req, res, c) => {
@@ -68,7 +60,7 @@ export const dataPostRoutes = createRouteTable()
       const r = fileApiAnswer(db, body, item?.id);
       return send(req, res, 200, { ok: true, kind: r.kind, filed: r.filed, item_found: !!item });
   } })
-  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/mesowatch/item", body: BODY["/api/mesowatch/item"], summary: "The write routes for crafting, NPC shops, looks, the item index and fashion were removed: nothing posted to them (lib/direct-ingest.mjs files them from the direct readers). One item from meso.watch, r", handler: async (req, res, c) => {
+  .add({ method: "POST", limit: 16 * 1024 * 1024, path: "/api/mesowatch/item", body: BODY["/api/mesowatch/item"], summary: "The write routes for crafting, NPC shops, looks, the item index and fashion were removed: nothing posted to them. One item from meso.watch, r", handler: async (req, res, c) => {
     const { send, db } = c;
       const b = c.body;
       const gid = Number(String(b.id || "").split(":").pop()); const item = gid ? db.prepare("SELECT id FROM items WHERE game_id = ? LIMIT 1").get(gid) : null;

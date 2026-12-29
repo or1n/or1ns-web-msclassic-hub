@@ -1,5 +1,5 @@
-// Thief (1st job) and Assassin (2nd job) skill levels -> the stats they give. Per-level values as listed on meowdb.com skill pages
-// (meowdb.com/msclassic/skills/thief/... and /assassin/..., read 2026-12-11, after the COT2 update). Pure.
+// Thief (1st job) and Assassin (2nd job) skill levels -> the stats they give. Per-level values as in the game files' level texts
+// (skills.game.test.mjs checks every column against data/game/skills.json). Pure.
 import { masteryFactor } from "../damage.mjs";
 
 const seq = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));

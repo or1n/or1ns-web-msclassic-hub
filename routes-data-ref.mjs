@@ -14,7 +14,7 @@ import { findItem } from "./lib/aliases.mjs";
 import { ownIcons } from "./lib/own-icons.mjs";
 import { crateIndexWithPictures, shopsWithPictures } from "./lib/game-pictures.mjs";
 import { memo as hubMemo } from "./lib/memo.mjs";
-import { buffCatalog } from "./lib/buff-catalog.mjs";
+import { buffCatalog, preferGame } from "./lib/buff-catalog.mjs";
 import { json, loadScans, loadCards, referenceEntry, filesVersion } from "./routes-data-lib.mjs";
 import { statSync } from "node:fs";
 import { HAS, NEEDS_CARD, fieldSources } from "./lib/game-facts.mjs";
@@ -193,7 +193,7 @@ export const dataGetRoutes = createRouteTable()
     const { send, DATA, db } = c;
       const file = join(DATA, "reference", "npc-shops.json");
       // the captured titles glue the NPC's name to the role ("SamArmor Seller"): each shop gets npc, role and pictures from the game tables
-      const e = await hubMemo.getAsync("npc-shops:" + DATA, { ttl: 600000, version: () => mtimeOf(file) }, async () => { const j = await json(file, null); return j ? shopsWithPictures(db, DATA, j) : { error: "no NPC shop data yet: capture meowdb.com/msclassic/npc-shops and run scripts/build-npc-shops.mjs", __404: true }; });
+      const e = await hubMemo.getAsync("npc-shops:" + DATA, { ttl: 600000, version: () => mtimeOf(file) }, async () => { const j = await json(file, null); return j ? shopsWithPictures(db, DATA, j) : { error: "no NPC shop data stored: the game files do not hold shop stock", __404: true }; });
       return send(req, res, e.value.__404 ? 404 : 200, e.text, JSON_TYPE, e.pre);
   } })
   .add({ method: "GET", path: "/api/buffs", summary: "Read /api/buffs", handler: async (req, res, c) => {
@@ -203,19 +203,23 @@ export const dataGetRoutes = createRouteTable()
       const out = [];
       // old captures kept the page's escapes (Drake&#x27;s Meat): decoded here, so the same item from the game files is not listed a second time
       const unesc = (s) => (typeof s === "string" ? s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : s);
+      const game = (await buffCatalog(DATA)).items, byId = new Map(game.map((e) => [e.id, e])), byName = new Map(game.map((e) => [e.name.toLowerCase(), e]));
+      const used = new Set();
       for (const r of db.prepare("SELECT item_id, json FROM cards").all()) {
         const c = JSON.parse(r.json); c.name = unesc(c.name); c.description = unesc(c.description);
         if (!c.stats?.duration) continue;
         const item = db.prepare("SELECT id, name, usual, icon_url, game_id FROM items WHERE LOWER(name) = LOWER(?) OR id = ? ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 1").get(c.name, c.item_id, c.name) || {};
         const effects = Object.entries(c.stats).filter(([k]) => EFFECT[k]).map(([k, v]) => ({ key: k, ...EFFECT[k], value: v.value }));
-        out.push({ id: item.id ?? c.item_id, meowdb_id: c.item_id, name: c.name, category: c.category, subtype: c.subtype, description: c.description ?? null, effects, duration_min: c.stats.duration.value, npc_sell_back: c.stats.npc_sell_back_per_unit?.value ?? null, max_per_stack: c.stats.max_per_stack?.value ?? null, tradeable: (c.tags || []).some((t) => /tradeable/i.test(t)),
+        const own = byId.get(item.game_id) ?? byName.get(String(c.name).toLowerCase());
+        if (own) used.add(own.id);
+        out.push(preferGame({ id: item.id ?? c.item_id, meowdb_id: c.item_id, name: c.name, category: c.category, subtype: c.subtype, description: c.description ?? null, effects, duration_min: c.stats.duration.value, npc_sell_back: c.stats.npc_sell_back_per_unit?.value ?? null, max_per_stack: c.stats.max_per_stack?.value ?? null, tradeable: (c.tags || []).some((t) => /tradeable/i.test(t)),
           slot: c.stacking?.slot ?? null, conflicts_with: c.stacking?.same_slot ?? [], stacking_rule: c.stacking?.rule ?? null, buy: c.buy || [], drops: c.drops || [], price: item.usual ?? null, icon_url: item.icon_url ?? c.icon_url ?? null,
-          links: { cozy: `https://cozy.markets/items/${item.id ?? c.item_id}`, meowdb: `https://meowdb.com/msclassic/item-db/${c.item_id}` }, source: "meowdb.com + cozy.markets" });
+          links: { cozy: `https://cozy.markets/items/${item.id ?? c.item_id}`, meowdb: `https://meowdb.com/msclassic/item-db/${c.item_id}` }, source: "meowdb.com + cozy.markets" }, own));
       }
       // every buff item the game files have a length for (Maplemas Ham, the roasted foods ...) that meowdb has no card for
       const seen = new Set(out.map((x) => x.name.toLowerCase()));
-      for (const e of (await buffCatalog(DATA)).items) {
-        if (seen.has(e.name.toLowerCase())) continue;
+      for (const e of game) {
+        if (used.has(e.id) || seen.has(e.name.toLowerCase())) continue;
         out.push({ id: e.id, meowdb_id: null, game_id: e.id, name: e.name, category: "Use", subtype: "Buff", description: e.description || null, effects: e.effects, duration_min: Math.round((e.timeSec / 60) * 100) / 100, npc_sell_back: null, max_per_stack: null,
           tradeable: null, slot: null, conflicts_with: [], stacking_rule: null, buy: [], drops: [], price: null, icon_url: `/data/icons/game/${e.id}.png`, links: {}, source: "game files" });
       }
