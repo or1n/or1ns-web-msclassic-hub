@@ -5,7 +5,6 @@ import { dailyProblem } from "./lib/price-check.mjs";
 import { createRouteTable } from "../../../shared/node/route-table.mjs";
 import { txBegin, txCommit, txRollback } from "./lib/sql.mjs";
 import { MESO_SOURCE } from "./lib/meso-source.mjs";
-import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { fileMesoWatchSold } from "./lib/ingest-mesowatch.mjs";
 import { fileMesoWatchList, fileMesoWatchRecent, putLiveListings } from "./lib/mesowatch-market.mjs";
 import { itemByMeowdbId, fileApiAnswer } from "./lib/meowdb-market.mjs";
@@ -106,7 +105,7 @@ export const dataPostRoutes = createRouteTable()
   } });
 // Moved POST routes that take no body, for keepLegacyBody.
 /** @type {Array<[string | RegExp, number]>} */
-const MOVED = [["/api/aliases/rebuild", 0]];
+const MOVED = [["/api/aliases/rebuild", 0], ["/api/mesowatch/list", 16 * 1024 * 1024], ["/api/mesowatch/sold", 16 * 1024 * 1024]];
 
 dataGetRoutes
   .add({ method: "GET", path: "/api/alerts", summary: "The alerts the saved rules raise on the latest scans.", handler: async (req, res, c) => {
@@ -165,6 +164,11 @@ dataGetRoutes
 dataPostRoutes
   .add({ method: "POST", path: "/api/aliases/rebuild", summary: "Build the item spellings again.", limit: 1024, body: noBody, handler: (req, res, c) => c.send(req, res, 200, { ok: true, ...rebuildAliases(c.db) }) });
 
+dataPostRoutes
+  // The per-world list the meso.watch page loads (price, spread, trend, sold, asks, history per item), filed as declared fields.
+  .add({ method: "POST", path: "/api/mesowatch/list", summary: "The meso.watch item list of one world: { world?, rows }.", limit: 16 * 1024 * 1024, body: noBody, handler: (req, res, c) => c.send(req, res, 200, fileMesoWatchList(c.db, c.body)) })
+  .add({ method: "POST", path: "/api/mesowatch/sold", summary: "The meso.watch sold list of one item: { id, rows }.", limit: 16 * 1024 * 1024, body: noBody, handler: (req, res, c) => c.send(req, res, 200, { ok: true, ...fileMesoWatchSold(c.db, c.body.id, c.body.rows) }) });
+
 export async function routeData(req, res, p, { DATA, send: sendBase, readBody, db }) {
   // 200 answers of the static reference routes may be reused for 60 s (and shown stale for 5 min while revalidating); errors never
   const send = (rq, rs, status, body, type, pre) => {
@@ -175,9 +179,6 @@ export async function routeData(req, res, p, { DATA, send: sendBase, readBody, d
   if (await dataRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataGetRoutes.dispatch(req, res, p, { send, DATA, db }) || await dataPostRoutes.dispatch(req, res, p, { send, DATA, db }) || await liveRoutes.dispatch(req, res, p, { send, DATA, db })) return true;
   const live = await routeLive(req, res, p, { DATA, send, readBody });   // Maple Watch's live routes (maple-watch/routes-live.mjs)
   if (live !== null) return live;
-  // The per-world list the meso.watch page loads (price, spread, trend, sold, asks, history per item), filed as declared fields.
-  if (req.method === "POST" && p === "/api/mesowatch/list") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, fileMesoWatchList(db, b)); }
-  if (req.method === "POST" && p === "/api/mesowatch/sold") { const b = parseJsonSafe(await readBody(req)); return send(req, res, 200, { ok: true, ...fileMesoWatchSold(db, b.id, b.rows) }); }
   return null;
 }
 

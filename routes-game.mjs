@@ -18,6 +18,7 @@ import { gameMeta, gameCols } from "./lib/game-import.mjs";
 import { orphanCheck } from "./lib/game-link.mjs";
 import { rangeCheck } from "./lib/range-check.mjs";
 import { ingestSkips } from "./lib/db.mjs";
+import { createRouteTable } from "../../../shared/node/route-table.mjs";
 
 const KINDS = {
   mobs: { table: "game_mobs", key: "id", order: "level, name", list: D.mobDto, detail: D.mobDetailDto },
@@ -101,17 +102,22 @@ function detailExtras(db, kind, dto, DATA) {
   return dto;
 }
 
-export function routeGame(req, res, p, url, { db, DATA, send }) {
-  if (req.method !== "GET" || !p.startsWith("/api/game/")) return null;
-  try { db.prepare("SELECT 1 FROM game_meta LIMIT 1").get(); } catch { return send(req, res, 503, { error: "game data not imported yet (node scripts/import-game.mjs)" }); }
-  const rest = p.slice("/api/game/".length);
-  if (rest === "meta") return send(req, res, 200, D.metaDto(gameMeta(db)));
-  if (rest === "health") {
+export const gameRoutes = createRouteTable()
+  .add({ method: "GET", path: "/api/game/meta", summary: "What the game import holds.", handler: (req, res, c) => {
+    const { send, db } = c;
+    return send(req, res, 200, D.metaDto(gameMeta(db)));
+  } })
+  .add({ method: "GET", path: "/api/game/health", summary: "Rows without their game item, and hub items without a game id.", handler: (req, res, c) => {
+    const { send, db } = c;
     const unlinked = db.prepare("SELECT id, name FROM items WHERE game_id IS NULL ORDER BY id").all().map((r) => ({ id: r.id, name: r.name }));
     return send(req, res, 200, { orphans: orphanCheck(db), items_without_game_id: unlinked, ingest_skipped_unknown_item: ingestSkips });
-  }
-  if (rest === "range-check") return send(req, res, 200, rangeCheck(db));
-  if (rest === "items") {
+  } })
+  .add({ method: "GET", path: "/api/game/range-check", summary: "Listed stats outside the game item range.", handler: (req, res, c) => {
+    const { send, db } = c;
+    return send(req, res, 200, rangeCheck(db));
+  } })
+  .add({ method: "GET", path: "/api/game/items", summary: "Game items (q, kind, cash, prefix, nameless, full; paged).", handler: (req, res, c) => {
+    const { send, db, url } = c;
     const q = (url.searchParams.get("q") || "").trim(), kind = url.searchParams.get("kind"), cash = url.searchParams.get("cash"), prefix = url.searchParams.get("prefix"), { limit, offset } = page(url);
     const where = [], args = [];
     if (q) { where.push("(name LIKE ? OR CAST(game_id AS TEXT) = ?)"); args.push(`%${q}%`, q); }
@@ -123,13 +129,14 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
     const full = url.searchParams.get("full") === "1";
     const rows = db.prepare(`SELECT ${gameCols(db, "game_items", "g")}, (SELECT id FROM items i WHERE i.game_id = g.game_id ORDER BY id LIMIT 1) AS hub_id FROM game_items g ${whereSql(where)} ORDER BY game_id LIMIT ? OFFSET ?`).all(...args, limit, offset);
     return send(req, res, 200, { total, items: rows.map((r) => ({ ...(full ? D.gameItemDetailDto(r) : D.gameItemDto(r)), hub_id: r.hub_id ?? null })) });
-  }
-  let m = /^items\/(\d+)$/.exec(rest);
-  if (m) {
-    const r = db.prepare(`SELECT ${gameCols(db, "game_items")} FROM game_items WHERE game_id = ?`).get(Number(m[1]));
+  } })
+  .add({ method: "GET", path: "/api/game/items/:id(\\d+)", summary: "One game item.", handler: (req, res, c) => {
+    const { send, db } = c;
+    const r = db.prepare(`SELECT ${gameCols(db, "game_items")} FROM game_items WHERE game_id = ?`).get(Number(c.params.id));
     return r ? send(req, res, 200, { ...D.gameItemDetailDto(r), hub_id: hubIdOf(db, r.game_id) }) : send(req, res, 404, { error: "no such game item" });
-  }
-  if (rest === "showcase") {
+  } })
+  .add({ method: "GET", path: "/api/game/showcase", summary: "Nameless game items and the sprite list.", handler: (req, res, c) => {
+    const { send, db, DATA } = c;
     // built once per game import / sprite file change (the page asked for it on every visit: ~100 ms of queries and a file parse)
     const file = join(DATA, "game", "sprites.json");
     const stamp = () => { let m = 0; try { m = statSync(file).mtimeMs; } catch { /* no sprites file */ } return m + ":" + (db.prepare("SELECT COUNT(*) AS n, MAX(game_id) AS g FROM game_items WHERE name = ''").get().n); };
@@ -147,27 +154,37 @@ export function routeGame(req, res, p, url, { db, DATA, send }) {
       return { nameless, sprites };
     });
     return send(req, res, 200, e.text, "application/json; charset=utf-8", e.pre);
-  }
-  if (rest === "mob-filters") return send(req, res, 200, mobFilterOptions(db));
-  m = /^(mobs|npcs|quests|skills|maps|scrolls)(?:\/(\d+))?$/.exec(rest);
-  if (m) {
-    const k = KINDS[m[1]];
-    if (m[2]) {
-      const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} WHERE ${ident(k.key, KIND_KEYS)} = ?`).get(Number(m[2]));
-      return r ? send(req, res, 200, detailExtras(db, m[1], withSprite(DATA, m[1], k.detail(r)), DATA)) : send(req, res, 404, { error: "not found" });
-    }
+  } })
+  .add({ method: "GET", path: "/api/game/mob-filters", summary: "The values the mob list can be filtered by.", handler: (req, res, c) => {
+    const { send, db } = c;
+    return send(req, res, 200, mobFilterOptions(db));
+  } })
+  .add({ method: "GET", path: "/api/game/:kind(mobs|npcs|quests|skills|maps|scrolls)/:id(\\d+)", summary: "One monster, NPC, quest, skill, map or scroll.", handler: (req, res, c) => {
+    const { send, db, DATA } = c;
+    const k = KINDS[c.params.kind];
+      const r = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} WHERE ${ident(k.key, KIND_KEYS)} = ?`).get(Number(c.params.id));
+      return r ? send(req, res, 200, detailExtras(db, c.params.kind, withSprite(DATA, c.params.kind, k.detail(r)), DATA)) : send(req, res, 404, { error: "not found" });
+  } })
+  .add({ method: "GET", path: "/api/game/:kind(mobs|npcs|quests|skills|maps|scrolls)", summary: "Monsters, NPCs, quests, skills, maps or scrolls (q; paged).", handler: (req, res, c) => {
+    const { send, db, DATA, url } = c;
+    const k = KINDS[c.params.kind];
     const q = (url.searchParams.get("q") || "").trim(), { limit, offset } = page(url);
     const where = q ? [`name LIKE ? OR CAST(${ident(k.key, KIND_KEYS)} AS TEXT) = ?`] : [], args = q ? [`%${q}%`, q] : [];
     let order = k.order;
-    if (m[1] === "mobs") { const f = mobFilters(url.searchParams); where.push(...f.where); args.push(...f.args); order = f.order; }
+    if (c.params.kind === "mobs") { const f = mobFilters(url.searchParams); where.push(...f.where); args.push(...f.args); order = f.order; }
     const total = db.prepare(`SELECT COUNT(*) AS n FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)}`).get(...args).n;
     const rows = db.prepare(`SELECT ${gameCols(db, k.table)} FROM ${ident(k.table, KIND_TABLES)} ${whereSql(where)} ORDER BY ${oneOf(order, KIND_ORDERS)} LIMIT ? OFFSET ?`).all(...args, limit, offset);
-    let items = rows.map((r) => withSprite(DATA, m[1], k.list(r)));
-    if (m[1] === "quests") {   // NPC names instead of bare ids
+    let items = rows.map((r) => withSprite(DATA, c.params.kind, k.list(r)));
+    if (c.params.kind === "quests") {   // NPC names instead of bare ids
       const npc = new Map(namesOf(db, "game_npcs", "id", items.flatMap((x) => [x.start_npc, x.end_npc])).map((x) => [x.id, x.name]));
       items = items.map((x) => ({ ...x, start_name: npc.get(x.start_npc) ?? null, end_name: npc.get(x.end_npc) ?? null }));
     }
     return send(req, res, 200, { total, items });
-  }
+  } });
+
+export async function routeGame(req, res, p, url, { db, DATA, send }) {
+  if (req.method !== "GET" || !p.startsWith("/api/game/")) return null;
+  try { db.prepare("SELECT 1 FROM game_meta LIMIT 1").get(); } catch { return send(req, res, 503, { error: "game data not imported yet (node scripts/import-game.mjs)" }); }
+  if (await gameRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
   return send(req, res, 404, { error: "not found" });
 }

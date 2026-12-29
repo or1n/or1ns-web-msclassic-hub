@@ -1,6 +1,5 @@
 import { withImmediateTx } from "./lib/sql.mjs";
 import { markCleared } from "./lib/rate-limits.mjs";
-import { parseJsonSafe } from "../../../shared/node/schema.mjs";
 import { freshPace, nextPace } from "./lib/pace.mjs";
 import { getState, recordPoll, validSource } from "./lib/source-state.mjs";
 import { writeFile, mkdir } from "node:fs/promises";
@@ -25,11 +24,12 @@ export { marketRoutes, marketWriteRoutes, marketGetRoutes, marketPostRoutes };
 
 const appstateFile = (app) => join(suiteRoot("MSClassicSuite"), "hub-user", "appstate", String(app || "").replace(/[^a-z0-9-]/gi, "").slice(0, 40) + ".json");
 const readState = (app) => readVersioned(appstateFile(app), { schema: 1, fallback: {} });   // version 0 (a flat object) reads as version 1 unchanged
-const ICON_LIMIT = 1024 * 1024;
+const MB = 1024 * 1024, ICON_LIMIT = MB;
 
 // Moved POST routes and their byte limits, for keepLegacyBody (0: no body).
 /** @type {Array<[string | RegExp, number]>} */
-const MOVED = [["/api/megaphone/feed", ICON_LIMIT], ["/api/classicrank/refresh", 0], ["/api/pace", 4096], ["/api/source-state", 4096]];
+const MOVED = [["/api/megaphone/feed", ICON_LIMIT], ["/api/classicrank/refresh", 0], ["/api/pace", 4096], ["/api/source-state", 4096],
+  ["/api/classicrank/page", 16 * MB], ["/api/megaphone", 4 * MB], ["/api/price-points", 16 * MB], ["/api/appstate", 16 * MB], ["/api/prefs", 2 * MB]];
 
 marketPostRoutes
   .add({ method: "POST", path: "/api/megaphone/feed", summary: "Megaphone feed rows read by the extension: { world?, rows: [...] }.", limit: ICON_LIMIT, body: needs((b) => Array.isArray(b.rows), "expected { world?, rows: [...] }"), handler: (req, res, c) => c.send(req, res, 200, fileMegaphoneFeed(c.db, c.body)) })
@@ -49,31 +49,12 @@ marketPostRoutes
     return c.send(req, res, 200, recordPoll(c.db, { source: b.source, status: Number(b.status), etag: b.etag, last_modified: b.last_modified, changed: b.changed, retry_after_s: Number(b.retry_after_s) || 0 }));
   } });
 
-marketGetRoutes
-  // Every app's saved state, in one place (shared/js/central-store.mjs keeps each app's localStorage keys in step with this)
-  .add({ method: "GET", path: "/api/appstate", summary: "One app's saved state: ?app=.", handler: (req, res, c) => { const app = c.url.searchParams.get("app"); if (!app) return c.send(req, res, 400, { error: "app required" }); return c.send(req, res, 200, { app, state: readState(app) }); } })
-  .add({ method: "GET", path: "/api/pace", summary: "The learned pace per site (?host= for one).", handler: async (req, res, c) => {
-    const host = String(c.url.searchParams.get("host") || "").slice(0, 80), all = await paces();
-    return c.send(req, res, 200, host ? { host, pace: freshPace(all[host], Date.now(), host) } : all);
-  } })
-  .add({ method: "GET", path: "/api/source-state", summary: "When a source may be read again, with its validators: ?source=.", handler: (req, res, c) => { const src = c.url.searchParams.get("source") || ""; return validSource(src) ? c.send(req, res, 200, getState(c.db, src)) : c.send(req, res, 400, { error: "source required" }); } });
-
-export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
-  const json = async () => { try { return parseJsonSafe(await readBody(req)); } catch { return null; } };
-  keepLegacyBody(req, p, readBody, MOVED);
-  if (await jobRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
-  if (await priceRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
-  if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
-  if (await marketWriteRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
-  if (await marketGetRoutes.dispatch(req, res, p, { db, DATA, send, url }) || await marketPostRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
-
-  // Cash Shop insights: worn (ClassicRank), totals ever listed / sold, volume, NX rate, crates, prediction and buy/hold/sell per item
-  if (req.method === "POST" && p === "/api/classicrank/page") { const b = await json(); if (!b?.html || !b?.url) return send(req, res, 400, { error: "expected { url, html }" }); return send(req, res, 200, saveFashionPage(db, b)); }
-  if (req.method === "POST" && p === "/api/megaphone") { const b = await json(); if (!b?.text) return send(req, res, 400, { error: "expected { url, text }" }); return send(req, res, 200, saveMegaphone(db, b)); }
+marketPostRoutes
+  .add({ method: "POST", path: "/api/classicrank/page", summary: "A ClassicRank page read by the extension: { url, html }.", limit: 16 * MB, body: needs((b) => b.html && b.url, "expected { url, html }"), handler: (req, res, c) => c.send(req, res, 200, saveFashionPage(c.db, c.body)) })
+  .add({ method: "POST", path: "/api/megaphone", summary: "One megaphone line: { url, text }.", limit: 4 * MB, body: needs((b) => b.text, "expected { url, text }"), handler: (req, res, c) => c.send(req, res, 200, saveMegaphone(c.db, c.body)) })
   // Price points from a list page (usual price, listed, sold, trend, last seen). Partial reads are fine.
-  if (req.method === "POST" && p === "/api/price-points") {
-    const body = await json();
-    if (!body || !Array.isArray(body.points) || !body.source) return send(req, res, 400, { error: "expected { source, points: [...] }" });
+  .add({ method: "POST", path: "/api/price-points", summary: "Price points from a list page: { source, points, context?, captured_at?, job_id? }.", limit: 16 * MB, body: needs((b) => Array.isArray(b.points) && b.source, "expected { source, points: [...] }"), handler: (req, res, c) => {
+    const { send, db, body } = c;
     const ctx = body.context || {};
     const capturedAt = body.captured_at || new Date().toISOString();
     // A site without our item ids (meso.watch) sends names: they are matched to the same items by name, so both sites
@@ -94,31 +75,40 @@ export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }
     if (ctx.job && ctx.category === "Equip") { const setJob = db.prepare("UPDATE items SET job = ? WHERE id = ?"); withImmediateTx(db, () => { for (const x of body.points) if (Number.isInteger(Number(x.id))) setJob.run(String(ctx.job), Number(x.id)); }); }
     const n = insertPricePoints(db, { source: body.source, capturedAt, context: ctx, jobId: body.job_id, points: body.points });
     return send(req, res, 200, { ok: true, saved: n });
-  }
-
-  // Settings that follow you across apps. Only a fixed list of keys is accepted.
+  } })
   // Every app's saved state, in one place (shared/js/central-store.mjs keeps each app's localStorage keys in step with this)
-  if (p === "/api/appstate") {
-    if (req.method === "POST") {
-      const b = await json(); if (!b?.app || typeof b.key !== "string") return send(req, res, 400, { error: "expected { app, key, value }" });
-      if (b.value != null && String(b.value).length > 5e6) return send(req, res, 413, { error: "value too large" });   // never cut: a cut value is broken JSON
-      // one write at a time per app, so two keys saved at once cannot overwrite each other
-      const f = appstateFile(b.app), prev = STATE_LOCKS.get(f) || Promise.resolve();
-      const next = prev.then(async () => { const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value); await writeVersioned(f, st, 1); });
-      STATE_LOCKS.set(f, next.catch(() => {})); await next;
-      return send(req, res, 200, { ok: true });
-    }
-  }
-  if (req.method === "POST" && p === "/api/prefs") {
-    const body = await json();
-    if (!body || !PREF_KEYS.has(body.key)) return send(req, res, 400, { error: "unknown preference" });
-    if (JSON.stringify(body.value ?? null).length > PREF_VALUE_MAX) return send(req, res, 413, { error: "preference value too large" });
-    setPref(body.key, body.value);
-    return send(req, res, 200, { ok: true });
-  }
+  .add({ method: "POST", path: "/api/appstate", summary: "Save one setting of one app: { app, key, value }.", limit: 16 * MB, body: needs((b) => b.app && typeof b.key === "string", "expected { app, key, value }"), handler: async (req, res, c) => {
+    const b = c.body;
+    if (b.value != null && String(b.value).length > 5e6) return c.send(req, res, 413, { error: "value too large" });   // never cut: a cut value is broken JSON
+    // one write at a time per app, so two keys saved at once cannot overwrite each other
+    const f = appstateFile(b.app), prev = STATE_LOCKS.get(f) || Promise.resolve();
+    const next = prev.then(async () => { const st = readState(b.app); if (b.value == null) delete st[b.key]; else st[b.key] = String(b.value); await writeVersioned(f, st, 1); });
+    STATE_LOCKS.set(f, next.catch(() => {})); await next;
+    return c.send(req, res, 200, { ok: true });
+  } })
+  // Settings that follow you across apps. Only a fixed list of keys is accepted.
+  .add({ method: "POST", path: "/api/prefs", summary: "Save one preference: { key, value }.", limit: 2 * MB, body: needs((b) => PREF_KEYS.has(b.key), "unknown preference"), handler: (req, res, c) => {
+    if (JSON.stringify(c.body.value ?? null).length > PREF_VALUE_MAX) return c.send(req, res, 413, { error: "preference value too large" });
+    setPref(c.body.key, c.body.value);
+    return c.send(req, res, 200, { ok: true });
+  } });
 
+marketGetRoutes
+  // Every app's saved state, in one place (shared/js/central-store.mjs keeps each app's localStorage keys in step with this)
+  .add({ method: "GET", path: "/api/appstate", summary: "One app's saved state: ?app=.", handler: (req, res, c) => { const app = c.url.searchParams.get("app"); if (!app) return c.send(req, res, 400, { error: "app required" }); return c.send(req, res, 200, { app, state: readState(app) }); } })
+  .add({ method: "GET", path: "/api/pace", summary: "The learned pace per site (?host= for one).", handler: async (req, res, c) => {
+    const host = String(c.url.searchParams.get("host") || "").slice(0, 80), all = await paces();
+    return c.send(req, res, 200, host ? { host, pace: freshPace(all[host], Date.now(), host) } : all);
+  } })
+  .add({ method: "GET", path: "/api/source-state", summary: "When a source may be read again, with its validators: ?source=.", handler: (req, res, c) => { const src = c.url.searchParams.get("source") || ""; return validSource(src) ? c.send(req, res, 200, getState(c.db, src)) : c.send(req, res, 400, { error: "source required" }); } });
 
-
+export async function routeMarket(req, res, p, url, { db, DATA, send, readBody }) {
+  keepLegacyBody(req, p, readBody, MOVED);
+  if (await jobRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await priceRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await marketRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await marketWriteRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
+  if (await marketGetRoutes.dispatch(req, res, p, { db, DATA, send, url }) || await marketPostRoutes.dispatch(req, res, p, { db, DATA, send, url })) return true;
 
   // Everything the extension logs (every request with its status, time and headers, every step, error and pace change), one JSON
   // line each in web-apps/data/logs/extension-YYYY-MM-DD.jsonl, to read when working on it.

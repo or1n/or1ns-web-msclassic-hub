@@ -291,7 +291,7 @@ const hubHandler = async (req, res) => {
     if (await routeIssueReport(req, res, p, { send: (...x) => send(...x), readBody, queueDir: join(DATA, "feedback-queue") })) return;
     const api = await routeApi(req, res, p, url, { db, DATA, watch: gameWatch, extTokens: EXT_TOKENS, send: (...a) => send(...a), shutdown: () => { try { db.close(); } catch { /* closing */ } process.exit(0); } });
     if (api !== null) return;
-    const game = routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
+    const game = await routeGame(req, res, p, url, { db, DATA, send: (...a) => send(...a) });
     if (game !== null) return;
     const hubdb = await routeHubDb(req, res, p, url, { db, DATA, send: (...a) => send(...a), readBody });
     if (hubdb !== null) return;
